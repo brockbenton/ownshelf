@@ -24,9 +24,9 @@ Edit, then commit and push like any other change to your site.
 Keys go in a `.env` file in your site folder, which never leaves your machine:
 
 ```sh
-TMDB_TOKEN=eyJhbGciOi...
+TMDB_TOKEN=abc123
 IGDB_CLIENT_ID=abc123
-IGDB_CLIENT_SECRET=def456
+IGDB_CLIENT_SECRET=abc123
 ```
 
 You can always add something by hand, and every cover can be replaced by uploading a file or pasting an image URL.
