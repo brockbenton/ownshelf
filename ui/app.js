@@ -188,6 +188,7 @@ function openEditor(item, result) {
     image: fromImage && result[fromImage.from] ? { source: result[fromImage.from] } : null,
     isNew,
     dirty: false,
+    catalogId: result?.id,
   };
   $("edit-title").textContent = isNew ? `new ${singular(c.label)}` : item.data[c.titleField];
   $("delete").hidden = isNew;
@@ -198,6 +199,78 @@ function openEditor(item, result) {
   renderNotes();
   $("edit-dialog").showModal();
   $("editor-fields").querySelector("input, select, textarea")?.focus();
+  if (isNew && result && c.catalog?.name === "openlibrary") preferBetterCover(state.edit);
+}
+
+/** Catalog covers are often small; swap in the top match from the picker's sources. */
+async function preferBetterCover(e) {
+  try {
+    const [best] = await coverCandidates(e);
+    // only if the user hasn't picked something else meanwhile
+    if (best && best.source !== "open library" && state.edit === e && !e.pickedCover) {
+      e.image = { source: best.image };
+      e.coverNote = `cover from ${best.source}`;
+      renderImage();
+    }
+  } catch {
+    // keep the catalog's cover
+  }
+}
+
+function coverCandidates(e) {
+  const c = state.collection;
+  const byFrom = (from) => e.values[c.fields.find((f) => f.from === from)?.name] ?? "";
+  const params = new URLSearchParams({
+    title: e.values[c.titleField] ?? "",
+    creator: byFrom("creator"),
+    year: byFrom("year"),
+    id: e.catalogId ?? byFrom("id") ?? "",
+  });
+  return api("GET", `${c.id}/covers?${params}`);
+}
+
+async function openCoverPicker() {
+  const e = state.edit;
+  const list = $("covers");
+  list.replaceChildren();
+  $("cover-status").textContent = "looking for covers…";
+  $("cover-dialog").showModal();
+  let options;
+  try {
+    options = await coverCandidates(e);
+  } catch (err) {
+    $("cover-status").textContent = err.message;
+    return;
+  }
+  if (state.edit !== e) return;
+  $("cover-status").textContent = options.length ? `${options.length} found · sizes load as you look` : "no covers found. try upload or url.";
+  const current = e.image?.source;
+  fill(list, options.map((o) => {
+    const size = h("span", {}, "");
+    const thumb = art(o.thumb || o.image, "", () => li.remove());
+    const btn = h("button", {
+      type: "button", class: "cover-option", "aria-pressed": String(current === o.image),
+      onclick: () => {
+        e.image = { source: o.image };
+        e.pickedCover = true;
+        e.coverNote = `cover from ${o.source}`;
+        touch();
+        renderImage();
+        $("cover-dialog").close();
+      },
+    }, thumb, h("span", { class: "meta" }, h("b", {}, o.source), " ", size, h("br"), o.label || ""));
+    const li = h("li", {}, btn);
+    // measure the full image so tiny covers are obvious
+    const probe = new Image();
+    probe.onload = () => {
+      if (probe.naturalWidth < 60) return li.remove(); // placeholder pixel
+      size.textContent = `${probe.naturalWidth}×${probe.naturalHeight}`;
+      if (probe.naturalWidth < 400) size.className = "small";
+    };
+    probe.onerror = () => li.remove();
+    probe.src = o.image;
+    return li;
+  }));
 }
 
 const singular = (label) => label.toLowerCase().replace(/s$/, "");
@@ -214,12 +287,12 @@ function renderImage() {
     const f = file.files[0];
     if (!f) return;
     const reader = new FileReader();
-    reader.onload = () => { e.image = { source: reader.result }; touch(); renderImage(); };
+    reader.onload = () => { e.image = { source: reader.result }; e.pickedCover = true; e.coverNote = "uploaded"; touch(); renderImage(); };
     reader.readAsDataURL(f);
   });
   const urlInput = h("input", { type: "url", placeholder: "paste image url", hidden: true });
   urlInput.addEventListener("change", () => {
-    if (urlInput.value.trim()) { e.image = { source: urlInput.value.trim() }; touch(); renderImage(); }
+    if (urlInput.value.trim()) { e.image = { source: urlInput.value.trim() }; e.pickedCover = true; e.coverNote = ""; touch(); renderImage(); }
   });
   fill(box,
     art(src, e.values[c.titleField], () => {
@@ -227,10 +300,12 @@ function renderImage() {
       if (e.image && !e.image.source.startsWith("data:")) e.image = null;
     }),
     h("div", { class: "row" },
+      c.catalog ? h("button", { type: "button", class: "ghost", onclick: openCoverPicker }, "covers") : null,
       h("button", { type: "button", class: "ghost", onclick: () => file.click() }, "upload"),
       h("button", { type: "button", class: "ghost", onclick: () => { urlInput.hidden = false; urlInput.focus(); } }, "url"),
       src ? h("button", { type: "button", class: "ghost", onclick: () => { e.image = null; e.values[c.imageField] = ""; touch(); renderImage(); } }, "remove") : null,
     ),
+    e.coverNote ? h("span", { class: "cover-note" }, e.coverNote) : null,
     urlInput,
     file,
   );
@@ -383,6 +458,7 @@ for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("c
 $("edit-dialog").addEventListener("cancel", (ev) => { ev.preventDefault(); closeEditor(); }); // esc
 $("edit-dialog").addEventListener("click", (ev) => { if (ev.target === $("edit-dialog")) closeEditor(); }); // backdrop
 $("search-dialog").addEventListener("click", (ev) => { if (ev.target === $("search-dialog")) $("search-dialog").close(); });
+$("cover-dialog").addEventListener("click", (ev) => { if (ev.target === $("cover-dialog")) $("cover-dialog").close(); });
 
 document.addEventListener("keydown", (ev) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);

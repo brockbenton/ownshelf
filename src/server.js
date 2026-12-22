@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Store, NotFound, Conflict } from "./store.js";
 import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
+import { findCovers } from "./catalogs/covers.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
 const MIME = {
@@ -54,6 +55,10 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
 
     if (parts[2] === "search" && req.method === "GET") {
       return send(res, 200, await search(collection.catalog, url.searchParams.get("q"), env, { language: config.language }));
+    }
+    if (parts[2] === "covers" && req.method === "GET") {
+      const q = Object.fromEntries(["title", "creator", "year", "id"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, 200)]));
+      return send(res, 200, await findCovers(collection.catalog, q, env));
     }
     if (parts[2] !== "items") throw new HttpError(404, "not found");
     const id = parts[3];

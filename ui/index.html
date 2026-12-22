@@ -40,6 +40,16 @@
     <ul class="results" id="results" aria-live="polite"></ul>
   </dialog>
 
+  <!-- choose a cover -->
+  <dialog id="cover-dialog" class="sheet wide" aria-labelledby="cover-title">
+    <form method="dialog" class="sheet-head">
+      <h2 id="cover-title">choose a cover</h2>
+      <button class="ghost" value="close" aria-label="Close">esc</button>
+    </form>
+    <p class="source" id="cover-status"></p>
+    <ul class="covers" id="covers"></ul>
+  </dialog>
+
   <!-- edit / confirm an item -->
   <dialog id="edit-dialog" class="sheet wide" aria-labelledby="edit-title">
     <form id="edit-form" class="editor" novalidate>
