@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="shelfmark-token" content="__SHELFMARK_TOKEN__">
+  <title>shelfmark</title>
+  <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/app.js" type="module"></script>
+</head>
+<body>
+  <header class="top">
+    <span class="brand"><img src="/ui/icon.svg" alt="" width="18" height="18"> shelfmark</span>
+    <nav class="tabs" id="tabs" aria-label="Collections"></nav>
+    <span class="site" id="site"></span>
+  </header>
+
+  <main id="main">
+    <div class="toolbar">
+      <input id="filter" type="search" placeholder="filter" autocomplete="off" aria-label="Filter items">
+      <span class="count" id="count"></span>
+      <button class="primary" id="add" type="button">add</button>
+    </div>
+    <p class="note" id="catalog-note" hidden></p>
+    <ul class="grid" id="grid"></ul>
+  </main>
+
+  <!-- add: search a catalog -->
+  <dialog id="search-dialog" class="sheet" aria-labelledby="search-title">
+    <form method="dialog" class="sheet-head">
+      <h2 id="search-title">add</h2>
+      <button class="ghost" value="close" aria-label="Close">esc</button>
+    </form>
+    <div class="search-bar">
+      <input id="search" type="search" placeholder="search" autocomplete="off" aria-label="Search the catalog">
+      <button id="manual" type="button" class="ghost">add by hand</button>
+    </div>
+    <p class="source" id="source"></p>
+    <ul class="results" id="results" aria-live="polite"></ul>
+  </dialog>
+
+  <!-- edit / confirm an item -->
+  <dialog id="edit-dialog" class="sheet wide" aria-labelledby="edit-title">
+    <form id="edit-form" class="editor" novalidate>
+      <div class="sheet-head">
+        <h2 id="edit-title"></h2>
+        <button class="ghost" type="button" data-close aria-label="Close">esc</button>
+      </div>
+      <div class="editor-body">
+        <div class="editor-image" id="editor-image"></div>
+        <div class="editor-fields" id="editor-fields"></div>
+      </div>
+      <div class="editor-notes" id="editor-notes"></div>
+      <div class="sheet-foot">
+        <button class="danger ghost" type="button" id="delete">delete</button>
+        <span class="status" id="status" role="status"></span>
+        <button class="ghost" type="button" data-close>cancel</button>
+        <button class="primary" type="submit" id="save">save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

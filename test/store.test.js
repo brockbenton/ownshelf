@@ -1,0 +1,123 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { normalize, ConfigError } from "../src/config.js";
+import { Store, Conflict, slugify, clean, parseMarkdown } from "../src/store.js";
+import { saveImage } from "../src/images.js";
+import { STARTER } from "../src/init.js";
+
+async function site() {
+  const root = await mkdtemp(path.join(tmpdir(), "shelfmark-"));
+  const config = normalize(structuredClone(STARTER), root);
+  const col = (id) => config.collections.find((c) => c.id === id);
+  return { root, config, books: new Store(col("books")), films: new Store(col("films")), games: new Store(col("games")), col };
+}
+
+test("slugify keeps it short and plain", () => {
+  assert.equal(slugify("Human Action: A Treatise on Economics"), "human-action");
+  assert.equal(slugify("Crazy, Stupid, Love."), "crazy-stupid-love");
+  assert.equal(slugify("Amélie (2001)"), "amelie");
+  assert.equal(slugify(""), "untitled");
+});
+
+test("clean() normalizes form values by type", () => {
+  assert.equal(clean({ type: "number" }, "212"), 212);
+  assert.equal(clean({ type: "number" }, ""), undefined);
+  assert.equal(clean({ type: "rating", max: 5 }, "9"), 5);
+  assert.equal(clean({ type: "rating", max: 5 }, 0), undefined);
+  assert.equal(clean({ type: "date" }, "2026-12-22"), "2026-12-22");
+  assert.equal(clean({ type: "date" }, "12/22/2026"), undefined);
+  assert.equal(clean({ type: "text" }, "  hi "), "hi");
+  assert.deepEqual(clean({ type: "checklist" }, [{ name: " King Slime ", done: 1 }, { name: "" }]), [{ name: "King Slime", done: true }]);
+});
+
+test("markdown: create, then edit keeps unknown keys, order and notes", async () => {
+  const { root, books } = await site();
+  const made = await books.create({ title: "The Road to Serfdom", author: "F. A. Hayek", shelf: "read", rating: "4", pages: "" }, "My notes.");
+  assert.equal(made.id, "the-road-to-serfdom");
+
+  const file = path.join(root, "_books", "the-road-to-serfdom.md");
+  let text = await readFile(file, "utf8");
+  assert.match(text, /^---\ntitle: "The Road to Serfdom"\nauthor: "F. A. Hayek"\nshelf: "read"\nrating: 4\n---\n\nMy notes.\n$/);
+
+  // a hand-added key shelfmark doesn't know about
+  await writeFile(file, text.replace("rating: 4\n", "rating: 4\ngoodreads_id: \"999\"\n"));
+  await books.update("the-road-to-serfdom", { finished: "2026-12-19", rating: "5" }, undefined);
+  text = await readFile(file, "utf8");
+  const { data, body } = parseMarkdown(text);
+  assert.deepEqual(Object.keys(data), ["title", "author", "shelf", "rating", "goodreads_id", "finished"]);
+  assert.equal(data.goodreads_id, "999");
+  assert.equal(data.rating, 5);
+  assert.equal(data.finished, "2026-12-19"); // a string, quoted, not a YAML date
+  assert.match(text, /finished: "2026-12-19"/);
+  assert.equal(body, "My notes.\n");
+});
+
+test("markdown: clearing a field removes it; duplicate titles get a suffix", async () => {
+  const { books } = await site();
+  await books.create({ title: "Dune", rating: 5 });
+  await books.update("dune", { rating: "" });
+  assert.equal((await books.get("dune")).data.rating, undefined);
+  const second = await books.create({ title: "Dune" });
+  assert.equal(second.id, "dune-2");
+});
+
+test("markdown: ids can't escape the folder", async () => {
+  const { books } = await site();
+  await assert.rejects(books.get("../../etc/passwd"));
+  await assert.rejects(books.update("../x", { title: "x" }));
+});
+
+test("json: new items go first, edits check the title, deletes work", async () => {
+  const { root, films } = await site();
+  await mkdir(path.join(root, "_data"));
+  await writeFile(path.join(root, "_data", "films.json"), JSON.stringify([{ title: "Heat", year: "1995", watched_year: 2026 }]));
+
+  await films.create({ title: "Ratatouille", year: "2007", watched: "2026-12-20" });
+  let list = await films.list();
+  assert.deepEqual(list.map((x) => x.data.title), ["Ratatouille", "Heat"]);
+
+  await films.update("1", { watched: "2026-01-02" }, undefined, "Heat");
+  assert.equal((await films.get("1")).data.watched, "2026-01-02");
+  assert.equal((await films.get("1")).data.watched_year, 2026); // unknown key kept
+
+  await assert.rejects(films.update("1", { title: "x" }, undefined, "Ratatouille"), Conflict);
+  await films.remove("0", "Ratatouille");
+  list = await films.list();
+  assert.deepEqual(list.map((x) => x.data.title), ["Heat"]);
+});
+
+test("json: checklists round-trip", async () => {
+  const { games } = await site();
+  await games.create({ title: "Terraria", status: "playing", milestones: [{ name: "King Slime", done: true }, { name: "Moon Lord", done: false }] });
+  const g = await games.get("0");
+  assert.deepEqual(g.data.milestones, [{ name: "King Slime", done: true }, { name: "Moon Lord", done: false }]);
+});
+
+test("a title is required", async () => {
+  const { books } = await site();
+  await assert.rejects(books.create({ author: "Nobody" }), Conflict);
+});
+
+test("images: uploads are saved under the images folder with a free name", async () => {
+  const { root, col } = await site();
+  const png = Buffer.alloc(400, 1).toString("base64");
+  const a = await saveImage(col("books"), `data:image/png;base64,${png}`, "Dune");
+  const b = await saveImage(col("books"), `data:image/png;base64,${png}`, "Dune");
+  assert.equal(a, "/assets/img/library/books/dune.png");
+  assert.equal(b, "/assets/img/library/books/dune-2.png");
+  assert.deepEqual((await readdir(path.join(root, "assets/img/library/books"))).sort(), ["dune-2.png", "dune.png"]);
+  await assert.rejects(saveImage(col("books"), `data:text/html;base64,${png}`, "x"));
+});
+
+test("config: rejects paths outside the site and bad field types", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "shelfmark-"));
+  const bad = structuredClone(STARTER);
+  bad.collections[0].dir = "../elsewhere";
+  assert.throws(() => normalize(bad, root), ConfigError);
+  const bad2 = structuredClone(STARTER);
+  bad2.collections[0].fields.push({ name: "x", type: "colour" });
+  assert.throws(() => normalize(bad2, root), ConfigError);
+});

@@ -1,0 +1,181 @@
+// The local admin server: a small JSON API plus the UI in ../ui.
+import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Store, NotFound, Conflict } from "./store.js";
+import { saveImage, ImageError } from "./images.js";
+import { pick, search, CatalogError } from "./catalogs/index.js";
+
+const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
+const MIME = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+  ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif",
+};
+const MAX_BODY = 25 * 1024 * 1024; // uploads arrive as data: URLs
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function startServer({ config, env, port, host = "127.0.0.1" }) {
+  const token = randomBytes(18).toString("base64url");
+  const stores = new Map(config.collections.map((c) => [c.id, new Store(c)]));
+  const byId = new Map(config.collections.map((c) => [c.id, c]));
+
+  async function route(req, res) {
+    // Only answer requests addressed to us, so a web page can't reach this
+    // server through DNS rebinding.
+    const hostHeader = (req.headers.host || "").replace(/:\d+$/, "");
+    if (!["127.0.0.1", "localhost"].includes(hostHeader)) throw new HttpError(403, "bad host");
+
+    const url = new URL(req.url, "http://localhost");
+    const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+
+    if (req.method === "GET" && parts.length === 0) return sendIndex(res, token);
+    if (req.method === "GET" && parts[0] === "ui") return sendFile(res, UI, parts.slice(1));
+    if (req.method === "GET" && parts[0] === "site") return sendSiteImage(res, config, parts.slice(1));
+    if (parts[0] !== "api") throw new HttpError(404, "not found");
+
+    // A custom header can't be sent cross-site without a CORS preflight,
+    // which this server never approves.
+    if (req.headers["x-shelfmark-token"] !== token) throw new HttpError(403, "bad token");
+
+    if (req.method === "GET" && parts[1] === "config") return send(res, 200, publicConfig(config, env));
+
+    const collection = byId.get(parts[1]);
+    if (!collection) throw new HttpError(404, `no collection "${parts[1]}"`);
+    const store = stores.get(collection.id);
+
+    if (parts[2] === "search" && req.method === "GET") {
+      return send(res, 200, await search(collection.catalog, url.searchParams.get("q"), env, { language: config.language }));
+    }
+    if (parts[2] !== "items") throw new HttpError(404, "not found");
+    const id = parts[3];
+
+    if (req.method === "GET" && !id) return send(res, 200, await store.list());
+    if (req.method === "GET") return send(res, 200, await store.get(id));
+
+    if (req.method === "POST" && !id) {
+      const { values = {}, body, image } = await readJson(req);
+      await attachImage(collection, values, image);
+      return send(res, 201, await store.create(values, body));
+    }
+    if (req.method === "PUT" && id) {
+      const { values = {}, body, image, expect } = await readJson(req);
+      await attachImage(collection, values, image);
+      return send(res, 200, await store.update(id, values, body, expect));
+    }
+    if (req.method === "DELETE" && id) {
+      await store.remove(id, url.searchParams.get("expect") ?? undefined);
+      return send(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "method not allowed");
+  }
+
+  const server = createServer(async (req, res) => {
+    try {
+      await route(req, res);
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status
+        : e instanceof NotFound ? 404
+        : e instanceof Conflict ? 409
+        : e instanceof ImageError || e instanceof CatalogError ? 422
+        : 500;
+      if (status === 500) console.error(e);
+      if (!res.headersSent) send(res, status, { error: e.message });
+      else res.end();
+    }
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => resolve({ server, url: `http://localhost:${server.address().port}/` }));
+  });
+}
+
+/** If the form picked a new cover, download/save it and point the field at it. */
+async function attachImage(collection, values, image) {
+  if (!image?.source || !collection.imageField) return;
+  const name = [values[collection.titleField], image.suffix].filter(Boolean).join(" ");
+  values[collection.imageField] = await saveImage(collection, image.source, name || "image");
+}
+
+/** What the UI needs: collections and fields, without absolute paths. */
+function publicConfig(config, env) {
+  return {
+    site: path.basename(config.root),
+    collections: config.collections.map((c) => {
+      const chosen = pick(c.catalog, env);
+      return {
+        id: c.id,
+        label: c.label,
+        format: c.format,
+        body: c.body,
+        titleField: c.titleField,
+        subtitleField: c.subtitleField,
+        imageField: c.imageField,
+        fields: c.fields,
+        catalog: chosen && { name: chosen.name, note: chosen.note },
+      };
+    }),
+  };
+}
+
+function send(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(body);
+}
+
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new HttpError(413, "request too large");
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+  } catch {
+    throw new HttpError(400, "invalid JSON");
+  }
+}
+
+async function sendIndex(res, token) {
+  const html = (await readFile(path.join(UI, "index.html"), "utf8")).replace("__SHELFMARK_TOKEN__", token);
+  res.writeHead(200, {
+    "Content-Type": MIME[".html"],
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+  });
+  res.end(html);
+}
+
+async function sendFile(res, base, parts) {
+  const file = path.resolve(base, ...parts);
+  if (!file.startsWith(base + path.sep)) throw new HttpError(404, "not found");
+  const type = MIME[path.extname(file).toLowerCase()];
+  if (!type) throw new HttpError(404, "not found");
+  let data;
+  try {
+    data = await readFile(file);
+  } catch {
+    throw new HttpError(404, "not found");
+  }
+  res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-cache" });
+  res.end(data);
+}
+
+/** Serve the site's own images (covers, posters) so the UI can preview them. */
+function sendSiteImage(res, config, parts) {
+  const ext = path.extname(parts.at(-1) ?? "").toLowerCase();
+  if (!MIME[ext]?.startsWith("image/")) throw new HttpError(404, "not found");
+  return sendFile(res, config.root, parts);
+}

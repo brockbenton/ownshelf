@@ -1,0 +1,37 @@
+{
+  "name": "shelfmark",
+  "version": "0.1.0",
+  "description": "A local admin for the books, films and games on your personal site. Search catalogs, click add, and it writes plain markdown and JSON into your repo.",
+  "type": "module",
+  "bin": {
+    "shelfmark": "bin/shelfmark.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "ui"
+  ],
+  "scripts": {
+    "start": "node bin/shelfmark.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "static-site",
+    "jekyll",
+    "astro",
+    "hugo",
+    "books",
+    "films",
+    "games",
+    "reading-log",
+    "cms"
+  ],
+  "author": "Brock Benton",
+  "license": "MIT",
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}
