@@ -41,7 +41,7 @@ async function fromUrl(url) {
     throw new ImageError("not a valid URL");
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") throw new ImageError("only http(s) image URLs work");
-  const res = await fetch(u, { headers: { "User-Agent": "shelfmark" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+  const res = await fetch(u, { headers: { "User-Agent": "ownshelf" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new ImageError(`couldn't download image (HTTP ${res.status})`);
   const type = (res.headers.get("content-type") || "").split(";")[0].trim();
   return { type, bytes: Buffer.from(await res.arrayBuffer()) };

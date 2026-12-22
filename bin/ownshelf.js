@@ -8,11 +8,11 @@ import { startServer } from "../src/server.js";
 import { init } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
 
-const HELP = `shelfmark: a local admin for the books, films and games on your site
+const HELP = `ownshelf: a local admin for the books, films and games on your site
 
 usage
-  shelfmark [--dir <site>] [--port <n>] [--no-open]   open the admin
-  shelfmark init [--dir <site>]                       write a starter shelfmark.config.json
+  ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
+  ownshelf init [--dir <site>]                       write a starter ownshelf.config.json
 
 options
   --dir     the site folder (default: current folder)
@@ -45,7 +45,7 @@ if (opts.help || command === "help") {
 
 if (command === "init") {
   const { created, file } = await init(root);
-  console.log(created ? `wrote ${file}\nedit it to match your site, then run \`shelfmark\`.` : `${file} already exists; leaving it alone.`);
+  console.log(created ? `wrote ${file}\nedit it to match your site, then run \`ownshelf\`.` : `${file} already exists; leaving it alone.`);
   process.exit(0);
 }
 
@@ -59,7 +59,7 @@ try {
   config = await loadConfig(root);
 } catch (e) {
   if (e instanceof ConfigError) {
-    console.error(`shelfmark: ${e.message}`);
+    console.error(`ownshelf: ${e.message}`);
     process.exit(1);
   }
   throw e;
@@ -80,11 +80,11 @@ for (let port = Number(opts.port), tries = 0; tries < 20; port++, tries++) {
   }
 }
 if (!started) {
-  console.error("shelfmark: couldn't find a free port");
+  console.error("ownshelf: couldn't find a free port");
   process.exit(1);
 }
 
-console.log(`shelfmark is editing ${root}`);
+console.log(`ownshelf is editing ${root}`);
 console.log(`→ ${started.url}  (ctrl+c to stop)`);
 for (const c of config.collections) {
   const note = pick(c.catalog, env)?.note;

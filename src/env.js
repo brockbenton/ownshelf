@@ -17,6 +17,20 @@ export async function loadEnv(root) {
     // no .env is fine
   }
   for (const k of KEYS) if (process.env[k]) env[k] = process.env[k];
+  return tidy(env);
+}
+
+/** Forgive the usual mix-ups so a key in the wrong slot still works. */
+export function tidy(env) {
+  for (const [k, v] of Object.entries(env)) {
+    // unfilled template lines like "paste-your-key" or "<token>"
+    if (!v || /^(paste|your[-_ ]|<|xxx|changeme|todo)/i.test(v)) delete env[k];
+  }
+  // TMDB's short v3 "API Key" pasted where the read access token goes
+  if (env.TMDB_TOKEN && /^[0-9a-f]{32}$/i.test(env.TMDB_TOKEN) && !env.TMDB_API_KEY) {
+    env.TMDB_API_KEY = env.TMDB_TOKEN;
+    delete env.TMDB_TOKEN;
+  }
   return env;
 }
 

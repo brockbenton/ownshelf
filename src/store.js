@@ -1,5 +1,5 @@
 // Reads and writes collection items: one markdown file per item, or one JSON
-// array per collection. Edits preserve keys shelfmark doesn't know about.
+// array per collection. Edits preserve keys ownshelf doesn't know about.
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
@@ -83,7 +83,7 @@ export function merge(collection, existing, values) {
 
 async function writeAtomic(file, text) {
   await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.shelfmark-${process.pid}.tmp`;
+  const tmp = `${file}.ownshelf-${process.pid}.tmp`;
   await writeFile(tmp, text);
   await rename(tmp, file);
 }

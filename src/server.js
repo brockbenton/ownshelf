@@ -45,7 +45,7 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
 
     // A custom header can't be sent cross-site without a CORS preflight,
     // which this server never approves.
-    if (req.headers["x-shelfmark-token"] !== token) throw new HttpError(403, "bad token");
+    if (req.headers["x-ownshelf-token"] !== token) throw new HttpError(403, "bad token");
 
     if (req.method === "GET" && parts[1] === "config") return send(res, 200, publicConfig(config, env));
 
@@ -154,7 +154,7 @@ async function readJson(req) {
 }
 
 async function sendIndex(res, token) {
-  const html = (await readFile(path.join(UI, "index.html"), "utf8")).replace("__SHELFMARK_TOKEN__", token);
+  const html = (await readFile(path.join(UI, "index.html"), "utf8")).replace("__OWNSHELF_TOKEN__", token);
   res.writeHead(200, {
     "Content-Type": MIME[".html"],
     "Cache-Control": "no-store",

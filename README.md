@@ -1,13 +1,13 @@
-# shelfmark
+# ownshelf
 
-shelfmark is a local admin for the books, films and games on your personal site. run it in your site's folder, search open library, tmdb and igdb, click add, and it pulls the cover and details for you. you fill in the parts only you know (dates, rating, notes) and it writes plain markdown and json into your repo, ready to commit. no database, no account, no platform. your library lives in your own files, and any static site (jekyll, astro, hugo) can render it.
+ownshelf is a local admin for the books, films and games on your personal site. run it in your site's folder, search open library, tmdb and igdb, click add, and it pulls the cover and details for you. you fill in the parts only you know (dates, rating, notes) and it writes plain markdown and json into your repo, ready to commit. no database, no account, no platform. your library lives in your own files, and any static site (jekyll, astro, hugo) can render it.
 
 ## quick start
 
 ```sh
 cd your-site
-npx shelfmark init   # writes shelfmark.config.json and adds .env to .gitignore
-npx shelfmark        # opens the admin at http://localhost:4321
+npx ownshelf init   # writes ownshelf.config.json and adds .env to .gitignore
+npx ownshelf        # opens the admin at http://localhost:4321
 ```
 
 Edit, then commit and push like any other change to your site.
@@ -57,11 +57,11 @@ A film, at the top of `_data/films.json`:
 { "title": "Heat", "year": "1995", "watched": "2026-12-21", "poster": "/assets/img/library/films/heat.jpg", "tmdb_id": "949" }
 ```
 
-Editing an item only touches the fields shelfmark knows about. Keys you added by hand, key order, and your notes are left alone.
+Editing an item only touches the fields ownshelf knows about. Keys you added by hand, key order, and your notes are left alone.
 
 ## config
 
-`shelfmark.config.json` lists your collections. Each one is either a folder of markdown files (`"format": "markdown"`, `"dir"`) or one JSON array (`"format": "json"`, `"file"`).
+`ownshelf.config.json` lists your collections. Each one is either a folder of markdown files (`"format": "markdown"`, `"dir"`) or one JSON array (`"format": "json"`, `"file"`).
 
 ```json
 {
@@ -110,7 +110,7 @@ Editing an item only touches the fields shelfmark knows about. Keys you added by
 
 ## safety
 
-shelfmark only listens on `127.0.0.1`, only answers requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It refuses any path outside your site folder, and writes each file atomically.
+ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It refuses any path outside your site folder, and writes each file atomically.
 
 ## keyboard
 

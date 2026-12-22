@@ -1,8 +1,8 @@
-// Loads shelfmark.config.json from the site folder and fills in defaults.
+// Loads ownshelf.config.json from the site folder and fills in defaults.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-export const CONFIG_FILE = "shelfmark.config.json";
+export const CONFIG_FILE = "ownshelf.config.json";
 
 const FIELD_TYPES = new Set([
   "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden",
@@ -17,7 +17,7 @@ export async function loadConfig(root) {
   try {
     raw = await readFile(file, "utf8");
   } catch {
-    throw new ConfigError(`No ${CONFIG_FILE} in ${root}. Run \`shelfmark init\` to create one.`);
+    throw new ConfigError(`No ${CONFIG_FILE} in ${root}. Run \`ownshelf init\` to create one.`);
   }
   let config;
   try {

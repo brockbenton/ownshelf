@@ -1,4 +1,4 @@
-// `shelfmark init`: writes a starter config for a Jekyll-style site.
+// `ownshelf init`: writes a starter config for a Jekyll-style site.
 import { readFile, writeFile, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { CONFIG_FILE } from "./config.js";

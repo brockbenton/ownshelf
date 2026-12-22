@@ -7,9 +7,10 @@ import { normalize, ConfigError } from "../src/config.js";
 import { Store, Conflict, slugify, clean, parseMarkdown } from "../src/store.js";
 import { saveImage } from "../src/images.js";
 import { STARTER } from "../src/init.js";
+import { tidy } from "../src/env.js";
 
 async function site() {
-  const root = await mkdtemp(path.join(tmpdir(), "shelfmark-"));
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
   const config = normalize(structuredClone(STARTER), root);
   const col = (id) => config.collections.find((c) => c.id === id);
   return { root, config, books: new Store(col("books")), films: new Store(col("films")), games: new Store(col("games")), col };
@@ -42,7 +43,7 @@ test("markdown: create, then edit keeps unknown keys, order and notes", async ()
   let text = await readFile(file, "utf8");
   assert.match(text, /^---\ntitle: "The Road to Serfdom"\nauthor: "F. A. Hayek"\nshelf: "read"\nrating: 4\n---\n\nMy notes.\n$/);
 
-  // a hand-added key shelfmark doesn't know about
+  // a hand-added key ownshelf doesn't know about
   await writeFile(file, text.replace("rating: 4\n", "rating: 4\ngoodreads_id: \"999\"\n"));
   await books.update("the-road-to-serfdom", { finished: "2026-12-19", rating: "5" }, undefined);
   text = await readFile(file, "utf8");
@@ -113,11 +114,18 @@ test("images: uploads are saved under the images folder with a free name", async
 });
 
 test("config: rejects paths outside the site and bad field types", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "shelfmark-"));
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
   const bad = structuredClone(STARTER);
   bad.collections[0].dir = "../elsewhere";
   assert.throws(() => normalize(bad, root), ConfigError);
   const bad2 = structuredClone(STARTER);
   bad2.collections[0].fields.push({ name: "x", type: "colour" });
   assert.throws(() => normalize(bad2, root), ConfigError);
+});
+
+test("env: placeholders are ignored and a v3 TMDB key works in either slot", () => {
+  const env = tidy({ TMDB_TOKEN: "0123456789abcdef0123456789abcdef", IGDB_CLIENT_ID: "paste-your-twitch-client-id", IGDB_CLIENT_SECRET: "" });
+  assert.deepEqual(env, { TMDB_API_KEY: "0123456789abcdef0123456789abcdef" });
+  const jwt = tidy({ TMDB_TOKEN: "eyJhbGciOiJIUzI1NiJ9.x.y" });
+  assert.equal(jwt.TMDB_TOKEN, "eyJhbGciOiJIUzI1NiJ9.x.y");
 });

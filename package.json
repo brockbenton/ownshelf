@@ -1,10 +1,10 @@
 {
-  "name": "shelfmark",
+  "name": "ownshelf",
   "version": "0.1.0",
   "description": "A local admin for the books, films and games on your personal site. Search catalogs, click add, and it writes plain markdown and JSON into your repo.",
   "type": "module",
   "bin": {
-    "shelfmark": "bin/shelfmark.js"
+    "ownshelf": "bin/ownshelf.js"
   },
   "files": [
     "bin",
@@ -12,7 +12,7 @@
     "ui"
   ],
   "scripts": {
-    "start": "node bin/shelfmark.js",
+    "start": "node bin/ownshelf.js",
     "test": "node --test"
   },
   "engines": {

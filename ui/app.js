@@ -1,5 +1,5 @@
-// shelfmark admin UI. No framework: state lives here, the DOM is rebuilt from it.
-const TOKEN = document.querySelector('meta[name="shelfmark-token"]').content;
+// ownshelf admin UI. No framework: state lives here, the DOM is rebuilt from it.
+const TOKEN = document.querySelector('meta[name="ownshelf-token"]').content;
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -14,7 +14,7 @@ const state = {
 async function api(method, path, body) {
   const res = await fetch(`/api/${path}`, {
     method,
-    headers: { "X-Shelfmark-Token": TOKEN, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-Ownshelf-Token": TOKEN, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -36,7 +36,7 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-/** Site paths (/assets/...) are served by shelfmark under /site. */
+/** Site paths (/assets/...) are served by ownshelf under /site. */
 function imgSrc(value) {
   if (!value) return "";
   if (/^(https?:|data:)/.test(value)) return value;
@@ -470,5 +470,5 @@ document.addEventListener("keydown", (ev) => {
 window.addEventListener("beforeunload", (ev) => { if (state.edit?.dirty) ev.preventDefault(); });
 
 boot().catch((e) => {
-  document.body.replaceChildren(h("main", {}, h("p", { class: "note" }, `shelfmark couldn't start: ${e.message}`)));
+  document.body.replaceChildren(h("main", {}, h("p", { class: "note" }, `ownshelf couldn't start: ${e.message}`)));
 });
