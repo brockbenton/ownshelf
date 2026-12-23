@@ -53,8 +53,8 @@ They're plain templates and one stylesheet, yours to restyle.
 
 | site | detected by | books | films and games | covers |
 |---|---|---|---|---|
-| Jekyll | `_config.yml` | `_books/` | `_data/*.json` | `assets/img/library/` |
-| Hugo 0.156+ | `hugo.toml`, `config.toml` | `content/library/reading/` | `data/*.json` | `static/img/library/` |
+| Jekyll | `_config.yml` or `_config.yaml` | `_books/` | `_data/*.json` | `assets/img/library/` |
+| Hugo 0.156+ | `hugo.toml`, `hugo.yaml`, `hugo.json` or `config.toml` | `content/library/reading/` | `data/*.json` | `static/img/library/` |
 | Astro 5+ | `astro.config.*` | `src/content/books/` | `src/data/*.json` | `public/img/library/` |
 | Eleventy 3 | `eleventy.config.*`, `.eleventy.js` | `library/reading/` | `_data/*.json` | `img/library/` |
 
@@ -177,7 +177,7 @@ Editing only touches the fields ownshelf manages. Keys you've added by hand, key
 |---|---|
 | `name`, `label` | the key written to the file, and its label in the form |
 | `type` | `text`, `textarea`, `number`, `date`, `select` (with `options`), `rating` (with `max`), `image`, `checklist`, `hidden` |
-| `from` | prefill from the catalog: `title`, `creator`, `year`, `image`, `isbn`, `pages`, `description`, `id` |
+| `from` | prefill from the catalog: `title`, `creator`, `year`, `image`, `isbn`, `pages`, `description`, `id`, `url` |
 | `default` | a value for new items, or `"today"` for dates |
 
 Top level: `language` (default `en`) picks which edition's title and cover Open Library returns.
@@ -192,11 +192,11 @@ ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
 ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
 ```
 
-In the admin: `a` add, `/` filter, `⌘S` save, `esc` close.
+In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close.
 
 ## Privacy and safety
 
-ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It never reads or writes outside your site folder. The only network requests it makes are catalog searches and cover downloads you ask for.
+ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost` or `127.0.0.1`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It never reads or writes outside your site folder. The only network requests it makes are catalog searches and cover downloads you ask for (or that an import makes). Cover downloads are capped at 15 MB and refuse loopback and private-network addresses, including through redirects.
 
 ## Contributing
 
