@@ -243,11 +243,17 @@ async function openCoverPicker() {
     return;
   }
   if (state.edit !== e) return;
-  $("cover-status").textContent = options.length ? `${options.length} found` : "no covers found. try upload or url.";
+  // Some candidates turn out to be broken or blank and get dropped as they
+  // load, so the count follows what's actually shown.
+  const recount = () => {
+    const n = list.children.length;
+    $("cover-status").textContent = n ? `${n} found` : "no covers found. try upload or url.";
+  };
+  const drop = (li) => { li.remove(); recount(); };
   const current = e.image?.source;
   fill(list, options.map((o) => {
     const size = h("span", {}, "");
-    const thumb = art(o.thumb || o.image, "", () => li.remove());
+    const thumb = art(o.thumb || o.image, "", () => drop(li));
     const btn = h("button", {
       type: "button", class: "cover-option", "aria-pressed": String(current === o.image),
       onclick: () => {
@@ -263,14 +269,15 @@ async function openCoverPicker() {
     // measure the full image so tiny covers are obvious
     const probe = new Image();
     probe.onload = () => {
-      if (probe.naturalWidth < 60) return li.remove(); // placeholder pixel
+      if (probe.naturalWidth < 60) return drop(li); // placeholder pixel
       size.textContent = `${probe.naturalWidth}×${probe.naturalHeight}`;
       if (probe.naturalWidth < 400) size.className = "small";
     };
-    probe.onerror = () => li.remove();
+    probe.onerror = () => drop(li);
     probe.src = o.image;
     return li;
   }));
+  recount();
 }
 
 const singular = (label) => label.toLowerCase().replace(/s$/, "");
