@@ -66,17 +66,15 @@ function letterboxdArchive(files) {
     return films.get(key);
   };
   for (const r of get("watched.csv")) film(r);
-  for (const r of get("diary.csv")) {
+  // reviews.csv has diary columns too, which matters when it's imported on its own
+  for (const r of [...get("diary.csv"), ...get("reviews.csv")]) {
     const f = film(r);
     const d = isoDate(r["Watched Date"] || r.Date);
     if (d && (!f.watched || d > f.watched)) f.watched = d; // latest watch wins; no rewatch history
     if (r.Rating) f.rating = num(r.Rating);
-  }
-  for (const r of get("ratings.csv")) film(r).rating = num(r.Rating);
-  for (const r of get("reviews.csv")) {
-    const f = film(r);
     if (r.Review) f.notes = htmlToMarkdown(r.Review);
   }
+  for (const r of get("ratings.csv")) film(r).rating = num(r.Rating);
   return [...films.values()].filter((f) => f.title);
 }
 
@@ -86,7 +84,8 @@ function letterboxdCsv(text) {
   const isList = /^Letterboxd list export/i.test(rows[0]?.[0] ?? "");
   const header = isList ? rows.findIndex((r) => r[0] === "Position") : 0;
   const objs = csvObjects(text, () => header);
-  const as = objs[0]?.["Watched Date"] !== undefined ? "diary.csv" : objs[0]?.Review !== undefined ? "reviews.csv" : "watched.csv";
+  // reviews.csv has a Watched Date column too, so look for Review first
+  const as = objs[0]?.Review !== undefined ? "reviews.csv" : objs[0]?.["Watched Date"] !== undefined ? "diary.csv" : "watched.csv";
   return letterboxdArchive(new Map([[as, Buffer.from(isList ? toCsv(rows.slice(header)) : text)]]));
 }
 

@@ -79,7 +79,7 @@ npx ownshelf import letterboxd-export.zip            # Settings → Data → Exp
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
-ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
 - Anything already in the collection is left alone, so importing twice is safe.
 - Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`. Rows that don't fit, like Goodreads' to-read shelf, are skipped and counted.
