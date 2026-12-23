@@ -8,6 +8,7 @@ import { startServer } from "../src/server.js";
 import { createInterface } from "node:readline/promises";
 import { init, detectGenerator, JEKYLL_CONFIG } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
+import { runImport, ImportError } from "../src/import/index.js";
 
 const HELP = `ownshelf: a local admin for the books, films and games on your site
 
@@ -15,6 +16,8 @@ usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
   ownshelf init [--dir <site>] [--templates jekyll|none]
                                                      set up a site: config, .gitignore, library pages
+  ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
+                                                     bring in a Goodreads or Letterboxd export, or any CSV
 
 options
   --dir     the site folder (default: current folder)
@@ -34,6 +37,10 @@ const { values: opts, positionals } = parseArgs({
     port: { type: "string", default: "4321" },
     "no-open": { type: "boolean", default: false },
     templates: { type: "string" },
+    into: { type: "string" },
+    from: { type: "string" },
+    "dry-run": { type: "boolean", default: false },
+    "no-covers": { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
 });
@@ -75,21 +82,44 @@ if (command === "init") {
   process.exit(0);
 }
 
+if (command === "import") {
+  const file = positionals[1];
+  if (!file) {
+    console.error("usage: ownshelf import <file> [--into <collection>] [--dry-run] [--no-covers]");
+    process.exit(1);
+  }
+  const config = await loadConfigOrExit(root);
+  const env = await loadEnv(root);
+  try {
+    const r = await runImport({
+      config, env, file: path.resolve(file), from: opts.from, into: opts.into,
+      dryRun: opts["dry-run"], covers: !opts["no-covers"],
+      onProgress: (n, total) => process.stdout.isTTY && process.stdout.write(`\r  covers ${n}/${total}`),
+    });
+    if (process.stdout.isTTY && !opts["dry-run"] && !opts["no-covers"]) process.stdout.write("\n");
+    const verb = opts["dry-run"] ? "would add" : "added";
+    console.log(`${r.source} → ${r.collection}: ${verb} ${r.added.length}`);
+    if (r.duplicates.length) console.log(`  ${r.duplicates.length} already there, left alone`);
+    const reasons = new Map();
+    for (const s of r.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
+    for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);
+    if (r.missingCovers.length) console.log(`  no cover found for: ${r.missingCovers.join("; ")}`);
+    if (opts["dry-run"]) for (const t of r.added) console.log(`    + ${t}`);
+    if (r.collection && !opts["dry-run"] && r.added.length) console.log("\nreview them with `ownshelf`, then commit.");
+  } catch (e) {
+    if (!(e instanceof ImportError)) throw e;
+    console.error(`ownshelf: ${e.message}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 if (command !== "serve") {
   process.stderr.write(`unknown command "${command}"\n\n${HELP}`);
   process.exit(1);
 }
 
-let config;
-try {
-  config = await loadConfig(root);
-} catch (e) {
-  if (e instanceof ConfigError) {
-    console.error(`ownshelf: ${e.message}`);
-    process.exit(1);
-  }
-  throw e;
-}
+const config = await loadConfigOrExit(root);
 
 const env = await loadEnv(root);
 if (await envNotIgnored(root)) {
@@ -121,4 +151,14 @@ if (!opts["no-open"]) {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", started.url] : [started.url];
   spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+}
+
+async function loadConfigOrExit(dir) {
+  try {
+    return await loadConfig(dir);
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    console.error(`ownshelf: ${e.message}`);
+    process.exit(1);
+  }
 }
