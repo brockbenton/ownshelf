@@ -1,6 +1,11 @@
 // Just enough of a ZIP reader for export archives (Letterboxd): stored and
 // deflated entries, read through the central directory.
 import { inflateRawSync } from "node:zlib";
+import { ImportError } from "./errors.js";
+
+// Letterboxd exports are a few MB; anything near this is a zip bomb.
+const MAX_TOTAL = 200 * 1024 * 1024;
+const damaged = () => new ImportError("the zip file is damaged");
 
 /** Returns Map(name -> Buffer) for every file in the archive. */
 export function readZip(buf) {
@@ -12,27 +17,44 @@ export function readZip(buf) {
       break;
     }
   }
-  if (eocd < 0) throw new Error("not a zip file");
+  if (eocd < 0) throw new ImportError("not a zip file");
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
+  const fits = (at, len) => at >= 0 && len >= 0 && at + len <= buf.length;
   const files = new Map();
+  let total = 0;
   for (let n = 0; n < count; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("damaged zip file");
+    if (!fits(p, 46) || buf.readUInt32LE(p) !== 0x02014b50) throw damaged();
     const method = buf.readUInt16LE(p + 10);
     const size = buf.readUInt32LE(p + 20);
+    const unpacked = buf.readUInt32LE(p + 24);
     const nameLen = buf.readUInt16LE(p + 28);
     const extraLen = buf.readUInt16LE(p + 30);
     const commentLen = buf.readUInt16LE(p + 32);
     const local = buf.readUInt32LE(p + 42);
+    if (!fits(p + 46, nameLen)) throw damaged();
     const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
     p += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith("/")) continue;
 
+    if (!fits(local, 30) || buf.readUInt32LE(local) !== 0x04034b50) throw damaged();
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    if (!fits(start, size)) throw damaged();
     const data = buf.subarray(start, start + size);
-    if (method === 0) files.set(name, data);
-    else if (method === 8) files.set(name, inflateRawSync(data));
-    // other compression methods are skipped
+    let out;
+    if (method === 0) out = data;
+    else if (method === 8) {
+      const limit = Math.min(unpacked + 1024, MAX_TOTAL - total);
+      if (limit <= 0) throw new ImportError("the zip file unpacks to more than 200 MB");
+      try {
+        out = inflateRawSync(data, { maxOutputLength: limit });
+      } catch {
+        throw damaged();
+      }
+    } else continue; // other compression methods are skipped
+    total += out.length;
+    if (total > MAX_TOTAL) throw new ImportError("the zip file unpacks to more than 200 MB");
+    files.set(name, out);
   }
   return files;
 }

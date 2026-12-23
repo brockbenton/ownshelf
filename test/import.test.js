@@ -8,7 +8,7 @@ import { normalize } from "../src/config.js";
 import { STARTER } from "../src/init.js";
 import { parseCsv } from "../src/import/csv.js";
 import { htmlToMarkdown } from "../src/import/html.js";
-import { readExport, isoDate } from "../src/import/sources.js";
+import { readExport, isoDate, ImportError } from "../src/import/sources.js";
 import { runImport, toValues } from "../src/import/index.js";
 
 async function site() {
@@ -96,4 +96,36 @@ test("statuses fit whatever options a collection uses", () => {
   const books = { format: "markdown", fields: [{ name: "title", type: "text" }, { name: "shelf", type: "select", options: ["reading", "done"] }] };
   assert.equal(toValues(books, { title: "x", shelf: "read" }).values.shelf, "done");
   assert.equal(toValues(books, { title: "x", shelf: "currently-reading" }).values.shelf, "reading");
+});
+
+test("review html: escaped markup stays inert text", () => {
+  const md = htmlToMarkdown("&lt;script&gt;alert(1)&lt;/script&gt; and &lt;img src=x onerror=alert(1)&gt;");
+  assert.doesNotMatch(md, /<script|<img/i);
+  assert.match(md, /&lt;script>alert\(1\)/);
+  // a "<" that can't start a tag reads normally
+  assert.equal(htmlToMarkdown("a &lt; b, &lt;3"), "a < b, <3");
+});
+
+test("review html: only web and mail links survive", () => {
+  assert.equal(htmlToMarkdown('<a href="javascript:alert(1)">click</a>'), "click");
+  assert.equal(htmlToMarkdown('<a href="java&#115;cript:alert(1)">click</a>'), "click");
+  assert.equal(htmlToMarkdown('<a href="https://e.com/a b(c)">ok</a>'), "[ok](https://e.com/a%20b%28c%29)");
+  assert.equal(htmlToMarkdown("[x](javascript:alert(1))"), "[x](#alert(1))");
+});
+
+test("an empty file is a clear import error", () => {
+  assert.throws(() => readExport(Buffer.alloc(0)), (e) => e instanceof ImportError && /empty/.test(e.message));
+  assert.doesNotThrow(() => readExport(Buffer.from("ab")), RangeError);
+});
+
+test("a damaged zip is an import error, not a crash", () => {
+  // a local header signature, then garbage, then an end record pointing nowhere
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(9999, 16);
+  const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(40, 7), eocd]);
+  assert.throws(() => readExport(zip), (e) => e instanceof ImportError && /damaged/.test(e.message));
+  // only the zip magic, no end record
+  assert.throws(() => readExport(Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2])), ImportError);
 });

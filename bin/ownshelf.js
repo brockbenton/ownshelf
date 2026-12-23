@@ -97,13 +97,17 @@ if (command === "import") {
   }
   const config = await loadConfigOrExit(root);
   const env = await loadEnv(root);
+  let progress = false; // a "covers n/total" line is open on the terminal
   try {
     const r = await runImport({
       config, env, file: path.resolve(file), from: opts.from, into: opts.into,
       dryRun: opts["dry-run"], covers: !opts["no-covers"],
-      onProgress: (n, total) => process.stdout.isTTY && process.stdout.write(`\r  covers ${n}/${total}`),
+      onProgress: (n, total) => {
+        if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);
+        progress = process.stdout.isTTY;
+      },
     });
-    if (process.stdout.isTTY && !opts["dry-run"] && !opts["no-covers"]) process.stdout.write("\n");
+    if (progress) process.stdout.write("\n");
     const verb = opts["dry-run"] ? "would add" : "added";
     console.log(`${r.source} → ${r.collection}: ${verb} ${r.added.length}`);
     if (r.duplicates.length) console.log(`  ${r.duplicates.length} already there, left alone`);
@@ -114,6 +118,7 @@ if (command === "import") {
     if (opts["dry-run"]) for (const t of r.added) console.log(`    + ${t}`);
     if (r.collection && !opts["dry-run"] && r.added.length) console.log("\nreview them with `ownshelf`, then commit.");
   } catch (e) {
+    if (progress) process.stdout.write("\n");
     if (!(e instanceof ImportError)) throw e;
     console.error(`ownshelf: ${e.message}`);
     process.exit(1);

@@ -7,7 +7,9 @@ import { csvObjects, parseCsv } from "./csv.js";
 import { readZip } from "./zip.js";
 import { htmlToMarkdown } from "./html.js";
 
-export class ImportError extends Error {}
+import { ImportError } from "./errors.js";
+
+export { ImportError };
 
 /** "2026/03/14", "2026-03-14", "3/14/2026" -> "2026-03-14" (or "") */
 export function isoDate(s) {
@@ -151,7 +153,8 @@ function generic(rows) {
 
 /** buf: the file's bytes. Returns { source, kind, records }. */
 export function readExport(buf, { from } = {}) {
-  if (buf.readUInt32LE(0) === 0x04034b50) {
+  if (buf.length === 0) throw new ImportError("the file is empty");
+  if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) {
     const files = readZip(buf);
     if (![...files.keys()].some((k) => /(^|\/)(watched|diary)\.csv$/.test(k))) {
       throw new ImportError("this zip doesn't look like a Letterboxd export (no watched.csv or diary.csv)");

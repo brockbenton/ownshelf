@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import { Store, clean } from "../store.js";
 import { saveImage } from "../images.js";
 import { findCovers } from "../catalogs/covers.js";
-import { readExport, ImportError } from "./sources.js";
+import { readExport } from "./sources.js";
+import { ImportError } from "./errors.js";
 
 export { ImportError };
 
@@ -166,7 +167,12 @@ export async function runImport({ config, env, file, from, into, dryRun = false,
   for (const [i, t] of todo.entries()) {
     if (images[i]) t.values[collection.imageField] = images[i];
     else if (wantCovers) result.missingCovers.push(t.rec.title);
-    await store.create(t.values, t.body);
+    try {
+      await store.create(t.values, t.body);
+    } catch (e) {
+      const n = result.added.length;
+      throw new ImportError(`stopped at "${t.rec.title}" (${e.message}); ${n} of ${todo.length} ${n === 1 ? "was" : "were"} added before that`);
+    }
     result.added.push(t.rec.title);
   }
   return result;
