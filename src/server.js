@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store, NotFound, Conflict } from "./store.js";
+import { Store, NotFound, Conflict, Invalid } from "./store.js";
 import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
 import { findCovers } from "./catalogs/covers.js";
@@ -26,6 +26,9 @@ class HttpError extends Error {
 
 export function startServer({ config, env, port, host = "127.0.0.1" }) {
   const token = randomBytes(18).toString("base64url");
+  // Site images are loaded by <img>, which can't send the token header, so
+  // they check a SameSite=Strict cookie instead: other sites can't probe them.
+  let cookieName = "ownshelf";
   const stores = new Map(config.collections.map((c) => [c.id, new Store(c)]));
   const byId = new Map(config.collections.map((c) => [c.id, c]));
 
@@ -36,11 +39,19 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
     if (!["127.0.0.1", "localhost"].includes(hostHeader)) throw new HttpError(403, "bad host");
 
     const url = new URL(req.url, "http://localhost");
-    const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+    let parts;
+    try {
+      parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+    } catch {
+      throw new HttpError(400, "bad URL");
+    }
 
-    if (req.method === "GET" && parts.length === 0) return sendIndex(res, token);
+    if (req.method === "GET" && parts.length === 0) return sendIndex(res, token, cookieName);
     if (req.method === "GET" && parts[0] === "ui") return sendFile(res, UI, parts.slice(1));
-    if (req.method === "GET" && parts[0] === "site") return sendSiteImage(res, config, parts.slice(1));
+    if (req.method === "GET" && parts[0] === "site") {
+      if (readCookie(req, cookieName) !== token) throw new HttpError(403, "bad token");
+      return sendSiteImage(res, config, parts.slice(1));
+    }
     if (parts[0] !== "api") throw new HttpError(404, "not found");
 
     // A custom header can't be sent cross-site without a CORS preflight,
@@ -67,12 +78,12 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
     if (req.method === "GET") return send(res, 200, await store.get(id));
 
     if (req.method === "POST" && !id) {
-      const { values = {}, body, image } = await readJson(req);
+      const { values, body, image } = itemPayload(await readJson(req));
       await attachImage(collection, values, image);
       return send(res, 201, await store.create(values, body));
     }
     if (req.method === "PUT" && id) {
-      const { values = {}, body, image, expect } = await readJson(req);
+      const { values, body, image, expect } = itemPayload(await readJson(req));
       await attachImage(collection, values, image);
       return send(res, 200, await store.update(id, values, body, expect));
     }
@@ -90,7 +101,7 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
       const status = e instanceof HttpError ? e.status
         : e instanceof NotFound ? 404
         : e instanceof Conflict ? 409
-        : e instanceof ImageError || e instanceof CatalogError ? 422
+        : e instanceof ImageError || e instanceof CatalogError || e instanceof Invalid ? 422
         : 500;
       if (status === 500) console.error(e);
       if (!res.headersSent) send(res, status, { error: e.message });
@@ -100,8 +111,35 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
 
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve({ server, url: `http://localhost:${server.address().port}/` }));
+    server.listen(port, host, () => {
+      cookieName = `ownshelf-${server.address().port}`; // one per running admin
+      resolve({ server, url: `http://localhost:${server.address().port}/` });
+    });
   });
+}
+
+const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
+/** Check the shape of an item save before anything touches the disk. */
+function itemPayload(json) {
+  if (!isObject(json)) throw new HttpError(400, "expected a JSON object");
+  const { values = {}, body, image, expect } = json;
+  if (!isObject(values)) throw new HttpError(400, "values must be an object");
+  if (body !== undefined && body !== null && typeof body !== "string") throw new HttpError(400, "body must be text");
+  if (image !== undefined && image !== null && !(isObject(image) && typeof image.source === "string")) {
+    throw new HttpError(400, "image must be { source }");
+  }
+  if (image?.suffix !== undefined && typeof image.suffix !== "string") throw new HttpError(400, "image.suffix must be text");
+  if (expect !== undefined && expect !== null && typeof expect !== "string") throw new HttpError(400, "expect must be text");
+  return { values, body: body ?? undefined, image: image ?? null, expect: expect ?? undefined };
+}
+
+function readCookie(req, name) {
+  for (const part of (req.headers.cookie || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
 }
 
 /** If the form picked a new cover, download/save it and point the field at it. */
@@ -154,11 +192,12 @@ async function readJson(req) {
   }
 }
 
-async function sendIndex(res, token) {
+async function sendIndex(res, token, cookieName) {
   const html = (await readFile(path.join(UI, "index.html"), "utf8")).replace("__OWNSHELF_TOKEN__", token);
   res.writeHead(200, {
     "Content-Type": MIME[".html"],
     "Cache-Control": "no-store",
+    "Set-Cookie": `${cookieName}=${token}; Path=/site; HttpOnly; SameSite=Strict`,
     "Content-Security-Policy": "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
   });
   res.end(html);

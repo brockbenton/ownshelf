@@ -340,7 +340,9 @@ function input(f, value, set) {
       return el;
     }
     case "select": {
-      const el = h("select", {}, h("option", { value: "" }, "—"), ...f.options.map((o) => h("option", { value: o }, o)));
+      // keep a value the file already has even if it isn't one of the options
+      const extra = value && !f.options.includes(value) ? [value] : [];
+      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, o)));
       el.value = value ?? "";
       el.addEventListener("change", () => set(el.value));
       return el;

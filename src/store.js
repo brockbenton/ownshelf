@@ -2,12 +2,15 @@
 // array per collection. Edits preserve keys ownshelf doesn't know about.
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import YAML from "yaml";
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
 export class NotFound extends Error {}
 export class Conflict extends Error {}
+/** A value the form shouldn't have sent (wrong type, not one of a select's options). */
+export class Invalid extends Error {}
 
 export function slugify(s) {
   return String(s ?? "")
@@ -45,6 +48,7 @@ export function stringifyMarkdown(data, body) {
 /** Turn form values into what gets stored, by field type. Empty means "remove". */
 export function clean(field, value) {
   if (value === undefined || value === null) return undefined;
+  if (field.type !== "checklist" && typeof value === "object") throw new Invalid(`${field.name} must be a single value`);
   switch (field.type) {
     case "number":
     case "rating": {
@@ -73,8 +77,12 @@ export function clean(field, value) {
 export function merge(collection, existing, values) {
   const out = { ...existing };
   for (const field of collection.fields) {
-    if (!(field.name in values)) continue;
+    if (!Object.hasOwn(values, field.name)) continue;
     const v = clean(field, values[field.name]);
+    // a select only takes its options, or keeps whatever the file already had
+    if (field.type === "select" && v !== undefined && !field.options.includes(v) && v !== existing[field.name]) {
+      throw new Invalid(`${field.name} must be one of: ${field.options.join(", ")}`);
+    }
     if (v === undefined) delete out[field.name];
     else out[field.name] = v;
   }
@@ -83,9 +91,25 @@ export function merge(collection, existing, values) {
 
 async function writeAtomic(file, text) {
   await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.ownshelf-${process.pid}.tmp`;
-  await writeFile(tmp, text);
-  await rename(tmp, file);
+  const tmp = `${file}.ownshelf-${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    await writeFile(tmp, text);
+    await rename(tmp, file);
+  } catch (e) {
+    await unlink(tmp).catch(() => {});
+    throw e;
+  }
+}
+
+// Writes to one file or folder run one at a time, across every Store for it,
+// so two saves can't read the same JSON array and drop each other's change.
+const queues = new Map();
+function serially(key, fn) {
+  const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => {});
+  queues.set(key, tail);
+  tail.then(() => { if (queues.get(key) === tail) queues.delete(key); });
+  return run;
 }
 
 // ---------- the store ----------
@@ -106,7 +130,23 @@ export class Store {
   }
 
   /** values: field values from the form; body: markdown notes (markdown collections). */
-  async create(values, body = "") {
+  create(values, body = "") {
+    return serially(this.#key, () => this.#create(values, body));
+  }
+
+  update(id, values, body, expect) {
+    return serially(this.#key, () => this.#update(id, values, body, expect));
+  }
+
+  remove(id, expect) {
+    return serially(this.#key, () => this.#remove(id, expect));
+  }
+
+  get #key() {
+    return this.c.format === "markdown" ? this.c.dir : this.c.file;
+  }
+
+  async #create(values, body = "") {
     const data = merge(this.c, {}, values);
     if (!data[this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
     if (this.c.format === "markdown") {
@@ -126,7 +166,7 @@ export class Store {
    * position, so if the file changed underneath us we refuse rather than
    * overwrite the wrong item.
    */
-  async update(id, values, body, expect) {
+  async #update(id, values, body, expect) {
     if (this.c.format === "markdown") {
       const file = this.#mdPath(id);
       const current = parseMarkdown(await this.#read(file, id));
@@ -143,7 +183,7 @@ export class Store {
     return { id, data: items[i] };
   }
 
-  async remove(id, expect) {
+  async #remove(id, expect) {
     if (this.c.format === "markdown") {
       const file = this.#mdPath(id);
       await this.#read(file, id);
@@ -157,9 +197,14 @@ export class Store {
 
   // ----- markdown internals -----
 
+  // An id is the file's name without .md, so hand-named files ("My Book.md")
+  // work too. It just can't leave the folder or name a hidden/section file.
   #mdPath(id) {
-    if (!/^[a-z0-9][a-z0-9._-]*$/i.test(id)) throw new NotFound(`bad id "${id}"`);
-    return path.join(this.c.dir, `${id}.md`);
+    const s = String(id ?? "");
+    if (!s || /[\/\\\0]/.test(s) || s.startsWith(".") || s.startsWith("_")) throw new NotFound(`bad id "${s}"`);
+    const file = path.join(this.c.dir, `${s}.md`);
+    if (path.dirname(file) !== this.c.dir) throw new NotFound(`bad id "${s}"`);
+    return file;
   }
 
   async #read(file, id) {
