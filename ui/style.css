@@ -171,6 +171,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .stars button { border: 0; background: none; padding: 2px; font-size: 20px; line-height: 1; color: var(--rule); }
 .stars button.on { color: var(--accent); }
 .stars .clear { font: 11px var(--mono); color: var(--faint); margin-left: 6px; }
+.date { display: flex; align-items: center; gap: 6px; }
+.date input { flex: 1; min-width: 0; }
+.date .clear { font: 11px var(--mono); color: var(--faint); }
 
 .checklist { display: flex; flex-direction: column; gap: 4px; }
 .check { display: flex; align-items: center; gap: 8px; }

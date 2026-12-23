@@ -159,6 +159,8 @@ Editing only touches the fields ownshelf manages. Keys you've added by hand, key
 }
 ```
 
+To drop a field you don't show on your site, like `started` or `finished`, delete it from `fields`. The form and imports stop asking for it, and values already in your files are left alone.
+
 <details>
 <summary><b>All options</b></summary>
 

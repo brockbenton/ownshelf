@@ -349,8 +349,17 @@ function input(f, value, set) {
     }
     case "rating": return stars(f.max ?? 5, Number(value) || 0, set);
     case "checklist": return checklist(Array.isArray(value) ? value.map((x) => ({ ...x })) : [], set);
+    case "date": {
+      // a native date input is fiddly to empty, so give it a clear link like the stars
+      const el = h("input", { type: "date" });
+      el.value = value ?? "";
+      const clear = h("button", { type: "button", class: "clear", onclick: () => { el.value = ""; set(""); clear.hidden = true; } }, "clear");
+      clear.hidden = !el.value;
+      el.addEventListener("input", () => { set(el.value); clear.hidden = !el.value; });
+      return h("div", { class: "date" }, el, clear);
+    }
     default: {
-      const el = h("input", { type: f.type === "number" ? "number" : f.type === "date" ? "date" : "text" });
+      const el = h("input", { type: f.type === "number" ? "number" : "text" });
       el.value = value ?? "";
       el.addEventListener("input", () => set(el.value));
       return el;
