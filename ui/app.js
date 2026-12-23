@@ -475,9 +475,15 @@ $("edit-form").addEventListener("submit", save);
 $("delete").addEventListener("click", remove);
 for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", closeEditor);
 $("edit-dialog").addEventListener("cancel", (ev) => { ev.preventDefault(); closeEditor(); }); // esc
-$("edit-dialog").addEventListener("click", (ev) => { if (ev.target === $("edit-dialog")) closeEditor(); }); // backdrop
-$("search-dialog").addEventListener("click", (ev) => { if (ev.target === $("search-dialog")) $("search-dialog").close(); });
-$("cover-dialog").addEventListener("click", (ev) => { if (ev.target === $("cover-dialog")) $("cover-dialog").close(); });
+/** Close on a backdrop click, but not when a drag (like selecting text) started inside and ended outside. */
+function onBackdrop(dialog, close) {
+  let downOnBackdrop = false;
+  dialog.addEventListener("pointerdown", (ev) => { downOnBackdrop = ev.target === dialog; });
+  dialog.addEventListener("click", (ev) => { if (downOnBackdrop && ev.target === dialog) close(); downOnBackdrop = false; });
+}
+onBackdrop($("edit-dialog"), closeEditor);
+onBackdrop($("search-dialog"), () => $("search-dialog").close());
+onBackdrop($("cover-dialog"), () => $("cover-dialog").close());
 
 document.addEventListener("keydown", (ev) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
