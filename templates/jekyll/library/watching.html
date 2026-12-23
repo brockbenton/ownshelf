@@ -1,0 +1,32 @@
+---
+layout: default
+title: Watching
+permalink: /library/watching/
+---
+{% include ownshelf/nav.html room="watching" %}
+
+<div class="os-room">
+{%- comment -%} films.json is newest first; ownshelf adds new films at the top. {%- endcomment -%}
+{% assign years = site.data.films | group_by_exp: "f", "f.watched | append: '' | slice: 0, 4" %}
+{% for year in years %}
+<section class="os-year">
+  <h2>{% if year.name == "" %}earlier{% else %}{{ year.name }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>
+  <ul class="os-posters">
+    {% for f in year.items %}
+    <li>
+      <span class="os-poster" title="{{ f.title | escape }}{% if f.year %} ({{ f.year }}){% endif %}">
+        {% if f.poster and f.poster != "" %}
+        <img src="{{ f.poster | relative_url }}" alt="{{ f.title | escape }}" loading="lazy">
+        {% else %}
+        <span class="os-blank"><span>{{ f.title }}</span></span>
+        {% endif %}
+      </span>
+      {% if f.watched and f.watched != "" %}<span class="os-date">{{ f.watched | date: "%b %-d" }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film.</p>
+{% endfor %}
+</div>

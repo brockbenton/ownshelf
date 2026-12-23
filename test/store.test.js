@@ -129,3 +129,36 @@ test("env: placeholders are ignored and a v3 TMDB key works in either slot", () 
   const jwt = tidy({ TMDB_TOKEN: "eyJhbGciOiJIUzI1NiJ9.x.y" });
   assert.equal(jwt.TMDB_TOKEN, "eyJhbGciOiJIUzI1NiJ9.x.y");
 });
+
+test("init: copies Jekyll templates without overwriting, patches _config.yml once", async () => {
+  const { init } = await import("../src/init.js");
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
+  await writeFile(path.join(root, "_config.yml"), "title: Test\n");
+  await mkdir(path.join(root, "library"));
+  await writeFile(path.join(root, "library", "index.html"), "mine");
+
+  const first = await init(root, { templates: "jekyll" });
+  assert.equal(first.config.created, true);
+  assert.equal(first.jekyllConfig, "patched");
+  assert.ok(first.templates.added.includes(path.join("_layouts", "ownshelf-book.html")));
+  assert.deepEqual(first.templates.skipped, [path.join("library", "index.html")]);
+  assert.equal(await readFile(path.join(root, "library", "index.html"), "utf8"), "mine");
+  assert.match(await readFile(path.join(root, ".gitignore"), "utf8"), /^\.env$/m);
+
+  const second = await init(root, { templates: "jekyll" });
+  assert.equal(second.config.created, false);
+  assert.equal(second.jekyllConfig, "present");
+  assert.equal(second.templates.added.length, 0);
+  const cfg = await readFile(path.join(root, "_config.yml"), "utf8");
+  assert.equal(cfg.match(/^collections:/gm).length, 1);
+});
+
+test("init: leaves an existing collections block alone and asks you to merge", async () => {
+  const { init } = await import("../src/init.js");
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
+  const original = "title: Test\ncollections:\n  projects:\n    output: true\n";
+  await writeFile(path.join(root, "_config.yml"), original);
+  const r = await init(root, { templates: "jekyll" });
+  assert.equal(r.jekyllConfig, "manual");
+  assert.equal(await readFile(path.join(root, "_config.yml"), "utf8"), original);
+});

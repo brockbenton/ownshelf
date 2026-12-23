@@ -1,0 +1,17 @@
+{%- comment -%}
+  A cover on the reading timeline. The more you've written about a book,
+  the bigger its cover: none → xs, a little → s, a write-up → m, an essay → l.
+{%- endcomment -%}
+{%- assign b = include.book -%}
+{%- assign words = b.content | number_of_words -%}
+{%- if words >= 1500 -%}{%- assign size = "l" -%}
+{%- elsif words >= 500 -%}{%- assign size = "m" -%}
+{%- elsif words >= 1 -%}{%- assign size = "s" -%}
+{%- else -%}{%- assign size = "xs" -%}{%- endif -%}
+<a class="os-cover os-cover-{{ size }}" href="{{ b.url | relative_url }}" title="{{ b.title | escape }}{% if b.author %} · {{ b.author | escape }}{% endif %}">
+  {%- if b.cover -%}
+  <img src="{{ b.cover | relative_url }}" alt="{{ b.title | escape }}" loading="lazy">
+  {%- else -%}
+  <span class="os-blank"><span>{{ b.title }}</span></span>
+  {%- endif -%}
+</a>

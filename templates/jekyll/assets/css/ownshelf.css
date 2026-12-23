@@ -1,0 +1,97 @@
+/* ownshelf library pages. Restyle freely: override these variables in your
+   own stylesheet, or edit this file. Everything is scoped to .os-* classes. */
+:root {
+  --os-text: inherit;
+  --os-muted: color-mix(in srgb, currentColor 60%, transparent);
+  --os-faint: color-mix(in srgb, currentColor 40%, transparent);
+  --os-rule: color-mix(in srgb, currentColor 14%, transparent);
+  --os-accent: #1f4d3a;
+  --os-soft: color-mix(in srgb, var(--os-accent) 12%, transparent);
+  --os-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --os-accent: #7cc79a; }
+}
+
+.os-head h1 { margin: 0 0 12px; }
+.os-rooms { display: flex; gap: 16px; font: 14px var(--os-mono); }
+.os-rooms a { color: var(--os-muted); text-decoration: none; padding-bottom: 2px; border-bottom: 1px solid transparent; }
+.os-rooms a:hover { color: var(--os-accent); }
+.os-rooms a[aria-current] { color: inherit; border-color: var(--os-accent); }
+
+.os-room { margin-top: 40px; }
+.os-room > section + section { margin-top: 48px; }
+.os-room h2 { font: 500 13px var(--os-mono); color: var(--os-faint); margin: 0 0 14px; text-transform: lowercase; }
+.os-count { margin-left: 4px; opacity: .7; }
+.os-empty { color: var(--os-muted); font: 14px var(--os-mono); }
+
+/* the reading timeline */
+.os-year { padding-left: 16px; border-left: 1px solid var(--os-rule); position: relative; }
+.os-year h2::before {
+  content: ""; position: absolute; left: -4px; margin-top: 5px;
+  width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--os-accent); background: Canvas;
+}
+.os-shelf { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 14px; }
+.os-cover {
+  display: block; flex: none; aspect-ratio: 2 / 3; border-radius: 3px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 4px 12px -6px rgba(0,0,0,.25);
+  transition: transform .15s ease;
+}
+.os-cover:hover { transform: translateY(-3px); }
+.os-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.os-cover-xs { width: 72px; }
+.os-cover-s { width: 96px; }
+.os-cover-m { width: 124px; }
+.os-cover-l { width: 160px; }
+
+/* stand-in for a missing cover */
+.os-blank {
+  display: flex; align-items: flex-end; width: 100%; height: 100%; padding: 6px;
+  background: var(--os-soft); color: var(--os-accent); border-radius: inherit;
+  font: 500 11px/1.3 system-ui, sans-serif; overflow: hidden;
+}
+
+/* a book's page */
+.os-back { font: 13px var(--os-mono); color: var(--os-muted); text-decoration: none; }
+.os-book-head { display: flex; gap: 24px; align-items: flex-start; margin: 20px 0 32px; }
+.os-book-head h1 { margin: 0 0 4px; }
+.os-book-cover { flex: none; width: 168px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; box-shadow: 0 6px 18px -8px rgba(0,0,0,.35); }
+.os-author { margin: 0 0 16px; color: var(--os-muted); }
+.os-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 0; font: 13px/22px var(--os-mono); }
+.os-meta dt { color: var(--os-faint); }
+.os-meta dd { margin: 0; color: var(--os-muted); }
+.os-stars { color: var(--os-accent) !important; font-size: 15px; letter-spacing: 2px; }
+.os-stars span { color: var(--os-rule); }
+
+/* poster grids */
+.os-posters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 18px 12px; }
+.os-posters li { display: flex; flex-direction: column; gap: 6px; }
+.os-poster { display: block; aspect-ratio: 2 / 3; border-radius: 3px; overflow: hidden; }
+.os-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.os-date { font: 12px var(--os-mono); color: var(--os-faint); }
+
+/* games in progress */
+.os-game { display: flex; align-items: flex-start; gap: 18px; padding: 16px 0; border-top: 1px solid var(--os-rule); }
+.os-game:last-child { border-bottom: 1px solid var(--os-rule); }
+.os-game-cover { flex: none; width: 96px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 3px; }
+.os-game-body { flex: 1; min-width: 0; }
+.os-game h3 { margin: 0; font-size: 1em; }
+.os-game-text { margin: 4px 0 12px; max-width: 60ch; color: var(--os-muted); font-size: .93em; }
+.os-progress { height: 4px; border-radius: 2px; background: var(--os-rule); overflow: hidden; }
+.os-progress span { display: block; height: 100%; background: var(--os-accent); }
+.os-milestones summary { margin-top: 8px; font: 13px var(--os-mono); color: var(--os-muted); cursor: pointer; }
+.os-milestones ul { list-style: none; margin: 10px 0 0; padding: 0; columns: 2; column-gap: 20px; font-size: .9em; }
+.os-milestones li { padding-left: 18px; position: relative; color: var(--os-muted); break-inside: avoid; }
+.os-milestones li::before { content: "○"; position: absolute; left: 0; color: var(--os-faint); }
+.os-milestones li.os-done { color: inherit; }
+.os-milestones li.os-done::before { content: "✓"; color: var(--os-accent); }
+
+@media (max-width: 560px) {
+  .os-book-head { flex-direction: column; }
+  .os-book-cover { width: 120px; }
+  .os-cover-l { width: 120px; }
+  .os-cover-m { width: 100px; }
+  .os-cover-s { width: 84px; }
+  .os-cover-xs { width: 64px; }
+  .os-milestones ul { columns: 1; }
+}

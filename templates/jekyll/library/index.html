@@ -1,0 +1,42 @@
+---
+layout: default
+title: Reading
+permalink: /library/
+---
+{% include ownshelf/nav.html room="reading" %}
+
+<div class="os-room">
+{% assign now = site.books | where: "shelf", "currently-reading" %}
+{% if now.size > 0 %}
+<section>
+  <h2>reading now</h2>
+  <div class="os-shelf">
+    {% for b in now %}{% include ownshelf/book-cover.html book=b %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% assign read = site.books | where: "shelf", "read" %}
+{% assign dated = read | where_exp: "b", "b.finished" | sort: "finished" | reverse %}
+{% assign undated = read | where_exp: "b", "b.finished == nil" %}
+{% assign years = dated | group_by_exp: "b", "b.finished | date: '%Y'" %}
+{% for year in years %}
+<section class="os-year">
+  <h2>{{ year.name }} <span class="os-count">{{ year.items.size }}</span></h2>
+  <div class="os-shelf">
+    {% for b in year.items %}{% include ownshelf/book-cover.html book=b %}{% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+{% if undated.size > 0 %}
+<section class="os-year">
+  <h2>earlier <span class="os-count">{{ undated.size }}</span></h2>
+  <div class="os-shelf">
+    {% for b in undated %}{% include ownshelf/book-cover.html book=b %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if read.size == 0 and now.size == 0 %}<p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>{% endif %}
+</div>

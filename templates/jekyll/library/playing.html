@@ -1,0 +1,63 @@
+---
+layout: default
+title: Playing
+permalink: /library/playing/
+---
+{% include ownshelf/nav.html room="playing" %}
+
+<div class="os-room">
+{% assign playing = site.data.games | where: "status", "playing" %}
+{% if playing.size > 0 %}
+<section>
+  <h2>in progress</h2>
+  {% for g in playing %}
+  {% assign done = g.milestones | where: "done", true %}
+  <article class="os-game">
+    {% if g.cover and g.cover != "" %}
+    <img class="os-game-cover" src="{{ g.cover | relative_url }}" alt="{{ g.title | escape }}">
+    {% else %}
+    <span class="os-game-cover os-blank"><span>{{ g.title }}</span></span>
+    {% endif %}
+    <div class="os-game-body">
+      <h3>{{ g.title }}</h3>
+      {% if g.description and g.description != "" %}<p class="os-game-text">{{ g.description }}</p>{% endif %}
+      {% if g.milestones.size > 0 %}
+      <div class="os-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ g.milestones.size }}" aria-valuenow="{{ done.size }}">
+        <span style="width: {{ done.size | times: 100 | divided_by: g.milestones.size }}%"></span>
+      </div>
+      <details class="os-milestones">
+        <summary>{{ done.size }} / {{ g.milestones.size }} milestones</summary>
+        <ul>
+          {% for m in g.milestones %}<li{% if m.done %} class="os-done"{% endif %}>{{ m.name }}</li>{% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% assign finished = site.data.games | where: "status", "finished" | sort: "finished" | reverse %}
+{% if finished.size > 0 %}
+<section>
+  <h2>finished</h2>
+  <ul class="os-posters">
+    {% for g in finished %}
+    <li>
+      <span class="os-poster" title="{{ g.title | escape }}">
+        {% if g.cover and g.cover != "" %}
+        <img src="{{ g.cover | relative_url }}" alt="{{ g.title | escape }}" loading="lazy">
+        {% else %}
+        <span class="os-blank"><span>{{ g.title }}</span></span>
+        {% endif %}
+      </span>
+      {% if g.finished and g.finished != "" %}<span class="os-date">{{ g.finished | date: "%b %Y" }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if playing.size == 0 and finished.size == 0 %}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{% endif %}
+</div>
