@@ -25,7 +25,7 @@ options
   --no-open don't open a browser
 
 API keys go in <site>/.env:
-  TMDB_TOKEN=...            films   (themoviedb.org → settings → API)
+  TMDB_TOKEN=...            films and TV   (themoviedb.org → settings → API)
   IGDB_CLIENT_ID=...        games   (dev.twitch.tv/console/apps; Steam is used without these)
   IGDB_CLIENT_SECRET=...
 `;
@@ -65,7 +65,7 @@ if (command === "init") {
     const name = { jekyll: "Jekyll", hugo: "Hugo", astro: "Astro", eleventy: "Eleventy" }[detected];
     if (process.stdin.isTTY) {
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const answer = (await rl.question(`this looks like a${/^[AE]/.test(name) ? "n" : ""} ${name} site. add library pages (reading, watching, playing)? [Y/n] `)).trim().toLowerCase();
+      const answer = (await rl.question(`this looks like a${/^[AE]/.test(name) ? "n" : ""} ${name} site. add library pages (reading, watching, listening, playing)? [Y/n] `)).trim().toLowerCase();
       rl.close();
       templates = answer === "" || answer.startsWith("y") ? detected : "none";
     } else {
