@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/ownshelf"><img src="https://img.shields.io/npm/v/ownshelf?color=1f4d3a&label=npm" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f4d3a" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/node-%E2%89%A520-1f4d3a" alt="Node 20 or newer">
+  <img src="https://img.shields.io/badge/node-%E2%89%A522-1f4d3a" alt="Node 22 or newer">
 </p>
 
 <p align="center">

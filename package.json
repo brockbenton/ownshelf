@@ -1,6 +1,6 @@
 {
   "name": "ownshelf",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A local admin for the books, films and games on your personal site. Search catalogs, click add, and it writes plain markdown and JSON into your repo.",
   "type": "module",
   "bin": {
@@ -17,7 +17,7 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "keywords": [
     "static-site",
