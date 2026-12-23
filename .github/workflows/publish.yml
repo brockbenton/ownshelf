@@ -24,8 +24,8 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           cache: npm
-      - name: Use an npm with trusted publishing (11.5.1+)
-        run: npm install -g npm@^11.5.1
+      - name: Use an npm with current trusted publishing (11.15+)
+        run: npm install -g npm@^11.15.0
 
       - name: Check the tag matches package.json
         run: |
