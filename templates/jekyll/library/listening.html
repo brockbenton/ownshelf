@@ -16,9 +16,9 @@ permalink: /library/listening/
     <li>
       <span class="os-poster" title="{{ p.title | escape }}{% if p.host %} · {{ p.host | escape }}{% endif %}">
         {% if p.cover and p.cover != "" %}
-        <img src="{{ p.cover | relative_url }}" alt="{{ p.title | escape }}" loading="lazy">
+        <img src="{{ p.cover | relative_url | escape }}" alt="{{ p.title | escape }}" loading="lazy">
         {% else %}
-        <span class="os-blank"><span>{{ p.title }}</span></span>
+        <span class="os-blank"><span>{{ p.title | escape }}</span></span>
         {% endif %}
       </span>
       {% if p.started and p.started != "" %}<span class="os-date">since {{ p.started | date: "%b %Y" }}</span>{% endif %}
@@ -33,15 +33,15 @@ permalink: /library/listening/
 {% assign years = site.data.albums | group_by_exp: "a", "a.listened | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">
-  <h2>{% if year.name == "" %}earlier{% else %}{{ year.name }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>
+  <h2>{% if year.name == "" %}earlier{% else %}{{ year.name | escape }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>
   <ul class="os-posters os-square">
     {% for a in year.items %}
     <li>
-      <span class="os-poster" title="{{ a.title | escape }}{% if a.artist %} · {{ a.artist | escape }}{% endif %}{% if a.year %} ({{ a.year }}){% endif %}">
+      <span class="os-poster" title="{{ a.title | escape }}{% if a.artist %} · {{ a.artist | escape }}{% endif %}{% if a.year %} ({{ a.year | escape }}){% endif %}">
         {% if a.cover and a.cover != "" %}
-        <img src="{{ a.cover | relative_url }}" alt="{{ a.title | escape }}" loading="lazy">
+        <img src="{{ a.cover | relative_url | escape }}" alt="{{ a.title | escape }}" loading="lazy">
         {% else %}
-        <span class="os-blank"><span>{{ a.title }}</span></span>
+        <span class="os-blank"><span>{{ a.title | escape }}</span></span>
         {% endif %}
       </span>
       {% if a.listened and a.listened != "" %}<span class="os-date">{{ a.listened | date: "%b %-d" }}</span>{% endif %}

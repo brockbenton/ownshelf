@@ -7,22 +7,22 @@ layout: default
 
   <header class="os-book-head">
     {% if page.cover %}
-    <img class="os-book-cover" src="{{ page.cover | relative_url }}" alt="Cover of {{ page.title | escape }}">
+    <img class="os-book-cover" src="{{ page.cover | relative_url | escape }}" alt="Cover of {{ page.title | escape }}">
     {% else %}
-    <span class="os-book-cover os-blank"><span>{{ page.title }}</span></span>
+    <span class="os-book-cover os-blank"><span>{{ page.title | escape }}</span></span>
     {% endif %}
     <div>
-      <h1>{{ page.title }}</h1>
-      {% if page.author %}<p class="os-author">{{ page.author }}</p>{% endif %}
+      <h1>{{ page.title | escape }}</h1>
+      {% if page.author %}<p class="os-author">{{ page.author | escape }}</p>{% endif %}
       <dl class="os-meta">
         {% if page.shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% endif %}
         {% if page.started %}<dt>started</dt><dd>{{ page.started | date: "%b %-d, %Y" }}</dd>{% endif %}
         {% if page.finished %}<dt>finished</dt><dd>{{ page.finished | date: "%b %-d, %Y" }}</dd>{% endif %}
         {% if page.rating and page.rating > 0 %}
         <dt>rating</dt>
-        <dd class="os-stars" aria-label="{{ page.rating }} out of 5">{% for i in (1..5) %}{% if i <= page.rating %}★{% else %}<span>★</span>{% endif %}{% endfor %}</dd>
+        <dd class="os-stars" aria-label="{{ page.rating | escape }} out of 5">{% for i in (1..5) %}{% if i <= page.rating %}★{% else %}<span>★</span>{% endif %}{% endfor %}</dd>
         {% endif %}
-        {% if page.pages %}<dt>pages</dt><dd>{{ page.pages }}</dd>{% endif %}
+        {% if page.pages %}<dt>pages</dt><dd>{{ page.pages | escape }}</dd>{% endif %}
       </dl>
     </div>
   </header>

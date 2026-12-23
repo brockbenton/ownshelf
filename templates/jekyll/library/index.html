@@ -22,7 +22,7 @@ permalink: /library/
 {% assign years = dated | group_by_exp: "b", "b.finished | date: '%Y'" %}
 {% for year in years %}
 <section class="os-year">
-  <h2>{{ year.name }} <span class="os-count">{{ year.items.size }}</span></h2>
+  <h2>{{ year.name | escape }} <span class="os-count">{{ year.items.size }}</span></h2>
   <div class="os-shelf">
     {% for b in year.items %}{% include ownshelf/book-cover.html book=b %}{% endfor %}
   </div>

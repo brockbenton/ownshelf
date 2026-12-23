@@ -14,11 +14,11 @@ permalink: /library/watching/
   <ul class="os-posters">
     {% for s in shows %}
     <li>
-      <span class="os-poster" title="{{ s.title | escape }}{% if s.year %} ({{ s.year }}){% endif %}">
+      <span class="os-poster" title="{{ s.title | escape }}{% if s.year %} ({{ s.year | escape }}){% endif %}">
         {% if s.poster and s.poster != "" %}
-        <img src="{{ s.poster | relative_url }}" alt="{{ s.title | escape }}" loading="lazy">
+        <img src="{{ s.poster | relative_url | escape }}" alt="{{ s.title | escape }}" loading="lazy">
         {% else %}
-        <span class="os-blank"><span>{{ s.title }}</span></span>
+        <span class="os-blank"><span>{{ s.title | escape }}</span></span>
         {% endif %}
       </span>
       {% if s.status == "watching" %}<span class="os-date os-now">watching</span>
@@ -34,15 +34,15 @@ permalink: /library/watching/
 {% assign years = site.data.films | group_by_exp: "f", "f.watched | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">
-  <h2>{% if year.name == "" %}earlier{% else %}{{ year.name }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>
+  <h2>{% if year.name == "" %}earlier{% else %}{{ year.name | escape }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>
   <ul class="os-posters">
     {% for f in year.items %}
     <li>
-      <span class="os-poster" title="{{ f.title | escape }}{% if f.year %} ({{ f.year }}){% endif %}">
+      <span class="os-poster" title="{{ f.title | escape }}{% if f.year %} ({{ f.year | escape }}){% endif %}">
         {% if f.poster and f.poster != "" %}
-        <img src="{{ f.poster | relative_url }}" alt="{{ f.title | escape }}" loading="lazy">
+        <img src="{{ f.poster | relative_url | escape }}" alt="{{ f.title | escape }}" loading="lazy">
         {% else %}
-        <span class="os-blank"><span>{{ f.title }}</span></span>
+        <span class="os-blank"><span>{{ f.title | escape }}</span></span>
         {% endif %}
       </span>
       {% if f.watched and f.watched != "" %}<span class="os-date">{{ f.watched | date: "%b %-d" }}</span>{% endif %}

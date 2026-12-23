@@ -10,8 +10,8 @@
 {%- else -%}{%- assign size = "xs" -%}{%- endif -%}
 <a class="os-cover os-cover-{{ size }}" href="{{ b.url | relative_url }}" title="{{ b.title | escape }}{% if b.author %} · {{ b.author | escape }}{% endif %}">
   {%- if b.cover -%}
-  <img src="{{ b.cover | relative_url }}" alt="{{ b.title | escape }}" loading="lazy">
+  <img src="{{ b.cover | relative_url | escape }}" alt="{{ b.title | escape }}" loading="lazy">
   {%- else -%}
-  <span class="os-blank"><span>{{ b.title }}</span></span>
+  <span class="os-blank"><span>{{ b.title | escape }}</span></span>
   {%- endif -%}
 </a>
