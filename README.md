@@ -198,10 +198,6 @@ In the admin: `a` add, `/` filter, `⌘S` save, `esc` close.
 
 ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It never reads or writes outside your site folder. The only network requests it makes are catalog searches and cover downloads you ask for.
 
-## Roadmap
-
-- An optional hosted mode for editing from your phone through the GitHub API
-
 ## Contributing
 
 Issues and pull requests are welcome. `npm test` runs the test suite; `node bin/ownshelf.js --dir path/to/a/site` runs a local checkout.
