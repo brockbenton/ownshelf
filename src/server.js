@@ -122,6 +122,7 @@ function publicConfig(config, env) {
         label: c.label,
         format: c.format,
         body: c.body,
+        aspect: c.aspect,
         titleField: c.titleField,
         subtitleField: c.subtitleField,
         imageField: c.imageField,

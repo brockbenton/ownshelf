@@ -2,11 +2,13 @@
 // `from` mapping works the same everywhere:
 //   { id, title, creator, year, image, isbn, pages, description, url }
 import { openlibrary } from "./openlibrary.js";
-import { tmdb } from "./tmdb.js";
+import { tmdb, tmdbTv } from "./tmdb.js";
+import { musicbrainz } from "./musicbrainz.js";
+import { applepodcasts } from "./applepodcasts.js";
 import { igdb } from "./igdb.js";
 import { steam } from "./steam.js";
 
-const CATALOGS = { openlibrary, tmdb, igdb, steam };
+const CATALOGS = { openlibrary, tmdb, "tmdb-tv": tmdbTv, igdb, steam, musicbrainz, applepodcasts };
 
 export class CatalogError extends Error {}
 

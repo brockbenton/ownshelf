@@ -97,7 +97,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 24px 18px;
 }
 .card { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; text-align: left; width: 100%; }
-.card .art { width: 100%; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; box-shadow: var(--shadow); transition: transform .15s; }
+.card .art { width: 100%; aspect-ratio: var(--art, 2 / 3); border-radius: 4px; overflow: hidden; box-shadow: var(--shadow); transition: transform .15s; }
 .card:hover .art { transform: translateY(-3px); }
 .card .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card .t { font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -132,7 +132,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   padding: 8px 10px; border: 0; border-radius: 8px; background: none; text-align: left;
 }
 .result:hover, .result:focus-visible { background: var(--field); }
-.result .thumb { flex: none; width: 40px; aspect-ratio: 2 / 3; border-radius: 3px; overflow: hidden; background: var(--accent-soft); }
+.result .thumb { flex: none; width: 40px; aspect-ratio: var(--art, 2 / 3); border-radius: 3px; overflow: hidden; background: var(--accent-soft); }
 .result .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .result .t { font-weight: 500; }
 .result .s { font-size: 12px; color: var(--muted); }
@@ -146,7 +146,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .cover-option { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 6px; border: 2px solid transparent; border-radius: 8px; background: none; text-align: left; }
 .cover-option:hover { background: var(--field); }
 .cover-option[aria-pressed="true"] { border-color: var(--accent); }
-.cover-option .art { width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 4px; border: 1px solid var(--rule); }
+.cover-option .art { width: 100%; aspect-ratio: var(--art, 2 / 3); overflow: hidden; border-radius: 4px; border: 1px solid var(--rule); }
 .cover-option .art img { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--field); }
 .cover-option .meta { font: 11px/1.4 var(--mono); color: var(--muted); }
 .cover-option .meta b { font-weight: 500; color: var(--text); }
@@ -156,7 +156,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .editor { display: flex; flex-direction: column; max-height: calc(100vh - 50px); }
 .editor-body { display: flex; gap: 24px; padding: 18px; overflow: auto; }
 .editor-image { flex: none; width: 168px; display: flex; flex-direction: column; gap: 8px; }
-.editor-image .art { width: 100%; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; box-shadow: var(--shadow); }
+.editor-image .art { width: 100%; aspect-ratio: var(--art, 2 / 3); border-radius: 4px; overflow: hidden; box-shadow: var(--shadow); }
 .editor-image .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .editor-image .row { display: flex; gap: 4px; flex-wrap: wrap; }
 .editor-image .row .ghost { padding: 4px 8px; font-size: 12px; }

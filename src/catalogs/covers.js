@@ -2,6 +2,9 @@
 // odd-edition cover; this gathers several, best first, so you can choose.
 //   [{ image, thumb, source, label }]
 import { getJson } from "./http.js";
+import { tmdbAuth } from "./tmdb.js";
+import { big } from "./applepodcasts.js";
+import { mbJson } from "./musicbrainz.js";
 
 // Spin-offs that search results are full of
 const JUNK = /\b(summary|study guide|analysis of|reader'?s guide|workbook|sparknotes|cliffs ?notes|quicklet|lesson plans?|box ?set|bundle|collection|books? \d+\s*[-–]\s*\d+)\b/i;
@@ -62,25 +65,25 @@ async function openLibraryEditions({ title, creator, id }) {
 
 // ---------- films ----------
 
-async function tmdbPosters({ id, title, year }, env) {
+const tmdbPosters = (kind) => async ({ id, title, year }, env) => {
   if (!(env.TMDB_TOKEN || env.TMDB_API_KEY)) return [];
-  const auth = env.TMDB_TOKEN ? { headers: { Authorization: `Bearer ${env.TMDB_TOKEN}` } } : {};
-  const key = env.TMDB_TOKEN ? {} : { api_key: env.TMDB_API_KEY };
-  let movie = id;
-  if (!movie) {
-    const params = new URLSearchParams({ query: title, ...(year ? { year } : {}), ...key });
-    movie = (await getJson(`https://api.themoviedb.org/3/search/movie?${params}`, auth)).results?.[0]?.id;
+  const { init: auth, params: key } = tmdbAuth(env);
+  let show = id;
+  if (!show) {
+    const yearKey = kind === "tv" ? "first_air_date_year" : "year";
+    const params = new URLSearchParams({ query: title, ...(year ? { [yearKey]: year } : {}), ...key });
+    show = (await getJson(`https://api.themoviedb.org/3/search/${kind}?${params}`, auth)).results?.[0]?.id;
   }
-  if (!movie) return [];
+  if (!show) return [];
   const params = new URLSearchParams({ include_image_language: "en,null", ...key });
-  const data = await getJson(`https://api.themoviedb.org/3/movie/${movie}/images?${params}`, auth);
+  const data = await getJson(`https://api.themoviedb.org/3/${kind}/${show}/images?${params}`, auth);
   return (data.posters ?? []).slice(0, 16).map((p) => ({
     image: `https://image.tmdb.org/t/p/original${p.file_path}`,
     thumb: `https://image.tmdb.org/t/p/w342${p.file_path}`,
     source: "tmdb",
     label: `${p.width}×${p.height}`,
   }));
-}
+};
 
 // ---------- games ----------
 
@@ -93,9 +96,47 @@ async function steamArt({ title }) {
     .map((i) => ({ image: `${cdn}/${i.id}/library_600x900_2x.jpg`, thumb: `${cdn}/${i.id}/library_600x900.jpg`, source: "steam", label: i.name.replace(/[™®]/g, "") }));
 }
 
+// ---------- music ----------
+
+async function coverArtArchive({ id, title, creator }) {
+  let group = /^[0-9a-f-]{36}$/.test(id ?? "") ? id : null;
+  if (!group) {
+    const query = `releasegroup:"${title.replace(/"/g, "")}"` + (creator ? ` AND artist:"${creator.replace(/"/g, "")}"` : "");
+    group = (await mbJson(`https://musicbrainz.org/ws/2/release-group?${new URLSearchParams({ query, fmt: "json", limit: "1" })}`))["release-groups"]?.[0]?.id;
+  }
+  if (!group) return [];
+  const data = await getJson(`https://coverartarchive.org/release-group/${group}`).catch(() => ({ images: [] }));
+  return (data.images ?? [])
+    .filter((i) => i.front)
+    .map((i) => ({ image: i.thumbnails?.["1200"] ?? i.image, thumb: i.thumbnails?.["500"] ?? i.thumbnails?.large ?? i.image, source: "cover art archive", label: "" }));
+}
+
+async function appleAlbums({ title, creator }) {
+  const term = [title, creator].filter(Boolean).join(" ");
+  const data = await getJson(`https://itunes.apple.com/search?${new URLSearchParams({ term, entity: "album", limit: "20" })}`);
+  return (data.results ?? [])
+    .filter((r) => r.artworkUrl100 && sameTitle(r.collectionName.replace(/\s*[-–]\s*(single|ep)$/i, ""), title))
+    .slice(0, 6)
+    .map((r) => ({ image: big(r.artworkUrl100), thumb: r.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."), source: "apple music", label: [r.artistName, r.releaseDate?.slice(0, 4)].filter(Boolean).join(" · ") }));
+}
+
+// ---------- podcasts ----------
+
+async function applePodcastArt({ title }) {
+  const data = await getJson(`https://itunes.apple.com/search?${new URLSearchParams({ term: title, media: "podcast", entity: "podcast", limit: "10" })}`);
+  return (data.results ?? [])
+    // shows often carry the host's name ("Dan Carlin's Hardcore History")
+    .filter((r) => r.artworkUrl100 && (sameTitle(r.collectionName, title) || norm(r.collectionName).includes(norm(title))))
+    .slice(0, 4)
+    .map((r) => ({ image: big(r.artworkUrl600 ?? r.artworkUrl100), thumb: r.artworkUrl100, source: "apple podcasts", label: r.artistName ?? "" }));
+}
+
 const SOURCES = {
   openlibrary: [appleBooks, openLibraryEditions],
-  tmdb: [tmdbPosters],
+  tmdb: [tmdbPosters("movie")],
+  "tmdb-tv": [tmdbPosters("tv")],
+  musicbrainz: [coverArtArchive, appleAlbums],
+  applepodcasts: [applePodcastArt],
   igdb: [steamArt],
   steam: [steamArt],
 };

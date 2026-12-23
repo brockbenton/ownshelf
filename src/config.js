@@ -7,7 +7,9 @@ export const CONFIG_FILE = "ownshelf.config.json";
 const FIELD_TYPES = new Set([
   "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden",
 ]);
-const CATALOGS = new Set(["openlibrary", "tmdb", "igdb", "none"]);
+const CATALOGS = new Set(["openlibrary", "tmdb", "tmdb-tv", "igdb", "musicbrainz", "applepodcasts", "none"]);
+// cover shape, as a CSS aspect-ratio; album and podcast art is square
+const SQUARE = new Set(["musicbrainz", "applepodcasts"]);
 
 export class ConfigError extends Error {}
 
@@ -62,6 +64,9 @@ export function normalize(config, root) {
       throw new ConfigError(`${where}: has an image field, so it needs \`images.dir\``);
     }
 
+    const aspect = c.aspect ?? (SQUARE.has(catalog) ? "1/1" : "2/3");
+    if (!/^\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?$/.test(aspect)) throw new ConfigError(`${where}: aspect must look like "2/3" or "1/1"`);
+
     return {
       id: c.id,
       label: c.label ?? c.id,
@@ -71,6 +76,7 @@ export function normalize(config, root) {
       insert: c.insert === "end" ? "end" : "start",
       body: format === "markdown" ? (c.body ?? "notes") : null,
       catalog,
+      aspect: aspect.replace(/\s+/g, "").replace("/", " / "),
       titleField: title,
       subtitleField: c.subtitleField ?? null,
       imageField: c.imageField ?? fields.find((f) => f.type === "image")?.name ?? null,

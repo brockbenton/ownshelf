@@ -87,6 +87,7 @@ async function select(id) {
   history.replaceState(null, "", `#${id}`);
   for (const b of $("tabs").children) b.toggleAttribute("aria-current", b.dataset.id === id);
   $("filter").value = "";
+  document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
   const note = state.collection.catalog?.note;
   $("catalog-note").hidden = !note;
   $("catalog-note").textContent = note || "";
