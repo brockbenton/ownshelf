@@ -38,7 +38,7 @@ async function appleBooks({ title, creator }) {
 }
 
 async function openLibraryEditions({ title, creator, id }) {
-  let work = typeof id === "string" && id.startsWith("/works/") ? id : null;
+  let work = /^\/works\/OL\d+W$/.test(id ?? "") ? id : null;
   if (!work) {
     const params = new URLSearchParams({ title, fields: "key", limit: "1" });
     if (creator) params.set("author", creator);
@@ -68,7 +68,7 @@ async function openLibraryEditions({ title, creator, id }) {
 const tmdbPosters = (kind) => async ({ id, title, year }, env) => {
   if (!(env.TMDB_TOKEN || env.TMDB_API_KEY)) return [];
   const { init: auth, params: key } = tmdbAuth(env);
-  let show = id;
+  let show = /^\d+$/.test(id ?? "") ? id : null;
   if (!show) {
     const yearKey = kind === "tv" ? "first_air_date_year" : "year";
     const params = new URLSearchParams({ query: title, ...(year ? { [yearKey]: year } : {}), ...key });
