@@ -83,6 +83,7 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 
 - Anything already in the collection is left alone, so importing twice is safe.
 - Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`. Rows that don't fit, like Goodreads' to-read shelf, are skipped and counted.
+- Reviews become your notes, for films as well as books.
 - Covers are downloaded for everything imported. Pass `--no-covers` to skip them, or `--dry-run` to see what would change first.
 - Goodreads' private notes are never imported.
 
@@ -127,7 +128,7 @@ cover: "/assets/img/library/books/dune.jpg"
 Herbert builds a world where water is the currency of life...
 ```
 
-Films, TV, albums, podcasts and games are JSON arrays, newest first, in `_data/films.json`, `_data/tv.json` and so on. Covers are saved under `assets/img/library/`.
+Films, TV, albums, podcasts and games are JSON arrays, newest first, in `_data/films.json`, `_data/tv.json` and so on, with your notes in each item's `notes` key. Covers are saved under `assets/img/library/`.
 
 Editing only touches the fields ownshelf manages. Keys you've added by hand, key order and your notes are preserved, every write is atomic, and strings are always quoted so YAML parsers read dates consistently.
 
@@ -169,7 +170,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | `id`, `label` | URL-safe id and display name |
 | `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts` or `none` |
 | `format` | `markdown` (one file per item, needs `dir`) or `json` (one array, needs `file`) |
-| `body` | markdown only: label for the notes editor |
+| `body` | label for the notes editor (default `notes`), or `false` to hide it. Markdown keeps notes in the file body, json in each item's `notes` key |
 | `insert` | json only: `start` (default, newest first) or `end` |
 | `images.dir`, `images.url` | where covers are saved, and the URL path your site serves them from (defaults to `/` + dir) |
 | `titleField`, `subtitleField`, `imageField` | which fields the grid shows |

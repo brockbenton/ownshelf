@@ -92,6 +92,15 @@ test("any csv: column names, status words and 10-point ratings", async () => {
   await assert.rejects(runImport({ config, env: {}, file, covers: false }), /--into/);
 });
 
+test("reviews become notes in json collections too", async () => {
+  const { root, config } = await site();
+  const file = path.join(root, "reviews.csv");
+  await writeFile(file, "Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\nx,Heat,1995,u1,4.5,,The <i>diner</i> scene.,,2026-06-01\n");
+  await runImport({ config, env: {}, file, covers: false });
+  const [heat] = JSON.parse(await readFile(path.join(root, "_data", "films.json"), "utf8"));
+  assert.equal(heat.notes, "The *diner* scene.");
+});
+
 test("statuses fit whatever options a collection uses", () => {
   const books = { format: "markdown", fields: [{ name: "title", type: "text" }, { name: "shelf", type: "select", options: ["reading", "done"] }] };
   assert.equal(toValues(books, { title: "x", shelf: "read" }).values.shelf, "done");

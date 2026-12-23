@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 export const CONFIG_FILE = "ownshelf.config.json";
+// where json collections keep an item's notes
+export const NOTES_KEY = "notes";
 
 const FIELD_TYPES = new Set([
   "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden",
@@ -56,6 +58,10 @@ export function normalize(config, root) {
       if (type === "select" && !Array.isArray(f.options)) throw new ConfigError(`${where}.fields[${j}]: select needs \`options\``);
       return { label: f.name.replace(/_/g, " "), ...f, type };
     });
+    // json collections keep notes in a `notes` key, so a field can't also be called that
+    if (format === "json" && c.body !== false && fields.some((f) => f.name === NOTES_KEY)) {
+      throw new ConfigError(`${where}: a field is named "${NOTES_KEY}", which json collections use for notes; rename it or set "body": false`);
+    }
     const title = c.titleField ?? "title";
     if (!fields.some((f) => f.name === title)) throw new ConfigError(`${where}: no field named "${title}"`);
 
@@ -74,7 +80,7 @@ export function normalize(config, root) {
       dir: c.dir ? inside(root, c.dir) : null,
       file: c.file ? inside(root, c.file) : null,
       insert: c.insert === "end" ? "end" : "start",
-      body: format === "markdown" ? (c.body ?? "notes") : null,
+      body: c.body === false ? null : typeof c.body === "string" && c.body ? c.body : "notes",
       catalog,
       aspect: aspect.replace(/\s+/g, "").replace("/", " / "),
       titleField: title,

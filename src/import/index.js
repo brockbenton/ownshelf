@@ -55,7 +55,7 @@ export function toValues(collection, rec) {
     }
     if (clean(f, x) !== undefined) values[f.name] = x;
   }
-  return { values, body: collection.format === "markdown" ? rec.notes ?? "" : undefined };
+  return { values, body: collection.body ? rec.notes ?? "" : undefined };
 }
 
 /** Dates that order a record, newest last. */

@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/pro
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import YAML from "yaml";
+import { NOTES_KEY } from "./config.js";
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
@@ -129,7 +130,10 @@ export class Store {
     return item;
   }
 
-  /** values: field values from the form; body: markdown notes (markdown collections). */
+  /**
+   * values: field values from the form; body: notes in markdown, kept in the
+   * file body (markdown collections) or a `notes` key (json collections).
+   */
   create(values, body = "") {
     return serially(this.#key, () => this.#create(values, body));
   }
@@ -154,11 +158,12 @@ export class Store {
       await writeAtomic(this.#mdPath(id), stringifyMarkdown(data, body));
       return this.get(id);
     }
+    this.#setNotes(data, body);
     const items = await this.#readJson();
     if (this.c.insert === "end") items.push(data);
     else items.unshift(data);
     await this.#writeJson(items);
-    return { id: this.c.insert === "end" ? String(items.length - 1) : "0", data };
+    return this.#jsonItem(this.c.insert === "end" ? items.length - 1 : 0, data);
   }
 
   /**
@@ -179,8 +184,9 @@ export class Store {
     const i = this.#index(items, id, expect);
     items[i] = merge(this.c, items[i], values);
     if (!items[i][this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
+    this.#setNotes(items[i], body);
     await this.#writeJson(items);
-    return { id, data: items[i] };
+    return this.#jsonItem(i, items[i]);
   }
 
   async #remove(id, expect) {
@@ -253,7 +259,21 @@ export class Store {
   }
 
   async #listJson() {
-    return (await this.#readJson()).map((data, i) => ({ id: String(i), data }));
+    return (await this.#readJson()).map((data, i) => this.#jsonItem(i, data));
+  }
+
+  #jsonItem(i, data) {
+    const item = { id: String(i), data };
+    if (this.c.body) item.body = typeof data[NOTES_KEY] === "string" ? data[NOTES_KEY] : "";
+    return item;
+  }
+
+  /** Put notes in the item's `notes` key, or remove it when they're empty. undefined leaves it alone. */
+  #setNotes(data, body) {
+    if (!this.c.body || body === undefined || body === null) return;
+    const notes = String(body).trim();
+    if (notes) data[NOTES_KEY] = notes;
+    else delete data[NOTES_KEY];
   }
 
   async #writeJson(items) {

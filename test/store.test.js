@@ -97,6 +97,41 @@ test("json: checklists round-trip", async () => {
   assert.deepEqual(g.data.milestones, [{ name: "King Slime", done: true }, { name: "Moon Lord", done: false }]);
 });
 
+test("json: notes live in a notes key, and clearing them removes it", async () => {
+  const { root, films } = await site();
+  await films.create({ title: "Heat", year: "1995" }, "  The diner scene.  ");
+  let [heat] = await films.list();
+  assert.equal(heat.data.notes, "The diner scene.");
+  assert.equal(heat.body, "The diner scene.");
+
+  await films.update("0", { watched: "2026-12-01" }, undefined, "Heat"); // no body: notes kept
+  assert.equal((await films.get("0")).data.notes, "The diner scene.");
+
+  await films.update("0", {}, "", "Heat");
+  heat = await films.get("0");
+  assert.equal(heat.body, "");
+  assert.equal("notes" in heat.data, false);
+  assert.equal("notes" in JSON.parse(await readFile(path.join(root, "_data", "films.json"), "utf8"))[0], false);
+});
+
+test("config: notes can be turned off, and can't share a json field's name", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
+  const json = (extra) => ({ collections: [{ id: "films", format: "json", file: "f.json", fields: [{ name: "title" }], ...extra }] });
+  assert.equal(normalize(json({}), root).collections[0].body, "notes");
+  assert.equal(normalize(json({ body: false }), root).collections[0].body, null);
+  const clash = json({});
+  clash.collections[0].fields.push({ name: "notes", type: "textarea" });
+  assert.throws(() => normalize(clash, root), ConfigError);
+  clash.collections[0].body = false;
+  assert.doesNotThrow(() => normalize(clash, root));
+
+  const films = new Store(normalize(json({ body: false }), root).collections[0]);
+  await films.create({ title: "Heat" }, "ignored");
+  const [heat] = await films.list();
+  assert.equal("notes" in heat.data, false);
+  assert.equal(heat.body, undefined);
+});
+
 test("a title is required", async () => {
   const { books } = await site();
   await assert.rejects(books.create({ author: "Nobody" }), Conflict);
