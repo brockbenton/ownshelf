@@ -243,7 +243,7 @@ async function openCoverPicker() {
     return;
   }
   if (state.edit !== e) return;
-  $("cover-status").textContent = options.length ? `${options.length} found · sizes load as you look` : "no covers found. try upload or url.";
+  $("cover-status").textContent = options.length ? `${options.length} found` : "no covers found. try upload or url.";
   const current = e.image?.source;
   fill(list, options.map((o) => {
     const size = h("span", {}, "");
