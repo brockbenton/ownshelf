@@ -1,0 +1,40 @@
+name: publish
+
+# Publishing a GitHub release (tag vX.Y.Z) publishes that version to npm.
+# Auth is npm trusted publishing (OIDC): no NPM_TOKEN secret, no OTP, and
+# npm attaches provenance automatically. Set up once on npmjs.com:
+#   ownshelf → Settings → Trusted Publisher → GitHub Actions,
+#   user "brockbenton", repo "ownshelf", workflow "publish.yml".
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # lets npm verify this run came from this repo and workflow
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: Use an npm with trusted publishing (11.5.1+)
+        run: npm install -g npm@^11.5.1
+
+      - name: Check the tag matches package.json
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::release tag ${GITHUB_REF_NAME} doesn't match package.json version ${version}"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm test
+      - run: npm publish
