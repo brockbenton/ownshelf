@@ -31,7 +31,8 @@ ownshelf is the missing editor for that. It runs on your machine, searches publi
 
 ```sh
 cd your-site
-npx ownshelf init   # config, .gitignore, and (for Jekyll) ready-made library pages
+npx ownshelf init   # config, .gitignore, and ready-made library pages for Jekyll, Hugo or Astro
+npx ownshelf import goodreads_library_export.csv   # optional: bring your history with you
 npx ownshelf        # opens the admin at http://localhost:4321
 ```
 
@@ -41,7 +42,15 @@ Add a few things, then commit and push like any other change. Your library is at
 
 **An admin** for each collection: a cover grid you can filter, catalog search with covers, a form for the parts only you know (dates, rating, notes in markdown), milestone checklists for games, and a cover picker that shows every edition it can find with its resolution.
 
-**Pages for your site.** On a Jekyll site, `ownshelf init` adds a reading timeline (covers grow with how much you've written), a page for every book with your notes, a poster grid for films, and a games page with progress bars. They're plain Liquid and CSS, yours to restyle.
+**Pages for your site.** `ownshelf init` adds a reading timeline (covers grow with how much you've written), a page for every book with your notes, a poster grid for films, and a games page with progress bars. They're plain templates and one stylesheet, yours to restyle.
+
+| site | detected by | books | films and games | covers |
+|---|---|---|---|---|
+| Jekyll | `_config.yml` | `_books/` | `_data/*.json` | `assets/img/library/` |
+| Hugo 0.156+ | `hugo.toml`, `config.toml` | `content/library/reading/` | `data/*.json` | `static/img/library/` |
+| Astro 5+ | `astro.config.*` | `src/content/books/` | `src/data/*.json` | `public/img/library/` |
+
+Hugo templates fill your theme's `main` block. Astro pages use a small `OwnshelfLayout.astro`; swap in your own layout when you're ready. On any other generator, `ownshelf init --templates none` writes just the config, and the files are easy to render yourself (see [Your files](#your-files)).
 
 <table>
   <tr>
@@ -54,14 +63,56 @@ Add a few things, then commit and push like any other change. Your library is at
   </tr>
 </table>
 
+## Bring your history
+
+```sh
+npx ownshelf import goodreads_library_export.csv     # My Books → Import and export
+npx ownshelf import letterboxd-export.zip            # Settings → Data → Export your data
+npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
+```
+
+ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+
+- Anything already in the collection is left alone, so importing twice is safe.
+- Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`. Rows that don't fit, like Goodreads' to-read shelf, are skipped and counted.
+- Covers are downloaded for everything imported. Pass `--no-covers` to skip them, or `--dry-run` to see what would change first.
+- Goodreads' private notes are never imported.
+
 ## Catalogs
 
-| collection | searches | key |
+| catalog | searches | key |
 |---|---|---|
-| books | [Open Library](https://openlibrary.org/developers/api), with covers from Apple Books | none |
-| films | [TMDB](https://www.themoviedb.org/settings/api) | `TMDB_TOKEN` (free) |
-| games | [IGDB](https://api-docs.igdb.com/#getting-started) | `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` from a free Twitch app |
-| games, without IGDB keys | Steam store | none (Steam games only) |
+| `openlibrary` | books, from [Open Library](https://openlibrary.org/developers/api), with covers from Apple Books | none |
+| `tmdb` | films, from [TMDB](https://www.themoviedb.org/settings/api) | `TMDB_TOKEN` (free) |
+| `tmdb-tv` | TV shows, from TMDB | `TMDB_TOKEN` |
+| `igdb` | games, from [IGDB](https://api-docs.igdb.com/#getting-started) | `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` from a free Twitch app |
+| `igdb` without keys | games on the Steam store | none |
+| `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
+| `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
+
+The starter config has books, films and games. To add TV, music or podcasts, add a collection to `ownshelf.config.json`, for example:
+
+```json
+{
+  "id": "albums",
+  "label": "Albums",
+  "catalog": "musicbrainz",
+  "format": "json",
+  "file": "_data/albums.json",
+  "subtitleField": "artist",
+  "images": { "dir": "assets/img/library/albums" },
+  "fields": [
+    { "name": "title", "from": "title" },
+    { "name": "artist", "from": "creator" },
+    { "name": "year", "from": "year" },
+    { "name": "listened", "type": "date", "default": "today" },
+    { "name": "rating", "type": "rating", "max": 5 },
+    { "name": "cover", "type": "image", "from": "image" }
+  ]
+}
+```
+
+Album and podcast art shows square in the admin; set `aspect` to change any collection's shape.
 
 Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownshelf never sends it anywhere except the catalog it belongs to.
 
@@ -128,12 +179,13 @@ Editing only touches the fields ownshelf manages. Keys you've added by hand, key
 | collection | |
 |---|---|
 | `id`, `label` | URL-safe id and display name |
-| `catalog` | `openlibrary`, `tmdb`, `igdb` or `none` |
+| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts` or `none` |
 | `format` | `markdown` (one file per item, needs `dir`) or `json` (one array, needs `file`) |
 | `body` | markdown only: label for the notes editor |
 | `insert` | json only: `start` (default, newest first) or `end` |
 | `images.dir`, `images.url` | where covers are saved, and the URL path your site serves them from (defaults to `/` + dir) |
 | `titleField`, `subtitleField`, `imageField` | which fields the grid shows |
+| `aspect` | cover shape, like `"2/3"` (default) or `"1/1"` (default for music and podcasts) |
 
 | field | |
 |---|---|
@@ -150,7 +202,8 @@ Top level: `language` (default `en`) picks which edition's title and cover Open 
 
 ```text
 ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
-ownshelf init [--dir <site>] [--templates jekyll|none]
+ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|none]
+ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
 ```
 
 In the admin: `a` add, `/` filter, `⌘S` save, `esc` close.
@@ -161,10 +214,9 @@ ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localh
 
 ## Roadmap
 
-- Importers for Goodreads, Letterboxd and Backloggd exports
-- Templates for Astro and Hugo
-- More collections: music (MusicBrainz), TV, podcasts
 - An optional hosted mode for editing from your phone through the GitHub API
+- Starter pages for TV, music and podcasts
+- Templates for Eleventy
 
 ## Contributing
 
