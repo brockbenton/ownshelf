@@ -1,0 +1,30 @@
+{{ define "main" }}
+{{ partial "ownshelf/nav.html" (dict "room" "watching") }}
+{{- /* films.json is newest first; ownshelf adds new films at the top. */ -}}
+{{ $films := hugo.Data.films | default slice }}
+{{ $years := slice }}
+{{ range $films }}{{ $years = $years | append (substr (string (.watched | default "")) 0 4) }}{{ end }}
+
+<div class="os-room">
+{{ range $years | uniq }}
+{{ $year := . }}
+{{ $items := slice }}
+{{ range $films }}{{ if eq (substr (string (.watched | default "")) 0 4) $year }}{{ $items = $items | append . }}{{ end }}{{ end }}
+<section class="os-year">
+  <h2>{{ $year | default "earlier" }} <span class="os-count">{{ len $items }}</span></h2>
+  <ul class="os-posters">
+    {{ range $items }}
+    <li>
+      <span class="os-poster" title="{{ .title }}{{ with .year }} ({{ . }}){{ end }}">
+        {{ with .poster }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+      </span>
+      {{ with .watched }}<span class="os-date">{{ time.Format "Jan 2" . }}</span>{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+</section>
+{{ else }}
+<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film.</p>
+{{ end }}
+</div>
+{{ end }}

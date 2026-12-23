@@ -1,0 +1,58 @@
+---
+import Layout from "../../layouts/OwnshelfLayout.astro";
+import Nav from "../../components/ownshelf/Nav.astro";
+import { games, url, fmt } from "../../components/ownshelf/lib";
+
+const playing = games.filter((g) => g.status === "playing");
+const finished = games
+  .filter((g) => g.status === "finished")
+  .sort((a, b) => String(b.finished ?? "").localeCompare(String(a.finished ?? "")));
+---
+<Layout title="Playing">
+  <Nav room="playing" />
+  <div class="os-room">
+    {playing.length > 0 && (
+      <section>
+        <h2>in progress</h2>
+        {playing.map((g) => {
+          const milestones = g.milestones ?? [];
+          const done = milestones.filter((m) => m.done).length;
+          return (
+            <article class="os-game">
+              {g.cover ? <img class="os-game-cover" src={url(g.cover)} alt={g.title} /> : <span class="os-game-cover os-blank"><span>{g.title}</span></span>}
+              <div class="os-game-body">
+                <h3>{g.title}</h3>
+                {g.description && <p class="os-game-text">{g.description}</p>}
+                {milestones.length > 0 && <>
+                  <div class="os-progress" role="progressbar" aria-valuemin="0" aria-valuemax={milestones.length} aria-valuenow={done}>
+                    <span style={`width: ${Math.round((done / milestones.length) * 100)}%`}></span>
+                  </div>
+                  <details class="os-milestones">
+                    <summary>{done} / {milestones.length} milestones</summary>
+                    <ul>{milestones.map((m) => <li class={m.done ? "os-done" : undefined}>{m.name}</li>)}</ul>
+                  </details>
+                </>}
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    )}
+    {finished.length > 0 && (
+      <section>
+        <h2>finished</h2>
+        <ul class="os-posters">
+          {finished.map((g) => (
+            <li>
+              <span class="os-poster" title={g.title}>
+                {g.cover ? <img src={url(g.cover)} alt={g.title} loading="lazy" /> : <span class="os-blank"><span>{g.title}</span></span>}
+              </span>
+              {g.finished && <span class="os-date">{fmt(g.finished, { month: "short", year: "numeric" })}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {games.length === 0 && <p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>}
+  </div>
+</Layout>

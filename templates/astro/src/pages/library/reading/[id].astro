@@ -1,0 +1,41 @@
+---
+import { render } from "astro:content";
+import Layout from "../../../layouts/OwnshelfLayout.astro";
+import { books, url, fmt, words } from "../../../components/ownshelf/lib";
+
+export async function getStaticPaths() {
+  return (await books()).map((book) => ({ params: { id: book.id }, props: { book } }));
+}
+
+const { book } = Astro.props;
+const d = book.data;
+const { Content } = await render(book);
+const long = { month: "short", day: "numeric", year: "numeric" } as const;
+---
+<Layout title={d.title}>
+  <article class="os-book">
+    <a class="os-back" href={url("/library/")}>← reading</a>
+    <header class="os-book-head">
+      {d.cover
+        ? <img class="os-book-cover" src={url(d.cover)} alt={`Cover of ${d.title}`} />
+        : <span class="os-book-cover os-blank"><span>{d.title}</span></span>}
+      <div>
+        <h1>{d.title}</h1>
+        {d.author && <p class="os-author">{d.author}</p>}
+        <dl class="os-meta">
+          {d.shelf === "currently-reading" && <><dt>status</dt><dd>reading now</dd></>}
+          {d.started && <><dt>started</dt><dd>{fmt(d.started, long)}</dd></>}
+          {d.finished && <><dt>finished</dt><dd>{fmt(d.finished, long)}</dd></>}
+          {d.rating > 0 && <>
+            <dt>rating</dt>
+            <dd class="os-stars" aria-label={`${d.rating} out of 5`}>
+              {[1, 2, 3, 4, 5].map((i) => (i <= d.rating ? "★" : <span>★</span>))}
+            </dd>
+          </>}
+          {d.pages && <><dt>pages</dt><dd>{d.pages}</dd></>}
+        </dl>
+      </div>
+    </header>
+    {words(book.body) > 0 && <div class="os-notes"><Content /></div>}
+  </article>
+</Layout>

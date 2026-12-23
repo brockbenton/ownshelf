@@ -1,0 +1,9 @@
+<link rel="stylesheet" href="{{ "css/ownshelf.css" | relURL }}">
+<header class="os-head">
+  <h1>library</h1>
+  <nav class="os-rooms" aria-label="Library">
+    <a href="{{ "library/" | relURL }}"{{ if eq .room "reading" }} aria-current="page"{{ end }}>reading</a>
+    <a href="{{ "library/watching/" | relURL }}"{{ if eq .room "watching" }} aria-current="page"{{ end }}>watching</a>
+    <a href="{{ "library/playing/" | relURL }}"{{ if eq .room "playing" }} aria-current="page"{{ end }}>playing</a>
+  </nav>
+</header>

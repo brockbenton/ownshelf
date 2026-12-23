@@ -137,17 +137,17 @@ test("init: copies Jekyll templates without overwriting, patches _config.yml onc
   await mkdir(path.join(root, "library"));
   await writeFile(path.join(root, "library", "index.html"), "mine");
 
-  const first = await init(root, { templates: "jekyll" });
+  const first = await init(root, { generator: "jekyll", templates: true });
   assert.equal(first.config.created, true);
-  assert.equal(first.jekyllConfig, "patched");
+  assert.equal(first.siteConfig, "patched");
   assert.ok(first.templates.added.includes(path.join("_layouts", "ownshelf-book.html")));
   assert.deepEqual(first.templates.skipped, [path.join("library", "index.html")]);
   assert.equal(await readFile(path.join(root, "library", "index.html"), "utf8"), "mine");
   assert.match(await readFile(path.join(root, ".gitignore"), "utf8"), /^\.env$/m);
 
-  const second = await init(root, { templates: "jekyll" });
+  const second = await init(root, { generator: "jekyll", templates: true });
   assert.equal(second.config.created, false);
-  assert.equal(second.jekyllConfig, "present");
+  assert.equal(second.siteConfig, "present");
   assert.equal(second.templates.added.length, 0);
   const cfg = await readFile(path.join(root, "_config.yml"), "utf8");
   assert.equal(cfg.match(/^collections:/gm).length, 1);
@@ -158,7 +158,35 @@ test("init: leaves an existing collections block alone and asks you to merge", a
   const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
   const original = "title: Test\ncollections:\n  projects:\n    output: true\n";
   await writeFile(path.join(root, "_config.yml"), original);
-  const r = await init(root, { templates: "jekyll" });
-  assert.equal(r.jekyllConfig, "manual");
+  const r = await init(root, { generator: "jekyll", templates: true });
+  assert.equal(r.siteConfig, "manual");
   assert.equal(await readFile(path.join(root, "_config.yml"), "utf8"), original);
+});
+
+test("init: hugo and astro get their own folders and pages", async () => {
+  const { init, detectGenerator } = await import("../src/init.js");
+  for (const [gen, marker, page, books, css] of [
+    ["hugo", "hugo.toml", "layouts/library/reading.html", "content/library/reading", "static/css/ownshelf.css"],
+    ["astro", "astro.config.mjs", "src/pages/library/index.astro", "src/content/books", "src/styles/ownshelf.css"],
+  ]) {
+    const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
+    await writeFile(path.join(root, marker), "");
+    assert.equal(await detectGenerator(root), gen);
+    const r = await init(root, { generator: gen, templates: true });
+    assert.ok(r.templates.added.includes(path.join(...page.split("/"))));
+    assert.ok(r.templates.added.includes(path.join(...css.split("/"))));
+    const config = normalize(JSON.parse(await readFile(path.join(root, "ownshelf.config.json"), "utf8")), root);
+    const b = config.collections.find((c) => c.id === "books");
+    assert.equal(b.dir, path.join(root, books));
+    assert.match(b.images.url, /^\/img\/library\/books$/);
+    assert.equal(b.fields.some((f) => f.name === "published"), gen !== "hugo");
+  }
+});
+
+test("markdown: section pages like Hugo's _index.md aren't items", async () => {
+  const { root, books } = await site();
+  await mkdir(path.join(root, "_books"), { recursive: true });
+  await writeFile(path.join(root, "_books", "_index.md"), "---\ntitle: Reading\n---\n");
+  await books.create({ title: "Dune" });
+  assert.deepEqual((await books.list()).map((b) => b.id), ["dune"]);
 });

@@ -1,0 +1,12 @@
+---
+// A cover on the reading timeline. The more you've written about a book,
+// the bigger its cover: none → xs, a little → s, a write-up → m, an essay → l.
+import { url, words } from "./lib";
+const { book } = Astro.props;
+const n = words(book.body);
+const size = n >= 1500 ? "l" : n >= 500 ? "m" : n >= 1 ? "s" : "xs";
+const d = book.data;
+---
+<a class={`os-cover os-cover-${size}`} href={url(`/library/reading/${book.id}/`)} title={d.author ? `${d.title} · ${d.author}` : d.title}>
+  {d.cover ? <img src={url(d.cover)} alt={d.title} loading="lazy" /> : <span class="os-blank"><span>{d.title}</span></span>}
+</a>

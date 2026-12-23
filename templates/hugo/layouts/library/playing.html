@@ -1,0 +1,50 @@
+{{ define "main" }}
+{{ partial "ownshelf/nav.html" (dict "room" "playing") }}
+{{ $games := hugo.Data.games | default slice }}
+
+<div class="os-room">
+{{ with where $games "status" "playing" }}
+<section>
+  <h2>in progress</h2>
+  {{ range . }}
+  {{ $milestones := .milestones | default slice }}
+  {{ $done := where $milestones "done" true }}
+  <article class="os-game">
+    {{ with .cover }}<img class="os-game-cover" src="{{ . | relURL }}" alt="">{{ else }}<span class="os-game-cover os-blank"><span>{{ .title }}</span></span>{{ end }}
+    <div class="os-game-body">
+      <h3>{{ .title }}</h3>
+      {{ with .description }}<p class="os-game-text">{{ . }}</p>{{ end }}
+      {{ with $milestones }}
+      <div class="os-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ len . }}" aria-valuenow="{{ len $done }}">
+        <span style="width: {{ div (mul (len $done) 100) (len .) }}%"></span>
+      </div>
+      <details class="os-milestones">
+        <summary>{{ len $done }} / {{ len . }} milestones</summary>
+        <ul>{{ range . }}<li{{ if .done }} class="os-done"{{ end }}>{{ .name }}</li>{{ end }}</ul>
+      </details>
+      {{ end }}
+    </div>
+  </article>
+  {{ end }}
+</section>
+{{ end }}
+
+{{ with sort (where $games "status" "finished") "finished" "desc" }}
+<section>
+  <h2>finished</h2>
+  <ul class="os-posters">
+    {{ range . }}
+    <li>
+      <span class="os-poster" title="{{ .title }}">
+        {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+      </span>
+      {{ with .finished }}<span class="os-date">{{ time.Format "Jan 2006" . }}</span>{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+</section>
+{{ end }}
+
+{{ if not $games }}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{{ end }}
+</div>
+{{ end }}

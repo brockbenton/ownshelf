@@ -1,0 +1,29 @@
+---
+import Layout from "../../layouts/OwnshelfLayout.astro";
+import Nav from "../../components/ownshelf/Nav.astro";
+import { films, url, fmt, groupBy } from "../../components/ownshelf/lib";
+
+// films.json is newest first; ownshelf adds new films at the top.
+const years = groupBy(films, (f) => String(f.watched ?? "").slice(0, 4));
+---
+<Layout title="Watching">
+  <Nav room="watching" />
+  <div class="os-room">
+    {years.map(([year, items]) => (
+      <section class="os-year">
+        <h2>{year || "earlier"} <span class="os-count">{items.length}</span></h2>
+        <ul class="os-posters">
+          {items.map((f) => (
+            <li>
+              <span class="os-poster" title={f.year ? `${f.title} (${f.year})` : f.title}>
+                {f.poster ? <img src={url(f.poster)} alt={f.title} loading="lazy" /> : <span class="os-blank"><span>{f.title}</span></span>}
+              </span>
+              {f.watched && <span class="os-date">{fmt(f.watched, { month: "short", day: "numeric" })}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    {films.length === 0 && <p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film.</p>}
+  </div>
+</Layout>

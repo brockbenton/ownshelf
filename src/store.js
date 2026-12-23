@@ -170,10 +170,11 @@ export class Store {
     }
   }
 
+  // (files starting with "_" are section pages, like Hugo's _index.md)
   async #listMarkdown() {
     let names;
     try {
-      names = (await readdir(this.c.dir)).filter((n) => n.endsWith(".md") && !n.startsWith("."));
+      names = (await readdir(this.c.dir)).filter((n) => n.endsWith(".md") && !n.startsWith(".") && !n.startsWith("_"));
     } catch {
       return [];
     }

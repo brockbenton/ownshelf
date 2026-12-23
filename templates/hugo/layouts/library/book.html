@@ -1,0 +1,31 @@
+{{ define "main" }}
+<link rel="stylesheet" href="{{ "css/ownshelf.css" | relURL }}">
+<article class="os-book">
+  <a class="os-back" href="{{ "library/" | relURL }}">← reading</a>
+
+  <header class="os-book-head">
+    {{ with .Params.cover }}
+    <img class="os-book-cover" src="{{ . | relURL }}" alt="Cover of {{ $.Title }}">
+    {{ else }}
+    <span class="os-book-cover os-blank"><span>{{ .Title }}</span></span>
+    {{ end }}
+    <div>
+      <h1>{{ .Title }}</h1>
+      {{ with .Params.author }}<p class="os-author">{{ . }}</p>{{ end }}
+      <dl class="os-meta">
+        {{ if eq .Params.shelf "currently-reading" }}<dt>status</dt><dd>reading now</dd>{{ end }}
+        {{ with .Params.started }}<dt>started</dt><dd>{{ time.Format "Jan 2, 2006" . }}</dd>{{ end }}
+        {{ with .Params.finished }}<dt>finished</dt><dd>{{ time.Format "Jan 2, 2006" . }}</dd>{{ end }}
+        {{ with .Params.rating }}
+        {{ $rating := . }}
+        <dt>rating</dt>
+        <dd class="os-stars" aria-label="{{ $rating }} out of 5">{{ range seq 5 }}{{ if le . $rating }}★{{ else }}<span>★</span>{{ end }}{{ end }}</dd>
+        {{ end }}
+        {{ with .Params.pages }}<dt>pages</dt><dd>{{ . }}</dd>{{ end }}
+      </dl>
+    </div>
+  </header>
+
+  {{ with .Content }}<div class="os-notes">{{ . }}</div>{{ end }}
+</article>
+{{ end }}

@@ -1,0 +1,11 @@
+---
+import { url } from "./lib";
+const { room } = Astro.props;
+const rooms = [["reading", "/library/"], ["watching", "/library/watching/"], ["playing", "/library/playing/"]];
+---
+<header class="os-head">
+  <h1>library</h1>
+  <nav class="os-rooms" aria-label="Library">
+    {rooms.map(([name, href]) => <a href={url(href)} aria-current={room === name ? "page" : undefined}>{name}</a>)}
+  </nav>
+</header>

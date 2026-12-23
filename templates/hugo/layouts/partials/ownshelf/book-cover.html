@@ -1,0 +1,11 @@
+{{- /* A cover on the reading timeline. The more you've written about a book,
+       the bigger its cover: none → xs, a little → s, a write-up → m, an essay → l. */ -}}
+{{- $words := .WordCount -}}
+{{- $size := cond (ge $words 1500) "l" (cond (ge $words 500) "m" (cond (ge $words 1) "s" "xs")) -}}
+<a class="os-cover os-cover-{{ $size }}" href="{{ .RelPermalink }}" title="{{ .Title }}{{ with .Params.author }} · {{ . }}{{ end }}">
+  {{- with .Params.cover -}}
+  <img src="{{ . | relURL }}" alt="{{ $.Title }}" loading="lazy">
+  {{- else -}}
+  <span class="os-blank"><span>{{ .Title }}</span></span>
+  {{- end -}}
+</a>

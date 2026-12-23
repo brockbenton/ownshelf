@@ -1,0 +1,36 @@
+{{ define "main" }}
+{{ partial "ownshelf/nav.html" (dict "room" "reading") }}
+{{ $books := slice }}
+{{ with site.GetPage "/library/reading" }}{{ $books = .Pages }}{{ end }}
+
+<div class="os-room">
+{{ with where $books "Params.shelf" "currently-reading" }}
+<section>
+  <h2>reading now</h2>
+  <div class="os-shelf">{{ range . }}{{ partial "ownshelf/book-cover.html" . }}{{ end }}</div>
+</section>
+{{ end }}
+
+{{ $read := where $books "Params.shelf" "read" }}
+{{ $dated := sort (where $read "Params.finished" "!=" nil) "Params.finished" "desc" }}
+{{ $years := slice }}
+{{ range $dated }}{{ $years = $years | append (substr .Params.finished 0 4) }}{{ end }}
+{{ range $years | uniq }}
+{{ $year := . }}
+{{ $items := where $dated "Params.finished" "like" (printf "^%s" $year) }}
+<section class="os-year">
+  <h2>{{ $year }} <span class="os-count">{{ len $items }}</span></h2>
+  <div class="os-shelf">{{ range $items }}{{ partial "ownshelf/book-cover.html" . }}{{ end }}</div>
+</section>
+{{ end }}
+
+{{ with where $read "Params.finished" "==" nil }}
+<section class="os-year">
+  <h2>earlier <span class="os-count">{{ len . }}</span></h2>
+  <div class="os-shelf">{{ range . }}{{ partial "ownshelf/book-cover.html" . }}{{ end }}</div>
+</section>
+{{ end }}
+
+{{ if not $books }}<p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>{{ end }}
+</div>
+{{ end }}

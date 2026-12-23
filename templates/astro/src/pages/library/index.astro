@@ -1,0 +1,37 @@
+---
+import Layout from "../../layouts/OwnshelfLayout.astro";
+import Nav from "../../components/ownshelf/Nav.astro";
+import BookCover from "../../components/ownshelf/BookCover.astro";
+import { books, groupBy } from "../../components/ownshelf/lib";
+
+const all = await books();
+const now = all.filter((b) => b.data.shelf === "currently-reading");
+const read = all.filter((b) => b.data.shelf === "read");
+const dated = read.filter((b) => b.data.finished).sort((a, b) => b.data.finished.localeCompare(a.data.finished));
+const years = groupBy(dated, (b) => b.data.finished.slice(0, 4));
+const undated = read.filter((b) => !b.data.finished);
+---
+<Layout title="Reading">
+  <Nav room="reading" />
+  <div class="os-room">
+    {now.length > 0 && (
+      <section>
+        <h2>reading now</h2>
+        <div class="os-shelf">{now.map((b) => <BookCover book={b} />)}</div>
+      </section>
+    )}
+    {years.map(([year, items]) => (
+      <section class="os-year">
+        <h2>{year} <span class="os-count">{items.length}</span></h2>
+        <div class="os-shelf">{items.map((b) => <BookCover book={b} />)}</div>
+      </section>
+    ))}
+    {undated.length > 0 && (
+      <section class="os-year">
+        <h2>earlier <span class="os-count">{undated.length}</span></h2>
+        <div class="os-shelf">{undated.map((b) => <BookCover book={b} />)}</div>
+      </section>
+    )}
+    {all.length === 0 && <p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>}
+  </div>
+</Layout>

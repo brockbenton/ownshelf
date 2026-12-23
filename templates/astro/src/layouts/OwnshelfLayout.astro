@@ -1,0 +1,20 @@
+---
+// The page around the library. Swap this for your site's own layout:
+// replace the imports of OwnshelfLayout in src/pages/library/ with yours.
+import "../styles/ownshelf.css";
+const { title = "library" } = Astro.props;
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style is:global>
+      body { max-width: 760px; margin: 0 auto; padding: 48px 20px; font: 16px/1.6 system-ui, sans-serif; }
+      @media (prefers-color-scheme: dark) { body { background: #141414; color: #e8e8e8; } }
+    </style>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

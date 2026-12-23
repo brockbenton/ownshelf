@@ -6,7 +6,7 @@ import { loadConfig, ConfigError } from "../src/config.js";
 import { loadEnv, envNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
 import { createInterface } from "node:readline/promises";
-import { init, detectGenerator, JEKYLL_CONFIG } from "../src/init.js";
+import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
 import { runImport, ImportError } from "../src/import/index.js";
 
@@ -14,7 +14,7 @@ const HELP = `ownshelf: a local admin for the books, films and games on your sit
 
 usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
-  ownshelf init [--dir <site>] [--templates jekyll|none]
+  ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|none]
                                                      set up a site: config, .gitignore, library pages
   ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
                                                      bring in a Goodreads or Letterboxd export, or any CSV
@@ -54,30 +54,35 @@ if (opts.help || command === "help") {
 }
 
 if (command === "init") {
+  const choices = [...GENERATORS, "none"];
   let templates = opts.templates ?? null;
-  if (templates && !["jekyll", "none"].includes(templates)) {
-    console.error(`ownshelf: --templates must be "jekyll" or "none"`);
+  if (templates && !choices.includes(templates)) {
+    console.error(`ownshelf: --templates must be one of ${choices.join(", ")}`);
     process.exit(1);
   }
-  if (!templates && (await detectGenerator(root)) === "jekyll") {
+  const detected = await detectGenerator(root);
+  if (!templates && detected) {
+    const name = { jekyll: "Jekyll", hugo: "Hugo", astro: "Astro" }[detected];
     if (process.stdin.isTTY) {
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const answer = (await rl.question("this looks like a Jekyll site. add library pages (reading, watching, playing)? [Y/n] ")).trim().toLowerCase();
+      const answer = (await rl.question(`this looks like a${detected === "astro" ? "n" : ""} ${name} site. add library pages (reading, watching, playing)? [Y/n] `)).trim().toLowerCase();
       rl.close();
-      templates = answer === "" || answer.startsWith("y") ? "jekyll" : "none";
+      templates = answer === "" || answer.startsWith("y") ? detected : "none";
     } else {
-      console.log("tip: run `ownshelf init --templates jekyll` to add library pages.");
+      console.log(`tip: run \`ownshelf init --templates ${detected}\` to add library pages.`);
     }
   }
+  const generator = templates && templates !== "none" ? templates : detected ?? "jekyll";
 
-  const r = await init(root, { templates: templates === "jekyll" ? "jekyll" : null });
-  console.log(r.config.created ? `wrote ${path.relative(root, r.config.file)}` : `${path.relative(root, r.config.file)} already exists, left it alone`);
+  const r = await init(root, { generator, templates: templates !== null && templates !== "none" });
+  console.log(r.config.created ? `wrote ${path.relative(root, r.config.file)} (${generator} folders)` : `${path.relative(root, r.config.file)} already exists, left it alone`);
   if (r.templates) {
     for (const f of r.templates.added) console.log(`  added   ${f}`);
     for (const f of r.templates.skipped) console.log(`  skipped ${f} (already exists)`);
   }
-  if (r.jekyllConfig === "patched") console.log("added the books collection to _config.yml");
-  if (r.jekyllConfig === "manual") console.log(`\nadd this to _config.yml (merge it into your existing collections/defaults):\n${JEKYLL_CONFIG}`);
+  if (r.siteConfig === "patched") console.log("added the books collection to _config.yml");
+  if (r.siteConfig === "manual" && generator === "jekyll") console.log(`\nadd this to _config.yml (merge it into your existing collections/defaults):\n${JEKYLL_CONFIG}`);
+  if (r.siteConfig === "manual" && generator === "astro") console.log(`\nadd this to src/content.config.ts:\n${ASTRO_CONFIG}`);
   console.log(`\nnext: run \`ownshelf\` here to start adding things${r.templates ? ", then see them at /library/" : ""}.`);
   process.exit(0);
 }
