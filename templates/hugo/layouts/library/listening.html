@@ -1,0 +1,47 @@
+{{ define "main" }}
+{{ partial "ownshelf/nav.html" (dict "room" "listening") }}
+{{ $podcasts := hugo.Data.podcasts | default slice }}
+{{- /* albums.json is newest first; ownshelf adds new albums at the top. */ -}}
+{{ $albums := hugo.Data.albums | default slice }}
+{{ $years := slice }}
+{{ range $albums }}{{ $years = $years | append (substr (string (.listened | default "")) 0 4) }}{{ end }}
+
+<div class="os-room">
+{{ with $podcasts }}
+<section>
+  <h2>podcasts <span class="os-count">{{ len . }}</span></h2>
+  <ul class="os-posters os-square">
+    {{ range . }}
+    <li>
+      <span class="os-poster" title="{{ .title }}{{ with .host }} · {{ . }}{{ end }}">
+        {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+      </span>
+      {{ with .started }}<span class="os-date">since {{ time.Format "Jan 2006" . }}</span>{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+</section>
+{{ end }}
+
+{{ range $years | uniq }}
+{{ $year := . }}
+{{ $items := slice }}
+{{ range $albums }}{{ if eq (substr (string (.listened | default "")) 0 4) $year }}{{ $items = $items | append . }}{{ end }}{{ end }}
+<section class="os-year">
+  <h2>{{ $year | default "earlier" }} <span class="os-count">{{ len $items }}</span></h2>
+  <ul class="os-posters os-square">
+    {{ range $items }}
+    <li>
+      <span class="os-poster" title="{{ .title }}{{ with .artist }} · {{ . }}{{ end }}{{ with .year }} ({{ . }}){{ end }}">
+        {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+      </span>
+      {{ with .listened }}<span class="os-date">{{ time.Format "Jan 2" . }}</span>{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+</section>
+{{ end }}
+
+{{ if and (not $albums) (not $podcasts) }}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{{ end }}
+</div>
+{{ end }}

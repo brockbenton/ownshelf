@@ -1,7 +1,14 @@
 ---
-import { url } from "./lib";
+import { url, albums, podcasts } from "./lib";
 const { room } = Astro.props;
-const rooms = [["reading", "/library/"], ["watching", "/library/watching/"], ["playing", "/library/playing/"]];
+// listening appears once you've logged an album or a podcast
+const listening = albums.length > 0 || podcasts.length > 0 || room === "listening";
+const rooms = [
+  ["reading", "/library/"],
+  ["watching", "/library/watching/"],
+  ...(listening ? [["listening", "/library/listening/"]] : []),
+  ["playing", "/library/playing/"],
+];
 ---
 <header class="os-head">
   <h1>library</h1>

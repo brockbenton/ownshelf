@@ -1,0 +1,43 @@
+---
+layout: ownshelf/base.njk
+title: Reading
+permalink: /library/
+---
+{% import "ownshelf/macros.njk" as os %}
+{% set room = "reading" %}{% include "ownshelf/nav.njk" %}
+
+{%- set now = [] -%}{%- set read = [] -%}{%- set undated = [] -%}
+{%- for b in (collections.books or []) | sort(true, false, "data.finished") -%}
+  {%- if b.data.shelf == "currently-reading" %}{% set _ = now.push(b) %}
+  {%- elif b.data.shelf == "read" and b.data.finished %}{% set _ = read.push(b) %}
+  {%- elif b.data.shelf == "read" %}{% set _ = undated.push(b) %}{% endif -%}
+{%- endfor -%}
+{%- set years = [] -%}
+{%- for b in read %}{% set y = (b.data.finished | string).slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
+
+<div class="os-room">
+{% if now.length %}
+<section>
+  <h2>reading now</h2>
+  <div class="os-shelf">{% for b in now %}{{ os.cover(b) }}{% endfor %}</div>
+</section>
+{% endif %}
+
+{% for year in years %}
+{%- set items = [] -%}
+{%- for b in read %}{% if (b.data.finished | string).slice(0, 4) == year %}{% set _ = items.push(b) %}{% endif %}{% endfor %}
+<section class="os-year">
+  <h2>{{ year }} <span class="os-count">{{ items.length }}</span></h2>
+  <div class="os-shelf">{% for b in items %}{{ os.cover(b) }}{% endfor %}</div>
+</section>
+{% endfor %}
+
+{% if undated.length %}
+<section class="os-year">
+  <h2>earlier <span class="os-count">{{ undated.length }}</span></h2>
+  <div class="os-shelf">{% for b in undated %}{{ os.cover(b) }}{% endfor %}</div>
+</section>
+{% endif %}
+
+{% if not (now.length or read.length or undated.length) %}<p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>{% endif %}
+</div>

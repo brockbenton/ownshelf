@@ -6,7 +6,7 @@ import { loadConfig, ConfigError } from "../src/config.js";
 import { loadEnv, envNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
 import { createInterface } from "node:readline/promises";
-import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG } from "../src/init.js";
+import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG, eleventyConfig } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
 import { runImport, ImportError } from "../src/import/index.js";
 
@@ -14,7 +14,7 @@ const HELP = `ownshelf: a local admin for the books, films and games on your sit
 
 usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
-  ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|none]
+  ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
                                                      set up a site: config, .gitignore, library pages
   ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
                                                      bring in a Goodreads or Letterboxd export, or any CSV
@@ -62,10 +62,10 @@ if (command === "init") {
   }
   const detected = await detectGenerator(root);
   if (!templates && detected) {
-    const name = { jekyll: "Jekyll", hugo: "Hugo", astro: "Astro" }[detected];
+    const name = { jekyll: "Jekyll", hugo: "Hugo", astro: "Astro", eleventy: "Eleventy" }[detected];
     if (process.stdin.isTTY) {
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const answer = (await rl.question(`this looks like a${detected === "astro" ? "n" : ""} ${name} site. add library pages (reading, watching, playing)? [Y/n] `)).trim().toLowerCase();
+      const answer = (await rl.question(`this looks like a${/^[AE]/.test(name) ? "n" : ""} ${name} site. add library pages (reading, watching, playing)? [Y/n] `)).trim().toLowerCase();
       rl.close();
       templates = answer === "" || answer.startsWith("y") ? detected : "none";
     } else {
@@ -80,9 +80,11 @@ if (command === "init") {
     for (const f of r.templates.added) console.log(`  added   ${f}`);
     for (const f of r.templates.skipped) console.log(`  skipped ${f} (already exists)`);
   }
-  if (r.siteConfig === "patched") console.log("added the books collection to _config.yml");
+  if (r.siteConfig === "patched" && generator === "jekyll") console.log("added the books collection to _config.yml");
   if (r.siteConfig === "manual" && generator === "jekyll") console.log(`\nadd this to _config.yml (merge it into your existing collections/defaults):\n${JEKYLL_CONFIG}`);
   if (r.siteConfig === "manual" && generator === "astro") console.log(`\nadd this to src/content.config.ts:\n${ASTRO_CONFIG}`);
+  if (r.siteConfig === "patched" && generator === "eleventy") console.log("added passthrough copies for covers and the stylesheet to your Eleventy config");
+  if (r.siteConfig === "manual" && generator === "eleventy") console.log(`\nadd this inside your Eleventy config function:\n${eleventyConfig(r.input)}`);
   console.log(`\nnext: run \`ownshelf\` here to start adding things${r.templates ? ", then see them at /library/" : ""}.`);
   process.exit(0);
 }

@@ -31,7 +31,7 @@ ownshelf is the missing editor for that. It runs on your machine, searches publi
 
 ```sh
 cd your-site
-npx ownshelf init   # config, .gitignore, and ready-made library pages for Jekyll, Hugo or Astro
+npx ownshelf init   # config, .gitignore, and ready-made library pages for Jekyll, Hugo, Astro or Eleventy
 npx ownshelf import goodreads_library_export.csv   # optional: bring your history with you
 npx ownshelf        # opens the admin at http://localhost:4321
 ```
@@ -42,15 +42,23 @@ Add a few things, then commit and push like any other change. Your library is at
 
 **An admin** for each collection: a cover grid you can filter, catalog search with covers, a form for the parts only you know (dates, rating, notes in markdown), milestone checklists for games, and a cover picker that shows every edition it can find with its resolution.
 
-**Pages for your site.** `ownshelf init` adds a reading timeline (covers grow with how much you've written), a page for every book with your notes, a poster grid for films, and a games page with progress bars. They're plain templates and one stylesheet, yours to restyle.
+**Pages for your site.** `ownshelf init` adds four rooms under `/library/`:
+
+- **reading:** a timeline where covers grow with how much you've written, plus a page for every book with your notes
+- **watching:** shows you're watching or finished, and films by the year you saw them
+- **listening:** podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
+- **playing:** games in progress with milestone progress, and finished games
+
+They're plain templates and one stylesheet, yours to restyle.
 
 | site | detected by | books | films and games | covers |
 |---|---|---|---|---|
 | Jekyll | `_config.yml` | `_books/` | `_data/*.json` | `assets/img/library/` |
 | Hugo 0.156+ | `hugo.toml`, `config.toml` | `content/library/reading/` | `data/*.json` | `static/img/library/` |
 | Astro 5+ | `astro.config.*` | `src/content/books/` | `src/data/*.json` | `public/img/library/` |
+| Eleventy 3 | `eleventy.config.*`, `.eleventy.js` | `library/reading/` | `_data/*.json` | `img/library/` |
 
-Hugo templates fill your theme's `main` block. Astro pages use a small `OwnshelfLayout.astro`; swap in your own layout when you're ready. On any other generator, `ownshelf init --templates none` writes just the config, and the files are easy to render yourself (see [Your files](#your-files)).
+Hugo templates fill your theme's `main` block. Astro pages use a small `OwnshelfLayout.astro` and Eleventy pages a small `ownshelf/base.njk`; swap in your own layout when you're ready. Eleventy paths follow your `dir.input`, and `init` adds the two passthrough copies Eleventy needs to your config. On any other generator, `ownshelf init --templates none` writes just the config, and the files are easy to render yourself (see [Your files](#your-files)).
 
 <table>
   <tr>
@@ -90,29 +98,7 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 | `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
 | `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
 
-The starter config has books, films and games. To add TV, music or podcasts, add a collection to `ownshelf.config.json`, for example:
-
-```json
-{
-  "id": "albums",
-  "label": "Albums",
-  "catalog": "musicbrainz",
-  "format": "json",
-  "file": "_data/albums.json",
-  "subtitleField": "artist",
-  "images": { "dir": "assets/img/library/albums" },
-  "fields": [
-    { "name": "title", "from": "title" },
-    { "name": "artist", "from": "creator" },
-    { "name": "year", "from": "year" },
-    { "name": "listened", "type": "date", "default": "today" },
-    { "name": "rating", "type": "rating", "max": 5 },
-    { "name": "cover", "type": "image", "from": "image" }
-  ]
-}
-```
-
-Album and podcast art shows square in the admin; set `aspect` to change any collection's shape.
+The starter config has all six: books, films, TV, albums, podcasts and games. Delete any you don't want from `ownshelf.config.json`. Album and podcast art shows square; set `aspect` to change any collection's shape.
 
 Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownshelf never sends it anywhere except the catalog it belongs to.
 
@@ -141,7 +127,7 @@ cover: "/assets/img/library/books/dune.jpg"
 Herbert builds a world where water is the currency of life...
 ```
 
-Films and games are JSON arrays, newest first, in `_data/films.json` and `_data/games.json`. Covers are saved under `assets/img/library/`.
+Films, TV, albums, podcasts and games are JSON arrays, newest first, in `_data/films.json`, `_data/tv.json` and so on. Covers are saved under `assets/img/library/`.
 
 Editing only touches the fields ownshelf manages. Keys you've added by hand, key order and your notes are preserved, every write is atomic, and strings are always quoted so YAML parsers read dates consistently.
 
@@ -202,7 +188,7 @@ Top level: `language` (default `en`) picks which edition's title and cover Open 
 
 ```text
 ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
-ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|none]
+ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
 ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
 ```
 
@@ -215,8 +201,6 @@ ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localh
 ## Roadmap
 
 - An optional hosted mode for editing from your phone through the GitHub API
-- Starter pages for TV, music and podcasts
-- Templates for Eleventy
 
 ## Contributing
 

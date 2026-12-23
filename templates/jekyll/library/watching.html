@@ -6,7 +6,31 @@ permalink: /library/watching/
 {% include ownshelf/nav.html room="watching" %}
 
 <div class="os-room">
+{% assign shows = site.data.tv %}
+{% assign n_shows = shows | size %}
+{% if n_shows > 0 %}
+<section>
+  <h2>shows <span class="os-count">{{ n_shows }}</span></h2>
+  <ul class="os-posters">
+    {% for s in shows %}
+    <li>
+      <span class="os-poster" title="{{ s.title | escape }}{% if s.year %} ({{ s.year }}){% endif %}">
+        {% if s.poster and s.poster != "" %}
+        <img src="{{ s.poster | relative_url }}" alt="{{ s.title | escape }}" loading="lazy">
+        {% else %}
+        <span class="os-blank"><span>{{ s.title }}</span></span>
+        {% endif %}
+      </span>
+      {% if s.status == "watching" %}<span class="os-date os-now">watching</span>
+      {% elsif s.finished and s.finished != "" %}<span class="os-date">{{ s.finished | date: "%b %Y" }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {%- comment -%} films.json is newest first; ownshelf adds new films at the top. {%- endcomment -%}
+{% assign n_films = site.data.films | size %}
 {% assign years = site.data.films | group_by_exp: "f", "f.watched | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">
@@ -26,7 +50,7 @@ permalink: /library/watching/
     {% endfor %}
   </ul>
 </section>
-{% else %}
-<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film.</p>
 {% endfor %}
+
+{% if n_films == 0 and n_shows == 0 %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film or a show.</p>{% endif %}
 </div>

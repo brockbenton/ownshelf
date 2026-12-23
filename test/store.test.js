@@ -168,6 +168,7 @@ test("init: hugo and astro get their own folders and pages", async () => {
   for (const [gen, marker, page, books, css] of [
     ["hugo", "hugo.toml", "layouts/library/reading.html", "content/library/reading", "static/css/ownshelf.css"],
     ["astro", "astro.config.mjs", "src/pages/library/index.astro", "src/content/books", "src/styles/ownshelf.css"],
+    ["eleventy", "eleventy.config.js", "library/index.njk", "library/reading", "css/ownshelf.css"],
   ]) {
     const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
     await writeFile(path.join(root, marker), "");
@@ -189,4 +190,25 @@ test("markdown: section pages like Hugo's _index.md aren't items", async () => {
   await writeFile(path.join(root, "_books", "_index.md"), "---\ntitle: Reading\n---\n");
   await books.create({ title: "Dune" });
   assert.deepEqual((await books.list()).map((b) => b.id), ["dune"]);
+});
+
+test("init: eleventy builds from its input folder and gets passthrough copies once", async () => {
+  const { init } = await import("../src/init.js");
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-"));
+  const original = 'export default function (cfg) {\n  cfg.addPassthroughCopy("fonts");\n  return { dir: { input: "src" } };\n}\n';
+  await writeFile(path.join(root, "eleventy.config.js"), original);
+  const r = await init(root, { generator: "eleventy", templates: true });
+  assert.equal(r.input, "src");
+  assert.equal(r.siteConfig, "patched");
+  assert.ok(r.templates.added.includes(path.join("src", "library", "index.njk")));
+  const cfg = await readFile(path.join(root, "eleventy.config.js"), "utf8");
+  assert.match(cfg, /cfg\.addPassthroughCopy\("src\/img\/library"\);/);
+  assert.match(cfg, /cfg\.addPassthroughCopy\("src\/css\/ownshelf\.css"\);/);
+  const config = JSON.parse(await readFile(path.join(root, "ownshelf.config.json"), "utf8"));
+  assert.equal(config.collections.find((c) => c.id === "books").dir, "src/library/reading");
+  assert.equal(config.collections.find((c) => c.id === "albums").images.url, "/img/library/albums");
+
+  const again = await init(root, { generator: "eleventy", templates: true });
+  assert.equal(again.siteConfig, "present");
+  assert.equal(await readFile(path.join(root, "eleventy.config.js"), "utf8"), cfg);
 });

@@ -13,7 +13,7 @@ const KIND_CATALOGS = { books: ["openlibrary"], films: ["tmdb"] };
 
 // Field names that mean the same thing as a record key.
 const ALIASES = {
-  author: "creator", authors: "creator", director: "creator", developer: "creator", artist: "creator",
+  author: "creator", authors: "creator", director: "creator", developer: "creator", artist: "creator", host: "creator",
   released: "year", published: "year", release_year: "year",
   status: "shelf", shelf: "status", review: "notes", date: "watched",
 };
@@ -58,7 +58,7 @@ export function toValues(collection, rec) {
 }
 
 /** Dates that order a record, newest last. */
-const when = (rec) => rec.finished || rec.watched || rec.started || "";
+const when = (rec) => rec.finished || rec.watched || rec.listened || rec.started || "";
 
 export function chooseCollection(config, kind, into) {
   if (into) {

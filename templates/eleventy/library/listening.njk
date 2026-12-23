@@ -1,0 +1,39 @@
+---
+layout: ownshelf/base.njk
+title: Listening
+permalink: /library/listening/
+---
+{% import "ownshelf/macros.njk" as os %}
+{% set room = "listening" %}{% include "ownshelf/nav.njk" %}
+{#- albums.json is newest first; ownshelf adds new albums at the top. -#}
+{%- set albums = albums or [] -%}{%- set podcasts = podcasts or [] -%}
+{%- set years = [] -%}
+{%- for a in albums %}{% set y = (a.listened or "") | string %}{% set y = y.slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
+
+<div class="os-room">
+{% if podcasts.length %}
+<section>
+  <h2>podcasts <span class="os-count">{{ podcasts.length }}</span></h2>
+  <ul class="os-posters os-square">
+    {% for p in podcasts %}
+    {{ os.poster(p.cover, p.title, p.title + (" · " + p.host if p.host else ""), ("since " + os.date(p.started)) if p.started else "") }}
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% for year in years %}
+{%- set items = [] -%}
+{%- for a in albums %}{% set y = (a.listened or "") | string %}{% if y.slice(0, 4) == year %}{% set _ = items.push(a) %}{% endif %}{% endfor %}
+<section class="os-year">
+  <h2>{{ year or "earlier" }} <span class="os-count">{{ items.length }}</span></h2>
+  <ul class="os-posters os-square">
+    {% for a in items %}
+    {{ os.poster(a.cover, a.title, a.title + (" · " + a.artist if a.artist else "") + (" (" + a.year + ")" if a.year else ""), os.date(a.listened, "day") if a.listened else "") }}
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+{% if not (albums.length or podcasts.length) %}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{% endif %}
+</div>

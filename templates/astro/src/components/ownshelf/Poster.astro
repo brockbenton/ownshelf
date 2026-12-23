@@ -1,0 +1,11 @@
+---
+// One poster or cover with a caption under it.
+import { url } from "./lib";
+const { src, title, hover = title, caption, now = false } = Astro.props;
+---
+<li>
+  <span class="os-poster" title={hover}>
+    {src ? <img src={url(src)} alt={title} loading="lazy" /> : <span class="os-blank"><span>{title}</span></span>}
+  </span>
+  {caption && <span class={now ? "os-date os-now" : "os-date"}>{caption}</span>}
+</li>

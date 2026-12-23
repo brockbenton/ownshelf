@@ -1,0 +1,37 @@
+---
+import Layout from "../../layouts/OwnshelfLayout.astro";
+import Nav from "../../components/ownshelf/Nav.astro";
+import Poster from "../../components/ownshelf/Poster.astro";
+import { albums, podcasts, fmt, groupBy } from "../../components/ownshelf/lib";
+
+// albums.json is newest first; ownshelf adds new albums at the top.
+const years = groupBy(albums, (a) => String(a.listened ?? "").slice(0, 4));
+---
+<Layout title="Listening">
+  <Nav room="listening" />
+  <div class="os-room">
+    {podcasts.length > 0 && (
+      <section>
+        <h2>podcasts <span class="os-count">{podcasts.length}</span></h2>
+        <ul class="os-posters os-square">
+          {podcasts.map((p) => (
+            <Poster src={p.cover} title={p.title} hover={p.host ? `${p.title} · ${p.host}` : p.title}
+              caption={p.started && `since ${fmt(p.started, { month: "short", year: "numeric" })}`} />
+          ))}
+        </ul>
+      </section>
+    )}
+    {years.map(([year, items]) => (
+      <section class="os-year">
+        <h2>{year || "earlier"} <span class="os-count">{items.length}</span></h2>
+        <ul class="os-posters os-square">
+          {items.map((a) => (
+            <Poster src={a.cover} title={a.title} hover={[a.title, a.artist].filter(Boolean).join(" · ") + (a.year ? ` (${a.year})` : "")}
+              caption={a.listened && fmt(a.listened, { month: "short", day: "numeric" })} />
+          ))}
+        </ul>
+      </section>
+    ))}
+    {albums.length === 0 && podcasts.length === 0 && <p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>}
+  </div>
+</Layout>

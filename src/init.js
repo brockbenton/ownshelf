@@ -1,5 +1,5 @@
-// `ownshelf init`: writes a starter config and, for Jekyll sites, the
-// library pages that display it.
+// `ownshelf init`: writes a starter config and, optionally, the library
+// pages that display it for Jekyll, Hugo, Astro or Eleventy.
 import { readFile, writeFile, appendFile, readdir, mkdir, copyFile, access } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,8 +7,8 @@ import { CONFIG_FILE } from "./config.js";
 
 const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "templates");
 
-// The starter config for a Jekyll site. Other generators keep the same
-// collections in their own folders (see PATHS).
+// The starter collections, with Jekyll's folders. Other generators keep the
+// same collections in their own folders (see LAYOUTS).
 export const STARTER = {
   collections: [
     {
@@ -50,6 +50,59 @@ export const STARTER = {
       ],
     },
     {
+      id: "tv",
+      label: "TV",
+      catalog: "tmdb-tv",
+      format: "json",
+      file: "_data/tv.json",
+      subtitleField: "status",
+      images: { dir: "assets/img/library/tv" },
+      fields: [
+        { name: "title", from: "title" },
+        { name: "year", label: "first aired", from: "year" },
+        { name: "status", type: "select", options: ["watching", "finished"], default: "watching" },
+        { name: "started", type: "date", default: "today" },
+        { name: "finished", type: "date" },
+        { name: "rating", type: "rating", max: 5 },
+        { name: "poster", type: "image", from: "image" },
+        { name: "tmdb_id", type: "hidden", from: "id" },
+      ],
+    },
+    {
+      id: "albums",
+      label: "Albums",
+      catalog: "musicbrainz",
+      format: "json",
+      file: "_data/albums.json",
+      subtitleField: "artist",
+      images: { dir: "assets/img/library/albums" },
+      fields: [
+        { name: "title", from: "title" },
+        { name: "artist", from: "creator" },
+        { name: "year", label: "released", from: "year" },
+        { name: "listened", type: "date", default: "today" },
+        { name: "rating", type: "rating", max: 5 },
+        { name: "cover", type: "image", from: "image" },
+        { name: "musicbrainz_id", type: "hidden", from: "id" },
+      ],
+    },
+    {
+      id: "podcasts",
+      label: "Podcasts",
+      catalog: "applepodcasts",
+      format: "json",
+      file: "_data/podcasts.json",
+      subtitleField: "host",
+      images: { dir: "assets/img/library/podcasts" },
+      fields: [
+        { name: "title", from: "title" },
+        { name: "host", from: "creator" },
+        { name: "started", label: "listening since", type: "date", default: "today" },
+        { name: "cover", type: "image", from: "image" },
+        { name: "apple_id", type: "hidden", from: "id" },
+      ],
+    },
+    {
       id: "games",
       label: "Games",
       catalog: "igdb",
@@ -70,22 +123,31 @@ export const STARTER = {
   ],
 };
 
-// Where each generator wants content, data and static files.
-const PATHS = {
-  jekyll: { books: "_books", films: "_data/films.json", games: "_data/games.json", images: "assets/img/library", css: "assets/css/ownshelf.css" },
-  hugo: { books: "content/library/reading", films: "data/films.json", games: "data/games.json", images: "static/img/library", url: "/img/library", css: "static/css/ownshelf.css" },
-  astro: { books: "src/content/books", films: "src/data/films.json", games: "src/data/games.json", images: "public/img/library", url: "/img/library", css: "src/styles/ownshelf.css" },
+// Where each generator wants books, data, images and the stylesheet.
+// `url` is where the site serves the images from, when it isn't "/" + images.
+const LAYOUTS = {
+  jekyll: { books: "_books", data: "_data", images: "assets/img/library", css: "assets/css/ownshelf.css" },
+  hugo: { books: "content/library/reading", data: "data", images: "static/img/library", url: "/img/library", css: "static/css/ownshelf.css" },
+  astro: { books: "src/content/books", data: "src/data", images: "public/img/library", url: "/img/library", css: "src/styles/ownshelf.css" },
+  eleventy: { books: "library/reading", data: "_data", images: "img/library", url: "/img/library", css: "css/ownshelf.css" },
 };
-export const GENERATORS = Object.keys(PATHS);
+export const GENERATORS = Object.keys(LAYOUTS);
+
+/** A generator's folders, under `input` (Eleventy sites often build from src/). */
+function layout(generator, input = "") {
+  const l = LAYOUTS[generator] ?? LAYOUTS.jekyll;
+  const under = (p) => (input ? `${input}/${p}` : p);
+  return { ...l, books: under(l.books), data: under(l.data), images: under(l.images), css: under(l.css) };
+}
 
 /** The starter config with a generator's folders. */
-export function starter(generator = "jekyll") {
-  const p = PATHS[generator] ?? PATHS.jekyll;
+export function starter(generator = "jekyll", input = "") {
+  const l = layout(generator, input);
   const config = structuredClone(STARTER);
   for (const c of config.collections) {
-    if (c.format === "markdown") c.dir = p[c.id];
-    else c.file = p[c.id];
-    c.images = { dir: `${p.images}/${c.id}`, ...(p.url && { url: `${p.url}/${c.id}` }) };
+    if (c.format === "markdown") c.dir = l.books;
+    else c.file = `${l.data}/${c.id}.json`;
+    c.images = { dir: `${l.images}/${c.id}`, ...(l.url && { url: `${l.url}/${c.id}` }) };
     // Hugo reads `published` as the page's publish date
     if (generator === "hugo") for (const f of c.fields) if (f.name === "published") Object.assign(f, { name: "year", label: "published" });
   }
@@ -105,46 +167,6 @@ defaults:
     values: { layout: ownshelf-book }
 `;
 
-const exists = (p) => access(p).then(() => true, () => false);
-
-const MARKERS = {
-  astro: ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.mts"],
-  hugo: ["hugo.toml", "hugo.yaml", "hugo.json", "config.toml"],
-  jekyll: ["_config.yml", "_config.yaml"],
-};
-
-export async function detectGenerator(root) {
-  for (const [name, files] of Object.entries(MARKERS)) {
-    for (const f of files) if (await exists(path.join(root, f))) return name;
-  }
-  return null;
-}
-
-/**
- * generator: which folders to use ("jekyll", "hugo", "astro"); templates:
- * copy that generator's library pages too.
- * Returns { config: {created, file}, templates: {added, skipped} | null,
- *           siteConfig: "patched" | "present" | "manual" | null }
- */
-export async function init(root, { generator = "jekyll", templates = false } = {}) {
-  const result = { config: await writeConfig(root, generator), templates: null, siteConfig: null };
-  await ignoreEnv(root);
-  if (templates) {
-    result.templates = await copyTemplates(path.join(TEMPLATES, generator), root);
-    const css = path.join(root, PATHS[generator].css);
-    if (await exists(css)) result.templates.skipped.push(PATHS[generator].css);
-    else {
-      await mkdir(path.dirname(css), { recursive: true });
-      await copyFile(path.join(TEMPLATES, "ownshelf.css"), css);
-      result.templates.added.push(PATHS[generator].css);
-    }
-    if (generator === "jekyll") result.siteConfig = await patchJekyllConfig(root);
-    // Astro's content.config.ts is a template file; if one existed, it was skipped
-    if (generator === "astro" && result.templates.skipped.includes(path.join("src", "content.config.ts"))) result.siteConfig = "manual";
-  }
-  return result;
-}
-
 // For an Astro site that already has a content.config.ts.
 export const ASTRO_CONFIG = `
 import { glob } from "astro/loaders";
@@ -155,10 +177,77 @@ const books = defineCollection({
 // ...and add \`books\` to \`export const collections\`
 `;
 
-async function writeConfig(root, generator) {
+// Eleventy only copies files it's told to.
+export const eleventyConfig = (input = "") => {
+  const l = layout("eleventy", input);
+  return `
+  // ownshelf: covers and the library stylesheet
+  eleventyConfig.addPassthroughCopy("${l.images}");
+  eleventyConfig.addPassthroughCopy("${l.css}");
+`;
+};
+
+const exists = (p) => access(p).then(() => true, () => false);
+
+const MARKERS = {
+  astro: ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.mts"],
+  eleventy: ["eleventy.config.js", "eleventy.config.mjs", "eleventy.config.cjs", ".eleventy.js", ".eleventy.cjs"],
+  hugo: ["hugo.toml", "hugo.yaml", "hugo.json", "config.toml"],
+  jekyll: ["_config.yml", "_config.yaml"],
+};
+
+async function findMarker(root, generator) {
+  for (const f of MARKERS[generator] ?? []) if (await exists(path.join(root, f))) return f;
+  return null;
+}
+
+export async function detectGenerator(root) {
+  for (const name of Object.keys(MARKERS)) if (await findMarker(root, name)) return name;
+  return null;
+}
+
+/** Eleventy's input folder, read from its config (`dir: { input: "src" }`). */
+async function eleventyInput(root) {
+  const file = await findMarker(root, "eleventy");
+  if (!file) return "";
+  const text = await readFile(path.join(root, file), "utf8");
+  const m = text.match(/\binput\s*:\s*["'`]([^"'`]+)["'`]/);
+  const input = (m?.[1] ?? "").replace(/^\.\/?/, "").replace(/\/+$/, "");
+  return input === "." ? "" : input;
+}
+
+/**
+ * generator: which folders to use ("jekyll", "hugo", "astro", "eleventy");
+ * templates: copy that generator's library pages too.
+ * Returns { config: {created, file}, input, templates: {added, skipped} | null,
+ *           siteConfig: "patched" | "present" | "manual" | null }
+ */
+export async function init(root, { generator = "jekyll", templates = false } = {}) {
+  const input = generator === "eleventy" ? await eleventyInput(root) : "";
+  const result = { config: await writeConfig(root, generator, input), input, templates: null, siteConfig: null };
+  await ignoreEnv(root);
+  if (!templates) return result;
+
+  const l = layout(generator, input);
+  result.templates = await copyTemplates(path.join(TEMPLATES, generator), path.join(root, input), input);
+  const css = path.join(root, l.css);
+  if (await exists(css)) result.templates.skipped.push(l.css);
+  else {
+    await mkdir(path.dirname(css), { recursive: true });
+    await copyFile(path.join(TEMPLATES, "ownshelf.css"), css);
+    result.templates.added.push(l.css);
+  }
+  if (generator === "jekyll") result.siteConfig = await patchJekyllConfig(root);
+  // Astro's content.config.ts is a template file; if one existed, it was skipped
+  if (generator === "astro" && result.templates.skipped.includes(path.join("src", "content.config.ts"))) result.siteConfig = "manual";
+  if (generator === "eleventy") result.siteConfig = await patchEleventyConfig(root, input);
+  return result;
+}
+
+async function writeConfig(root, generator, input) {
   const file = path.join(root, CONFIG_FILE);
   if (await exists(file)) return { created: false, file };
-  await writeFile(file, JSON.stringify(starter(generator), null, 2) + "\n");
+  await writeFile(file, JSON.stringify(starter(generator, input), null, 2) + "\n");
   return { created: true, file };
 }
 
@@ -171,22 +260,23 @@ async function ignoreEnv(root) {
   }
 }
 
-/** Copy a template tree into the site, never overwriting anything. */
-async function copyTemplates(from, root, rel = "", out = { added: [], skipped: [] }) {
+/** Copy a template tree into the site, never overwriting anything. `shown` prefixes reported paths. */
+async function copyTemplates(from, root, shown = "", rel = "", out = { added: [], skipped: [] }) {
   for (const entry of await readdir(path.join(from, rel), { withFileTypes: true })) {
     const relPath = path.join(rel, entry.name);
     if (entry.isDirectory()) {
-      await copyTemplates(from, root, relPath, out);
+      await copyTemplates(from, root, shown, relPath, out);
       continue;
     }
     const dest = path.join(root, relPath);
+    const report = shown ? path.join(shown, relPath) : relPath;
     if (await exists(dest)) {
-      out.skipped.push(relPath);
+      out.skipped.push(report);
       continue;
     }
     await mkdir(path.dirname(dest), { recursive: true });
     await copyFile(path.join(from, relPath), dest);
-    out.added.push(relPath);
+    out.added.push(report);
   }
   return out;
 }
@@ -199,5 +289,22 @@ async function patchJekyllConfig(root) {
   if (/^collections:\s*(#.*)?$/m.test(text) && /^\s+books:\s*$/m.test(text)) return "present";
   if (/^(collections|defaults):/m.test(text)) return "manual";
   await appendFile(file, (text.endsWith("\n") ? "" : "\n") + JEKYLL_CONFIG);
+  return "patched";
+}
+
+/** Add the passthrough copies to Eleventy's config, when its shape is the usual one. */
+async function patchEleventyConfig(root, input) {
+  const name = await findMarker(root, "eleventy");
+  if (!name) return "manual";
+  const file = path.join(root, name);
+  const text = await readFile(file, "utf8");
+  const l = layout("eleventy", input);
+  if (text.includes(l.images)) return "present";
+  // export default function (eleventyConfig) {  /  module.exports = function (eleventyConfig) {
+  const m = text.match(/(?:export\s+default|module\.exports\s*=)\s*(?:async\s+)?function\s*\w*\s*\(\s*(\w+)[^)]*\)\s*\{/);
+  if (!m) return "manual";
+  const snippet = eleventyConfig(input).replaceAll("eleventyConfig.", `${m[1]}.`);
+  const at = m.index + m[0].length;
+  await writeFile(file, text.slice(0, at) + snippet + text.slice(at));
   return "patched";
 }

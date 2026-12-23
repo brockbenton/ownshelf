@@ -1,29 +1,35 @@
 ---
 import Layout from "../../layouts/OwnshelfLayout.astro";
 import Nav from "../../components/ownshelf/Nav.astro";
-import { films, url, fmt, groupBy } from "../../components/ownshelf/lib";
+import Poster from "../../components/ownshelf/Poster.astro";
+import { films, shows, fmt, groupBy } from "../../components/ownshelf/lib";
 
 // films.json is newest first; ownshelf adds new films at the top.
 const years = groupBy(films, (f) => String(f.watched ?? "").slice(0, 4));
+const withYear = (x) => (x.year ? `${x.title} (${x.year})` : x.title);
 ---
 <Layout title="Watching">
   <Nav room="watching" />
   <div class="os-room">
+    {shows.length > 0 && (
+      <section>
+        <h2>shows <span class="os-count">{shows.length}</span></h2>
+        <ul class="os-posters">
+          {shows.map((s) => (
+            <Poster src={s.poster} title={s.title} hover={withYear(s)} now={s.status === "watching"}
+              caption={s.status === "watching" ? "watching" : s.finished && fmt(s.finished, { month: "short", year: "numeric" })} />
+          ))}
+        </ul>
+      </section>
+    )}
     {years.map(([year, items]) => (
       <section class="os-year">
         <h2>{year || "earlier"} <span class="os-count">{items.length}</span></h2>
         <ul class="os-posters">
-          {items.map((f) => (
-            <li>
-              <span class="os-poster" title={f.year ? `${f.title} (${f.year})` : f.title}>
-                {f.poster ? <img src={url(f.poster)} alt={f.title} loading="lazy" /> : <span class="os-blank"><span>{f.title}</span></span>}
-              </span>
-              {f.watched && <span class="os-date">{fmt(f.watched, { month: "short", day: "numeric" })}</span>}
-            </li>
-          ))}
+          {items.map((f) => <Poster src={f.poster} title={f.title} hover={withYear(f)} caption={f.watched && fmt(f.watched, { month: "short", day: "numeric" })} />)}
         </ul>
       </section>
     ))}
-    {films.length === 0 && <p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film.</p>}
+    {films.length === 0 && shows.length === 0 && <p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film or a show.</p>}
   </div>
 </Layout>

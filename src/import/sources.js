@@ -94,7 +94,7 @@ const toCsv = (rows) => rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"
 
 const COLUMNS = {
   title: ["title", "name", "game", "game title", "book title", "film", "movie"],
-  creator: ["author", "authors", "director", "developer", "artist", "creator", "studio"],
+  creator: ["author", "authors", "director", "developer", "artist", "creator", "studio", "host", "hosts"],
   year: ["year", "release year", "released", "release date", "original publication year", "published"],
   isbn: ["isbn", "isbn13", "isbn/uid"],
   pages: ["pages", "number of pages", "page count"],
@@ -103,6 +103,7 @@ const COLUMNS = {
   started: ["started", "start date", "date started", "started on", "last date started"],
   finished: ["finished", "completed", "date completed", "finished on", "date finished", "date read", "last date read", "completion date", "beaten"],
   watched: ["watched", "watched date", "date watched"],
+  listened: ["listened", "date listened", "listened on", "listened date"],
   notes: ["review", "notes", "my review", "comment", "comments"],
 };
 
@@ -140,6 +141,7 @@ function generic(rows) {
       started: col.started ? isoDate(r[col.started]) : "",
       finished: col.finished ? isoDate(r[col.finished]) : "",
       watched: col.watched ? isoDate(r[col.watched]) : "",
+      listened: col.listened ? isoDate(r[col.listened]) : "",
       notes: col.notes ? htmlToMarkdown(r[col.notes]) : "",
     };
   });

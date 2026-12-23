@@ -1,0 +1,30 @@
+{#- "2026-11-20" → "Nov 2026" (month), "Nov 20" (day) or "Nov 20, 2026" (long) -#}
+{%- macro date(d, style = "month") -%}
+{%- set s = d | string -%}
+{%- set months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] -%}
+{%- set m = months[(s.slice(5, 7) | int) - 1] -%}
+{%- if style == "long" -%}{{ m }} {{ s.slice(8, 10) | int }}, {{ s.slice(0, 4) }}
+{%- elif style == "day" -%}{{ m }} {{ s.slice(8, 10) | int }}
+{%- else -%}{{ m }} {{ s.slice(0, 4) }}{%- endif -%}
+{%- endmacro -%}
+
+{#- one poster or cover with a caption under it -#}
+{%- macro poster(src, title, hover, caption, now = false) -%}
+<li>
+  <span class="os-poster" title="{{ hover or title }}">
+    {%- if src %}<img src="{{ src | url }}" alt="{{ title }}" loading="lazy">{% else %}<span class="os-blank"><span>{{ title }}</span></span>{% endif -%}
+  </span>
+  {%- if caption %}<span class="os-date{% if now %} os-now{% endif %}">{{ caption }}</span>{% endif %}
+</li>
+{%- endmacro -%}
+
+{#- A cover on the reading timeline. The more you've written about a book,
+    the bigger its cover: none → xs, a little → s, a write-up → m, an essay → l. -#}
+{%- macro cover(b) -%}
+{%- set n = (b.rawInput or "") | wordcount -%}
+{%- set size = "l" if n >= 1500 else ("m" if n >= 500 else ("s" if n >= 1 else "xs")) -%}
+{%- set d = b.data -%}
+<a class="os-cover os-cover-{{ size }}" href="{{ b.url | url }}" title="{{ d.title }}{% if d.author %} · {{ d.author }}{% endif %}">
+  {%- if d.cover %}<img src="{{ d.cover | url }}" alt="{{ d.title }}" loading="lazy">{% else %}<span class="os-blank"><span>{{ d.title }}</span></span>{% endif -%}
+</a>
+{%- endmacro -%}

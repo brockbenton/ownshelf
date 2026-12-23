@@ -1,0 +1,31 @@
+---
+layout: ownshelf/base.njk
+---
+{% import "ownshelf/macros.njk" as os %}
+<article class="os-book">
+  <a class="os-back" href="{{ '/library/' | url }}">← reading</a>
+
+  <header class="os-book-head">
+    {% if cover %}
+    <img class="os-book-cover" src="{{ cover | url }}" alt="Cover of {{ title }}">
+    {% else %}
+    <span class="os-book-cover os-blank"><span>{{ title }}</span></span>
+    {% endif %}
+    <div>
+      <h1>{{ title }}</h1>
+      {% if author %}<p class="os-author">{{ author }}</p>{% endif %}
+      <dl class="os-meta">
+        {% if shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% endif %}
+        {% if started %}<dt>started</dt><dd>{{ os.date(started, "long") }}</dd>{% endif %}
+        {% if finished %}<dt>finished</dt><dd>{{ os.date(finished, "long") }}</dd>{% endif %}
+        {% if rating > 0 %}
+        <dt>rating</dt>
+        <dd class="os-stars" aria-label="{{ rating }} out of 5">{% for i in range(1, 6) %}{% if i <= rating %}★{% else %}<span>★</span>{% endif %}{% endfor %}</dd>
+        {% endif %}
+        {% if pages %}<dt>pages</dt><dd>{{ pages }}</dd>{% endif %}
+      </dl>
+    </div>
+  </header>
+
+  {% if content | striptags | trim %}<div class="os-notes">{{ content | safe }}</div>{% endif %}
+</article>

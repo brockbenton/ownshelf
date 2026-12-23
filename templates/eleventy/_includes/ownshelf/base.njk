@@ -1,0 +1,18 @@
+{#- The page around the library. Swap this for your site's own layout: change
+    `layout: ownshelf/base.njk` in library/*.njk and _includes/ownshelf/book.njk. -#}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title or "library" }}</title>
+  <link rel="stylesheet" href="{{ '/css/ownshelf.css' | url }}">
+  <style>
+    body { max-width: 760px; margin: 0 auto; padding: 48px 20px; font: 16px/1.6 system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) { body { background: #141414; color: #e8e8e8; } }
+  </style>
+</head>
+<body>
+{{ content | safe }}
+</body>
+</html>

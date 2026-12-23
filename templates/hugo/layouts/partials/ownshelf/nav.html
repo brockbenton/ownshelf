@@ -4,6 +4,10 @@
   <nav class="os-rooms" aria-label="Library">
     <a href="{{ "library/" | relURL }}"{{ if eq .room "reading" }} aria-current="page"{{ end }}>reading</a>
     <a href="{{ "library/watching/" | relURL }}"{{ if eq .room "watching" }} aria-current="page"{{ end }}>watching</a>
+    {{- /* listening appears once you've logged an album or a podcast */}}
+    {{ if or hugo.Data.albums hugo.Data.podcasts (eq .room "listening") }}
+    <a href="{{ "library/listening/" | relURL }}"{{ if eq .room "listening" }} aria-current="page"{{ end }}>listening</a>
+    {{ end }}
     <a href="{{ "library/playing/" | relURL }}"{{ if eq .room "playing" }} aria-current="page"{{ end }}>playing</a>
   </nav>
 </header>

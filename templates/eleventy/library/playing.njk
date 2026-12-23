@@ -1,0 +1,51 @@
+---
+layout: ownshelf/base.njk
+title: Playing
+permalink: /library/playing/
+---
+{% import "ownshelf/macros.njk" as os %}
+{% set room = "playing" %}{% include "ownshelf/nav.njk" %}
+{%- set games = games or [] -%}
+{%- set playing = [] -%}{%- set finished = [] -%}
+{%- for g in games %}{% if g.status == "playing" %}{% set _ = playing.push(g) %}{% elif g.status == "finished" %}{% set _ = finished.push(g) %}{% endif %}{% endfor %}
+
+<div class="os-room">
+{% if playing.length %}
+<section>
+  <h2>in progress</h2>
+  {% for g in playing %}
+  {%- set milestones = g.milestones or [] -%}
+  {%- set done = milestones | selectattr("done") -%}
+  <article class="os-game">
+    {% if g.cover %}<img class="os-game-cover" src="{{ g.cover | url }}" alt="{{ g.title }}">{% else %}<span class="os-game-cover os-blank"><span>{{ g.title }}</span></span>{% endif %}
+    <div class="os-game-body">
+      <h3>{{ g.title }}</h3>
+      {% if g.description %}<p class="os-game-text">{{ g.description }}</p>{% endif %}
+      {% if milestones.length %}
+      <div class="os-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ milestones.length }}" aria-valuenow="{{ done.length }}">
+        <span style="width: {{ (done.length * 100 / milestones.length) | round }}%"></span>
+      </div>
+      <details class="os-milestones">
+        <summary>{{ done.length }} / {{ milestones.length }} milestones</summary>
+        <ul>{% for m in milestones %}<li{% if m.done %} class="os-done"{% endif %}>{{ m.name }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if finished.length %}
+<section>
+  <h2>finished</h2>
+  <ul class="os-posters">
+    {% for g in finished | sort(true, false, "finished") %}
+    {{ os.poster(g.cover, g.title, g.title, os.date(g.finished) if g.finished else "") }}
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if not games.length %}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{% endif %}
+</div>

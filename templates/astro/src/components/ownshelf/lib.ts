@@ -3,10 +3,14 @@ import { getCollection } from "astro:content";
 
 export const url = (p: string) => import.meta.env.BASE_URL.replace(/\/$/, "") + p;
 
-// Films and games live in src/data; either file may not exist yet.
-const data = import.meta.glob<any[]>("/src/data/{films,games}.json", { eager: true, import: "default" });
-export const films: any[] = data["/src/data/films.json"] ?? [];
-export const games: any[] = data["/src/data/games.json"] ?? [];
+// Films, shows, albums, podcasts and games live in src/data; any file may not exist yet.
+const data = import.meta.glob<any[]>("/src/data/{films,tv,albums,podcasts,games}.json", { eager: true, import: "default" });
+const file = (name: string): any[] => data[`/src/data/${name}.json`] ?? [];
+export const films = file("films");
+export const shows = file("tv");
+export const albums = file("albums");
+export const podcasts = file("podcasts");
+export const games = file("games");
 
 export const books = () => getCollection("books");
 

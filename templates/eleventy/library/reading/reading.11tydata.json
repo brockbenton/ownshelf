@@ -1,0 +1,5 @@
+{
+  "tags": "books",
+  "layout": "ownshelf/book.njk",
+  "templateEngineOverride": "md"
+}

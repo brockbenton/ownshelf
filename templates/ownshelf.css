@@ -46,7 +46,7 @@
 
 /* stand-in for a missing cover */
 .os-blank {
-  display: flex; align-items: flex-end; width: 100%; height: 100%; padding: 6px;
+  display: flex; align-items: flex-end; box-sizing: border-box; width: 100%; height: 100%; padding: 6px;
   background: var(--os-soft); color: var(--os-accent); border-radius: inherit;
   font: 500 11px/1.3 system-ui, sans-serif; overflow: hidden;
 }
@@ -69,6 +69,11 @@
 .os-poster { display: block; aspect-ratio: 2 / 3; border-radius: 3px; overflow: hidden; }
 .os-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .os-date { font: 12px var(--os-mono); color: var(--os-faint); }
+.os-now { color: var(--os-accent); }
+
+/* album and podcast art is square */
+.os-square { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.os-square .os-poster { aspect-ratio: 1; }
 
 /* games in progress */
 .os-game { display: flex; align-items: flex-start; gap: 18px; padding: 16px 0; border-top: 1px solid var(--os-rule); }
