@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <b>Your books, films and games, on your own site.</b><br>
+  <b>Your books, films, and games, on your own site.</b><br>
   Search a catalog, click add, and ownshelf writes plain markdown and JSON into your repo, with the cover.
 </p>
 
