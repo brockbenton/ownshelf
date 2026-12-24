@@ -76,7 +76,7 @@ test("letterboxd zip: latest diary date, ratings and one entry per film", async 
   const films = JSON.parse(await readFile(path.join(root, "_data", "films.json"), "utf8"));
   // newest first, undated last
   assert.deepEqual(films.map((f) => f.title), ["Heat", "Alien", "Up"]);
-  assert.deepEqual(films[0], { title: "Heat", year: "1995", watched: "2026-06-01" });
+  assert.deepEqual(films[0], { title: "Heat", year: "1995", watched: "2026-06-01", rating: 5 }); // whole stars: 4.5 rounds up
 });
 
 test("any csv: column names, status words and 10-point ratings", async () => {
@@ -87,7 +87,7 @@ test("any csv: column names, status words and 10-point ratings", async () => {
   assert.deepEqual(r.added, ["Celeste", "Hades"]);
   assert.deepEqual(r.skipped, [{ title: "Elden Ring", why: 'status "backlog"' }]);
   const games = JSON.parse(await readFile(path.join(root, "_data", "games.json"), "utf8"));
-  assert.deepEqual(games[0], { title: "Hades", status: "finished", finished: "2026-05-02" });
+  assert.deepEqual(games[0], { title: "Hades", status: "finished", finished: "2026-05-02", rating: 5 }); // 9/10 → 4.5 → 5
 
   await assert.rejects(runImport({ config, env: {}, file, covers: false }), /--into/);
 });
