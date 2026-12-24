@@ -28,7 +28,8 @@ function catalog(kind) {
         return {
           id: String(m.id),
           title,
-          creator: original && original !== title ? original : "",
+          // the original title, when it really differs ("Perfect Days" vs "PERFECT DAYS" doesn't)
+          creator: original && original.toLowerCase() !== String(title).toLowerCase() ? original : "",
           year: ((tv ? m.first_air_date : m.release_date) ?? "").slice(0, 4),
           image: m.poster_path ? IMG + m.poster_path : "",
           isbn: "",
