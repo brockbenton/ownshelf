@@ -7,7 +7,7 @@
 </h1>
 
 <p align="center">
-  <b>Your books, films, and games, on your own site.</b><br>
+  <b>Your books, films, shows, music, and games, on your own site.</b><br>
   Search a catalog, click add, and ownshelf writes plain markdown and JSON into your repo, with the cover.
 </p>
 
@@ -40,7 +40,7 @@ Add a few things, then commit and push like any other change. Your library is at
 
 ## What you get
 
-**An admin** for each collection: a cover grid you can filter, catalog search with covers, a form for the parts only you know (dates, rating, notes in markdown), milestone checklists for games, and a cover picker that shows every edition it can find with its resolution.
+**An admin** for each collection: a cover grid you can filter, catalog search that forgives typos, a form for the parts only you know (dates, rating, milestones for games), a markdown notes editor with preview on everything, and a cover picker that shows every edition it can find with its resolution.
 
 **Pages for your site.** `ownshelf init` adds four rooms under `/library/`:
 
@@ -51,7 +51,7 @@ Add a few things, then commit and push like any other change. Your library is at
 
 They're plain templates and one stylesheet, yours to restyle.
 
-| site | detected by | books | films and games | covers |
+| site | detected by | books | everything else | covers |
 |---|---|---|---|---|
 | Jekyll | `_config.yml` or `_config.yaml` | `_books/` | `_data/*.json` | `assets/img/library/` |
 | Hugo 0.156+ | `hugo.toml`, `hugo.yaml`, `hugo.json` or `config.toml` | `content/library/reading/` | `data/*.json` | `static/img/library/` |
@@ -113,7 +113,7 @@ TMDB's short "API Key" and long "Read Access Token" both work. Anything can also
 
 ## Your files
 
-A book is one markdown file, `_books/dune.md`:
+On Jekyll, a book is one markdown file, `_books/dune.md`:
 
 ```markdown
 ---
@@ -125,7 +125,7 @@ rating: 5
 cover: "/assets/img/library/books/dune.jpg"
 ---
 
-Herbert builds a world where water is the currency of life...
+Herbert builds a world where water is the currency of life…
 ```
 
 Films, TV, albums, podcasts and games are JSON arrays, newest first, in `_data/films.json`, `_data/tv.json` and so on, with your notes in each item's `notes` key. Covers are saved under `assets/img/library/`.
@@ -199,7 +199,20 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close.
 
 ## Privacy and safety
 
-ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost` or `127.0.0.1`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It never reads or writes outside your site folder. The only network requests it makes are catalog searches and cover downloads you ask for (or that an import makes). When a search finds nothing, its words are also sent to Wikipedia's search once, to check the spelling. Cover downloads are capped at 15 MB and refuse loopback and private-network addresses, including through redirects.
+- **Local only.** The admin listens on `127.0.0.1`, answers only requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it.
+- **Your folder only.** It never reads or writes outside your site folder.
+- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
+- **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
+
+## How it works
+
+ownshelf is a Node CLI with one dependency (`yaml`).
+
+- **`ownshelf`** starts a small local web server and opens the admin, a framework-free page that talks to it over a JSON API.
+- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz and Apple Podcasts results into one shape, so a config's `from` fields work the same for every catalog.
+- **The store** reads and writes markdown front matter and JSON arrays in place: atomic writes, one write at a time per file, and a check that a JSON item hasn't moved since you opened it.
+- **`init`** detects your generator and copies its templates; **`import`** reads export CSVs and zips with its own CSV and zip readers.
 
 ## Contributing
 
