@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="800" alt="Adding a book in ownshelf: search, pick a result, rate it, write a note, save.">
+  <img src="docs/demo.gif" width="800" alt="Adding a book in ownshelf: a misspelled search still finds it, then rate it, write a note, save, and it appears on the site’s reading page.">
 </p>
 
 ## Why
