@@ -3,7 +3,7 @@
 {{ $games := hugo.Data.games | default slice }}
 
 <div class="os-room">
-{{ with where $games "status" "playing" }}
+{{ with partial "ownshelf/newest.html" (dict "items" (where $games "status" "playing") "key" "started") }}
 <section>
   <h2>in progress</h2>
   {{ range . }}

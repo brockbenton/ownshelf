@@ -1,9 +1,9 @@
 ---
 import Layout from "../../layouts/OwnshelfLayout.astro";
 import Nav from "../../components/ownshelf/Nav.astro";
-import { games, url, fmt } from "../../components/ownshelf/lib";
+import { games, url, fmt, newest } from "../../components/ownshelf/lib";
 
-const playing = games.filter((g) => g.status === "playing");
+const playing = newest(games.filter((g) => g.status === "playing"), (g) => g.started);
 const finished = games
   .filter((g) => g.status === "finished")
   .sort((a, b) => String(b.finished ?? "").localeCompare(String(a.finished ?? "")));

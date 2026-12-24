@@ -1,8 +1,10 @@
 {{ define "main" }}
 {{ partial "ownshelf/nav.html" (dict "room" "watching") }}
-{{ $shows := hugo.Data.tv | default slice }}
-{{- /* films.json is newest first; ownshelf adds new films at the top. */ -}}
-{{ $films := hugo.Data.films | default slice }}
+{{- /* newest first, by date; anything undated goes last. shows you're watching come first */ -}}
+{{ $tv := hugo.Data.tv | default slice }}
+{{ $shows := partial "ownshelf/newest.html" (dict "items" (where $tv "status" "watching") "key" "started") }}
+{{ range partial "ownshelf/newest.html" (dict "items" (where $tv "status" "!=" "watching") "key" "finished") }}{{ $shows = $shows | append . }}{{ end }}
+{{ $films := partial "ownshelf/newest.html" (dict "items" (hugo.Data.films | default slice) "key" "watched") }}
 {{ $years := slice }}
 {{ range $films }}{{ $years = $years | append (substr (string (.watched | default "")) 0 4) }}{{ end }}
 

@@ -1,8 +1,8 @@
 {{ define "main" }}
 {{ partial "ownshelf/nav.html" (dict "room" "listening") }}
-{{ $podcasts := hugo.Data.podcasts | default slice }}
-{{- /* albums.json is newest first; ownshelf adds new albums at the top. */ -}}
-{{ $albums := hugo.Data.albums | default slice }}
+{{- /* newest first, by date; anything undated goes last */ -}}
+{{ $podcasts := partial "ownshelf/newest.html" (dict "items" (hugo.Data.podcasts | default slice) "key" "started") }}
+{{ $albums := partial "ownshelf/newest.html" (dict "items" (hugo.Data.albums | default slice) "key" "listened") }}
 {{ $years := slice }}
 {{ range $albums }}{{ $years = $years | append (substr (string (.listened | default "")) 0 4) }}{{ end }}
 

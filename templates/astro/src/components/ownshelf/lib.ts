@@ -6,10 +6,20 @@ export const url = (p: string) => import.meta.env.BASE_URL.replace(/\/$/, "") + 
 // Films, shows, albums, podcasts and games live in src/data; any file may not exist yet.
 const data = import.meta.glob<any[]>("/src/data/{films,tv,albums,podcasts,games}.json", { eager: true, import: "default" });
 const file = (name: string): any[] => data[`/src/data/${name}.json`] ?? [];
-export const films = file("films");
-export const shows = file("tv");
-export const albums = file("albums");
-export const podcasts = file("podcasts");
+
+/** Newest first by a date, anything undated last. */
+export function newest<T>(items: T[], date: (x: T) => string | undefined): T[] {
+  return [...items].sort((a, b) => String(date(b) ?? "").localeCompare(String(date(a) ?? "")));
+}
+
+export const films = newest(file("films"), (f) => f.watched);
+// shows you're watching first, then the rest by when you finished them
+export const shows = [
+  ...newest(file("tv").filter((s) => s.status === "watching"), (s) => s.started),
+  ...newest(file("tv").filter((s) => s.status !== "watching"), (s) => s.finished),
+];
+export const albums = newest(file("albums"), (a) => a.listened);
+export const podcasts = newest(file("podcasts"), (p) => p.started);
 export const games = file("games");
 
 export const books = () => getCollection("books");

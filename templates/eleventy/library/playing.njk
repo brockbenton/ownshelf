@@ -6,8 +6,9 @@ permalink: /library/playing/
 {% import "ownshelf/macros.njk" as os %}
 {% set room = "playing" %}{% include "ownshelf/nav.njk" %}
 {%- set games = games or [] -%}
-{%- set playing = [] -%}{%- set finished = [] -%}
-{%- for g in games %}{% if g.status == "playing" %}{% set _ = playing.push(g) %}{% elif g.status == "finished" %}{% set _ = finished.push(g) %}{% endif %}{% endfor %}
+{#- newest first, by date; anything undated goes last -#}
+{%- set _d = [] %}{% set _u = [] %}{% for x in games %}{% if x.status == "playing" %}{% if x.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set playing = (_d | sort(true, false, "started")).concat(_u) -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in games %}{% if x.status == "finished" %}{% if x.finished %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set finished = (_d | sort(true, false, "finished")).concat(_u) -%}
 
 <div class="os-room">
 {% if playing.length %}
@@ -40,7 +41,7 @@ permalink: /library/playing/
 <section>
   <h2>finished</h2>
   <ul class="os-posters">
-    {% for g in finished | sort(true, false, "finished") %}
+    {% for g in finished %}
     {{ os.poster(g.cover, g.title, g.title, os.date(g.finished) if g.finished else "") }}
     {% endfor %}
   </ul>

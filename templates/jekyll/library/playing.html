@@ -6,7 +6,8 @@ permalink: /library/playing/
 {% include ownshelf/nav.html room="playing" %}
 
 <div class="os-room">
-{% assign playing = site.data.games | where: "status", "playing" %}
+{% assign none = "" | split: "" %}
+{% assign playing = site.data.games | default: none | where: "status", "playing" | sort: "started" | reverse %}
 {% if playing.size > 0 %}
 <section>
   <h2>in progress</h2>
@@ -38,7 +39,7 @@ permalink: /library/playing/
 </section>
 {% endif %}
 
-{% assign finished = site.data.games | where: "status", "finished" | sort: "finished" | reverse %}
+{% assign finished = site.data.games | default: none | where: "status", "finished" | sort: "finished" | reverse %}
 {% if finished.size > 0 %}
 <section>
   <h2>finished</h2>

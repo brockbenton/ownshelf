@@ -4,7 +4,6 @@ import Nav from "../../components/ownshelf/Nav.astro";
 import Poster from "../../components/ownshelf/Poster.astro";
 import { albums, podcasts, fmt, groupBy } from "../../components/ownshelf/lib";
 
-// albums.json is newest first; ownshelf adds new albums at the top.
 const years = groupBy(albums, (a) => String(a.listened ?? "").slice(0, 4));
 ---
 <Layout title="Listening">

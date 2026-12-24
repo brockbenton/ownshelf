@@ -7,11 +7,14 @@ permalink: /library/
 {% set room = "reading" %}{% include "ownshelf/nav.njk" %}
 
 {%- set now = [] -%}{%- set read = [] -%}{%- set undated = [] -%}
-{%- for b in (collections.books or []) | sort(true, false, "data.finished") -%}
+{%- for b in (collections.books or []) -%}
   {%- if b.data.shelf == "currently-reading" %}{% set _ = now.push(b) %}
   {%- elif b.data.shelf == "read" and b.data.finished %}{% set _ = read.push(b) %}
   {%- elif b.data.shelf == "read" %}{% set _ = undated.push(b) %}{% endif -%}
 {%- endfor -%}
+{#- newest first; sorting only dated books keeps the order steady -#}
+{%- set read = read | sort(true, false, "data.finished") -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in now %}{% if x.data.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set now = (_d | sort(true, false, "data.started")).concat(_u) -%}
 {%- set years = [] -%}
 {%- for b in read %}{% set y = (b.data.finished | string).slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
 

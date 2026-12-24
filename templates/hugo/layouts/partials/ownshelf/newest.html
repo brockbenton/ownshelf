@@ -1,0 +1,5 @@
+{{- /* Items newest first by a date key, anything undated last:
+       partial "ownshelf/newest.html" (dict "items" $films "key" "watched") */ -}}
+{{- $out := sort (where .items .key "!=" nil) .key "desc" -}}
+{{- range where .items .key "==" nil }}{{ $out = $out | append . }}{{ end -}}
+{{- return $out -}}

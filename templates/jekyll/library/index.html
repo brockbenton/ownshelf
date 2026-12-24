@@ -6,7 +6,7 @@ permalink: /library/
 {% include ownshelf/nav.html room="reading" %}
 
 <div class="os-room">
-{% assign now = site.books | where: "shelf", "currently-reading" %}
+{% assign now = site.books | where: "shelf", "currently-reading" | sort: "started" | reverse %}
 {% if now.size > 0 %}
 <section>
   <h2>reading now</h2>

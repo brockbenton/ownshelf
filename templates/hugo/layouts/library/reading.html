@@ -4,7 +4,7 @@
 {{ with site.GetPage "/library/reading" }}{{ $books = .Pages }}{{ end }}
 
 <div class="os-room">
-{{ with where $books "Params.shelf" "currently-reading" }}
+{{ with partial "ownshelf/newest.html" (dict "items" (where $books "Params.shelf" "currently-reading") "key" "Params.started") }}
 <section>
   <h2>reading now</h2>
   <div class="os-shelf">{{ range . }}{{ partial "ownshelf/book-cover.html" . }}{{ end }}</div>

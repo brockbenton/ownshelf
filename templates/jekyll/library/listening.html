@@ -6,7 +6,9 @@ permalink: /library/listening/
 {% include ownshelf/nav.html room="listening" %}
 
 <div class="os-room">
-{% assign podcasts = site.data.podcasts %}
+{% assign none = "" | split: "" %}
+{%- comment -%} newest first, by date; anything undated goes last {%- endcomment -%}
+{% assign podcasts = site.data.podcasts | default: none | sort: "started" | reverse %}
 {% assign n_podcasts = podcasts | size %}
 {% if n_podcasts > 0 %}
 <section>
@@ -28,9 +30,9 @@ permalink: /library/listening/
 </section>
 {% endif %}
 
-{%- comment -%} albums.json is newest first; ownshelf adds new albums at the top. {%- endcomment -%}
 {% assign n_albums = site.data.albums | size %}
-{% assign years = site.data.albums | group_by_exp: "a", "a.listened | append: '' | slice: 0, 4" %}
+{% assign albums = site.data.albums | default: none | sort: "listened" | reverse %}
+{% assign years = albums | group_by_exp: "a", "a.listened | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">
   <h2>{% if year.name == "" %}earlier{% else %}{{ year.name | escape }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>

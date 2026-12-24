@@ -6,7 +6,9 @@ permalink: /library/listening/
 {% import "ownshelf/macros.njk" as os %}
 {% set room = "listening" %}{% include "ownshelf/nav.njk" %}
 {#- albums.json is newest first; ownshelf adds new albums at the top. -#}
-{%- set albums = albums or [] -%}{%- set podcasts = podcasts or [] -%}
+{#- newest first, by date; anything undated goes last -#}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (albums or []) %}{% if x.listened %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set albums = (_d | sort(true, false, "listened")).concat(_u) -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (podcasts or []) %}{% if x.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set podcasts = (_d | sort(true, false, "started")).concat(_u) -%}
 {%- set years = [] -%}
 {%- for a in albums %}{% set y = (a.listened or "") | string %}{% set y = y.slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
 

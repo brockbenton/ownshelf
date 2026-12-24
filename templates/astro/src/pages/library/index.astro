@@ -2,10 +2,10 @@
 import Layout from "../../layouts/OwnshelfLayout.astro";
 import Nav from "../../components/ownshelf/Nav.astro";
 import BookCover from "../../components/ownshelf/BookCover.astro";
-import { books, groupBy } from "../../components/ownshelf/lib";
+import { books, groupBy, newest } from "../../components/ownshelf/lib";
 
 const all = await books();
-const now = all.filter((b) => b.data.shelf === "currently-reading");
+const now = newest(all.filter((b) => b.data.shelf === "currently-reading"), (b) => b.data.started);
 const read = all.filter((b) => b.data.shelf === "read");
 const dated = read.filter((b) => b.data.finished).sort((a, b) => b.data.finished.localeCompare(a.data.finished));
 const years = groupBy(dated, (b) => b.data.finished.slice(0, 4));

@@ -6,7 +6,11 @@ permalink: /library/watching/
 {% include ownshelf/nav.html room="watching" %}
 
 <div class="os-room">
-{% assign shows = site.data.tv %}
+{% assign none = "" | split: "" %}
+{%- comment -%} newest first, by date; anything undated goes last. shows you're watching come first {%- endcomment -%}
+{% assign watching = site.data.tv | default: none | where: "status", "watching" | sort: "started" | reverse %}
+{% assign seen = site.data.tv | default: none | where_exp: "s", "s.status != 'watching'" | sort: "finished" | reverse %}
+{% assign shows = watching | concat: seen %}
 {% assign n_shows = shows | size %}
 {% if n_shows > 0 %}
 <section>
@@ -29,9 +33,9 @@ permalink: /library/watching/
 </section>
 {% endif %}
 
-{%- comment -%} films.json is newest first; ownshelf adds new films at the top. {%- endcomment -%}
 {% assign n_films = site.data.films | size %}
-{% assign years = site.data.films | group_by_exp: "f", "f.watched | append: '' | slice: 0, 4" %}
+{% assign films = site.data.films | default: none | sort: "watched" | reverse %}
+{% assign years = films | group_by_exp: "f", "f.watched | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">
   <h2>{% if year.name == "" %}earlier{% else %}{{ year.name | escape }}{% endif %} <span class="os-count">{{ year.items.size }}</span></h2>

@@ -4,7 +4,6 @@ import Nav from "../../components/ownshelf/Nav.astro";
 import Poster from "../../components/ownshelf/Poster.astro";
 import { films, shows, fmt, groupBy } from "../../components/ownshelf/lib";
 
-// films.json is newest first; ownshelf adds new films at the top.
 const years = groupBy(films, (f) => String(f.watched ?? "").slice(0, 4));
 const withYear = (x) => (x.year ? `${x.title} (${x.year})` : x.title);
 ---
