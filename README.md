@@ -199,7 +199,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close.
 
 ## Privacy and safety
 
-ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost` or `127.0.0.1`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It never reads or writes outside your site folder. The only network requests it makes are catalog searches and cover downloads you ask for (or that an import makes). Cover downloads are capped at 15 MB and refuse loopback and private-network addresses, including through redirects.
+ownshelf only listens on `127.0.0.1`, only answers requests addressed to `localhost` or `127.0.0.1`, and requires a per-session token on every API call, so other sites open in your browser can't reach it. It never reads or writes outside your site folder. The only network requests it makes are catalog searches and cover downloads you ask for (or that an import makes). When a search finds nothing, its words are also sent to Wikipedia's search once, to check the spelling. Cover downloads are capped at 15 MB and refuse loopback and private-network addresses, including through redirects.
 
 ## Contributing
 

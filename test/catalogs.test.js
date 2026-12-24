@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { musicbrainz, timing } from "../src/catalogs/musicbrainz.js";
+import { search } from "../src/catalogs/index.js";
+import { suggest } from "../src/catalogs/spelling.js";
 
 timing.gap = 0;
 timing.retryWaits = [0, 0];
@@ -39,3 +41,51 @@ test("musicbrainz: a search typed past never reaches the network", async (t) => 
   assert.match(asked[0], /query=third\+eye/);
 });
 
+// ---------- misspellings ----------
+
+/** Fake fetch by URL: Wikipedia answers with `wiki`, Open Library finds only `known` titles. */
+function fakeWeb(t, { wiki, known }) {
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = new URL(String(url));
+    asked.push(u.hostname);
+    if (u.hostname === "en.wikipedia.org") return Response.json({ query: wiki });
+    const q = (u.searchParams.get("q") ?? "").toLowerCase();
+    const docs = known.includes(q) ? [{ key: "/works/OL1W", title: "Heated Rivalry", author_name: ["Rachel Reid"] }] : [];
+    return Response.json({ docs });
+  });
+  return asked;
+}
+
+test("spelling: Wikipedia's suggestion, or a top hit that's the query spelled right", async (t) => {
+  fakeWeb(t, { wiki: { searchinfo: { suggestion: "heated rivalry" }, search: [] }, known: [] });
+  assert.equal(await suggest("Heated Rivelry"), "heated rivalry");
+  t.mock.restoreAll();
+  fakeWeb(t, { wiki: { search: [{ title: "Severance (TV series)" }] }, known: [] });
+  assert.equal(await suggest("severence"), "severance");
+  t.mock.restoreAll();
+  fakeWeb(t, { wiki: { search: [{ title: "Abbots Morton" }] }, known: [] });
+  assert.equal(await suggest("spirted away"), null); // an unrelated article isn't a correction
+});
+
+test("search: a miss is retried with the likely spelling, and says so", async (t) => {
+  fakeWeb(t, { wiki: { searchinfo: { suggestion: "heated rivalry" }, search: [] }, known: ["heated rivalry"] });
+  const r = await search("openlibrary", "heated rivelry", {});
+  assert.equal(r.corrected, "heated rivalry");
+  assert.equal(r.results[0].title, "Heated Rivalry");
+});
+
+test("search: a hit never asks Wikipedia", async (t) => {
+  const asked = fakeWeb(t, { wiki: {}, known: ["heated rivalry"] });
+  const r = await search("openlibrary", "heated rivalry", {});
+  assert.equal(r.corrected, undefined);
+  assert.equal(r.results.length, 1);
+  assert.ok(!asked.includes("en.wikipedia.org"));
+});
+
+test("search: if the spelling check fails, it's just no results", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) => new URL(String(url)).hostname === "en.wikipedia.org"
+    ? new Response("down", { status: 503 })
+    : Response.json({ docs: [] }));
+  assert.deepEqual(await search("openlibrary", "zzqx", {}), { source: "openlibrary", results: [] });
+});
