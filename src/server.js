@@ -13,7 +13,7 @@ const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-  ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif",
+  ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif", ".woff2": "font/woff2",
 };
 const MAX_BODY = 25 * 1024 * 1024; // uploads arrive as data: URLs
 

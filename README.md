@@ -207,4 +207,4 @@ Issues and pull requests are welcome. `npm test` runs the test suite; `node bin/
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The admin bundles the Schibsted Grotesk font under the SIL Open Font License; see `ui/fonts/`.

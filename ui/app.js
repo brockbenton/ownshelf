@@ -69,6 +69,29 @@ function latestDate(data, fields) {
   return fields.filter((f) => f.type === "date").map((f) => data[f.name] || "").sort().at(-1) || "";
 }
 
+const DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** "2026-11-20" → "Nov 20, 2026" in the viewer's locale */
+function stampDate(iso) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso ?? "") ? DATE.format(new Date(`${iso}T00:00:00Z`)) : "";
+}
+
+/** The card's stamp: its latest date ("since …" while it's only been started), and its rating. */
+function stamp(data, c) {
+  let when = "";
+  let latest = "";
+  for (const f of c.fields) {
+    if (f.type !== "date" || !data[f.name] || data[f.name] <= latest) continue;
+    latest = data[f.name];
+    when = (/start|since/i.test(`${f.name} ${f.label}`) ? "since " : "") + stampDate(latest);
+  }
+  const ratingField = c.fields.find((f) => f.type === "rating");
+  const rating = ratingField ? Number(data[ratingField.name]) || 0 : 0;
+  if (!when && !rating) return null;
+  return h("span", { class: "stamp" },
+    h("span", { class: "when" }, when),
+    rating ? h("span", { class: "rated", "aria-label": `${rating} of ${ratingField.max ?? 5}` }, "★".repeat(rating)) : null);
+}
+
 // ---------- collections + grid ----------
 
 async function boot() {
@@ -76,7 +99,7 @@ async function boot() {
   $("site").textContent = state.config.site;
   const tabs = $("tabs");
   for (const c of state.config.collections) {
-    tabs.append(h("button", { type: "button", "data-id": c.id, onclick: () => select(c.id) }, c.label.toLowerCase()));
+    tabs.append(h("a", { href: `#${c.id}`, "data-id": c.id }, c.label.toLowerCase()));
   }
   const wanted = location.hash.slice(1);
   select(state.config.collections.some((c) => c.id === wanted) ? wanted : state.config.collections[0].id);
@@ -84,8 +107,13 @@ async function boot() {
 
 async function select(id) {
   state.collection = state.config.collections.find((c) => c.id === id);
-  history.replaceState(null, "", `#${id}`);
-  for (const b of $("tabs").children) b.toggleAttribute("aria-current", b.dataset.id === id);
+  if (location.hash !== `#${id}`) history.replaceState(null, "", `#${id}`);
+  for (const b of $("tabs").children) {
+    if (b.dataset.id === id) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  $("page-title").textContent = state.collection.label.toLowerCase();
+  document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
   const note = state.collection.catalog?.note;
@@ -112,14 +140,17 @@ function renderGrid() {
   const q = $("filter").value.trim().toLowerCase();
   const shown = state.items.filter((it) =>
     !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q));
-  $("count").textContent = q ? `${shown.length} of ${state.items.length}` : `${state.items.length}`;
+  const empty = q
+    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
+    : h("li", { class: "empty" }, h("b", {}, "nothing here yet"), "press a, or click add, to search for your first one");
   fill($("grid"),
     ...(shown.length ? shown.map((it) => h("li", {},
       h("button", { class: "card", type: "button", onclick: () => openEditor(it) },
         art(imgSrc(c.imageField && it.data[c.imageField]), it.data[c.titleField]),
         h("span", { class: "t" }, it.data[c.titleField] ?? it.id),
         c.subtitleField && it.data[c.subtitleField] ? h("span", { class: "s" }, it.data[c.subtitleField]) : null,
-      ))) : [h("li", { class: "empty" }, q ? "nothing matches." : "nothing here yet. click add.")]),
+        stamp(it.data, c),
+      ))) : [empty]),
   );
 }
 
@@ -146,9 +177,10 @@ async function runSearch() {
   if (!q) return $("results").replaceChildren();
   $("source").textContent = `searching ${c.catalog.name}…`;
   try {
-    const { source, results } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { source, results, corrected } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
-    $("source").textContent = `${results.length} from ${source}`;
+    // a misspelling that found nothing gets searched as Wikipedia would spell it
+    $("source").textContent = corrected ? `${results.length} from ${source} for “${corrected}”, nothing for “${q}”` : `${results.length} from ${source}`;
     $("results").replaceChildren(...results.map((r) => h("li", {},
       h("button", { class: "result", type: "button", onclick: () => { $("search-dialog").close(); openEditor(null, r); } },
         h("span", { class: "thumb" }, r.image || r.thumb ? (() => {
@@ -158,10 +190,10 @@ async function runSearch() {
         })() : null),
         h("span", {},
           h("div", { class: "t" }, r.title),
-          h("div", { class: "s" }, [r.creator, r.year].filter(Boolean).join(" · ")),
+          h("div", { class: "s" }, r.creator ? h("span", {}, r.creator) : null, r.year ? h("span", { class: "year" }, r.year) : null),
         ),
       ))));
-    if (!results.length) $("results").append(h("li", { class: "empty" }, "no results. try different words, or add by hand."));
+    if (!results.length) $("results").append(h("li", { class: "empty" }, h("b", {}, `Nothing found for “${q}”`), "Try fewer words, or add it by hand"));
   } catch (e) {
     if (seq === searchSeq) $("source").textContent = e.message;
   }
@@ -199,7 +231,11 @@ function openEditor(item, result) {
   renderFields();
   renderNotes();
   $("edit-dialog").showModal();
-  $("editor-fields").querySelector("input, select, textarea")?.focus();
+  // only start typing in the title when there's no title yet (adding by hand);
+  // otherwise focus the dialog, so a stray key doesn't edit anything
+  const title = $("editor-fields").querySelector(".field.title input");
+  if (title && !title.value) title.focus();
+  else $("edit-dialog").focus();
   if (isNew && result && c.catalog?.name === "openlibrary") preferBetterCover(state.edit);
 }
 
@@ -327,11 +363,21 @@ function renderFields() {
     .filter((f) => f.type !== "image" && f.type !== "hidden")
     .map((f) => {
       const full = ["textarea", "checklist"].includes(f.type) || f.name === c.titleField;
-      return h("label", { class: `field${full ? " full" : ""}` }, h("span", {}, f.label), input(f, e.values[f.name], set(f.name)));
+      const label = h("span", { class: "label" }, f.label);
+      const cls = ["field", full && "full", f.name === c.titleField && "title"].filter(Boolean).join(" ");
+      // stars and checklists are several controls, so a <label> would click the first one
+      return h(["checklist", "rating"].includes(f.type) ? "div" : "label", { class: cls }, label, input(f, e.values[f.name], set(f.name), label));
     }));
 }
 
-function input(f, value, set) {
+/** A small "clear" link in a field's label row; returns a function that shows or hides it. */
+function clearLink(label, onclear) {
+  const btn = h("button", { type: "button", class: "link-btn", onclick: (ev) => { ev.preventDefault(); onclear(); } }, "clear");
+  label.append(btn);
+  return (show) => { btn.hidden = !show; };
+}
+
+function input(f, value, set, label) {
   switch (f.type) {
     case "textarea": {
       const el = h("textarea", { rows: 3 });
@@ -347,16 +393,16 @@ function input(f, value, set) {
       el.addEventListener("change", () => set(el.value));
       return el;
     }
-    case "rating": return stars(f.max ?? 5, Number(value) || 0, set);
+    case "rating": return stars(f.max ?? 5, Number(value) || 0, set, label);
     case "checklist": return checklist(Array.isArray(value) ? value.map((x) => ({ ...x })) : [], set);
     case "date": {
-      // a native date input is fiddly to empty, so give it a clear link like the stars
+      // a native date input is fiddly to empty, so its label gets a clear link
       const el = h("input", { type: "date" });
       el.value = value ?? "";
-      const clear = h("button", { type: "button", class: "clear", onclick: () => { el.value = ""; set(""); clear.hidden = true; } }, "clear");
-      clear.hidden = !el.value;
-      el.addEventListener("input", () => { set(el.value); clear.hidden = !el.value; });
-      return h("div", { class: "date" }, el, clear);
+      const show = clearLink(label, () => { el.value = ""; set(""); show(false); });
+      show(Boolean(el.value));
+      el.addEventListener("input", () => { set(el.value); show(Boolean(el.value)); });
+      return el;
     }
     default: {
       const el = h("input", { type: f.type === "number" ? "number" : "text" });
@@ -367,15 +413,16 @@ function input(f, value, set) {
   }
 }
 
-function stars(max, value, set) {
+function stars(max, value, set, label) {
   const wrap = h("div", { class: "stars", role: "radiogroup" });
-  const draw = () => fill(wrap,
-    ...Array.from({ length: max }, (_, i) => h("button", {
+  const show = clearLink(label, () => { value = 0; set(""); draw(); });
+  const draw = () => {
+    fill(wrap, ...Array.from({ length: max }, (_, i) => h("button", {
       type: "button", class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
       onclick: () => { value = i + 1; set(value); draw(); },
-    }, "★")),
-    value ? h("button", { type: "button", class: "clear", onclick: () => { value = 0; set(""); draw(); } }, "clear") : null,
-  );
+    }, "★")));
+    show(value > 0);
+  };
   draw();
   return wrap;
 }
@@ -384,15 +431,15 @@ function checklist(items, set) {
   const wrap = h("div", { class: "checklist" });
   const draw = () => {
     const rows = items.map((it, i) => {
-      const name = h("input", { type: "text", value: it.name });
+      const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
       name.addEventListener("input", () => { it.name = name.value; set(items); });
       const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
       done.checked = Boolean(it.done);
       done.addEventListener("change", () => { it.done = done.checked; set(items); });
       return h("div", { class: "check" },
         done, name,
-        h("button", { type: "button", class: "ghost", title: "move up", disabled: i === 0, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
-        h("button", { type: "button", class: "ghost", title: "remove", onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
+        h("button", { type: "button", class: "ghost", title: "move up", "aria-label": `move ${it.name || "milestone"} up`, disabled: i === 0, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
+        h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
       );
     });
     const add = h("button", { type: "button", class: "ghost", onclick: () => {
@@ -412,10 +459,73 @@ function renderNotes() {
   const c = state.collection;
   const box = $("editor-notes");
   if (!c.body) return box.replaceChildren();
-  const ta = h("textarea", { placeholder: "markdown" });
-  ta.value = state.edit.body;
-  ta.addEventListener("input", () => { state.edit.body = ta.value; touch(); });
-  box.replaceChildren(h("label", { class: "field" }, h("span", {}, c.body), ta));
+  const e = state.edit;
+  const ta = h("textarea", { id: "notes", placeholder: "write in markdown: *italic*, **bold**, [links](https://…), - lists" });
+  ta.value = e.body;
+  ta.addEventListener("input", () => { e.body = ta.value; touch(); });
+  const preview = h("div", { class: "preview", hidden: true });
+  const write = h("button", { type: "button", "aria-pressed": "true" }, "write");
+  const read = h("button", { type: "button", "aria-pressed": "false" }, "preview");
+  const show = (previewing) => {
+    if (previewing) preview.innerHTML = markdown(e.body) || '<p class="nothing">nothing written yet</p>';
+    ta.hidden = previewing;
+    preview.hidden = !previewing;
+    write.setAttribute("aria-pressed", String(!previewing));
+    read.setAttribute("aria-pressed", String(previewing));
+  };
+  write.addEventListener("click", () => { show(false); ta.focus(); });
+  read.addEventListener("click", () => show(true));
+  box.replaceChildren(
+    h("div", { class: "notes-head" }, h("label", { class: "label", for: "notes" }, c.body), h("div", { class: "toggle" }, write, read)),
+    ta, preview,
+  );
+}
+
+// ---------- markdown preview ----------
+// Enough markdown for reading notes. Everything is escaped first, and links
+// only keep web and mail addresses, so notes can't inject markup.
+
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function inline(text) {
+  const codes = [];
+  let t = esc(text).replace(/`([^`]+)`/g, (_, code) => `\u0000${codes.push(code) - 1}\u0000`);
+  t = t
+    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/(^|[^\w])_(?!\s)(.+?)_(?!\w)/g, "$1<em>$2</em>");
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+}
+
+function markdown(src) {
+  const out = [];
+  const blocks = String(src ?? "").replace(/\r\n?/g, "\n").trim().split(/\n{2,}/);
+  for (let i = 0; i < blocks.length; i++) {
+    let block = blocks[i];
+    if (!block.trim()) continue;
+    if (block.startsWith("```")) {
+      // a fence can span blank lines, so gather blocks until it closes
+      while (!/\n```\s*$/.test(block) && i + 1 < blocks.length) block += "\n\n" + blocks[++i];
+      out.push(`<pre><code>${esc(block.replace(/^```[^\n]*\n?/, "").replace(/\n?```\s*$/, ""))}</code></pre>`);
+      continue;
+    }
+    const lines = block.split("\n");
+    const heading = /^(#{1,6})\s+(.*)$/.exec(block);
+    if (heading && lines.length === 1) {
+      const level = Math.min(heading[1].length + 2, 4);
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+    } else if (lines.every((l) => /^\s*[-*+]\s+/.test(l))) {
+      out.push(`<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*[-*+]\s+/, ""))}</li>`).join("")}</ul>`);
+    } else if (lines.every((l) => /^\s*\d+[.)]\s+/.test(l))) {
+      out.push(`<ol>${lines.map((l) => `<li>${inline(l.replace(/^\s*\d+[.)]\s+/, ""))}</li>`).join("")}</ol>`);
+    } else if (lines.every((l) => /^>\s?/.test(l))) {
+      out.push(`<blockquote>${markdown(lines.map((l) => l.replace(/^>\s?/, "")).join("\n"))}</blockquote>`);
+    } else {
+      out.push(`<p>${lines.map(inline).join("<br>")}</p>`);
+    }
+  }
+  return out.join("\n");
 }
 
 async function save(ev) {
@@ -443,7 +553,7 @@ async function save(ev) {
 async function remove() {
   const c = state.collection;
   const e = state.edit;
-  if (!confirm(`Delete "${e.expect}"? This removes it from your site's files.`)) return;
+  if (!confirm(`Delete “${e.expect}”? This removes it from your site’s files.`)) return;
   try {
     await api("DELETE", `${c.id}/items/${encodeURIComponent(e.id)}?expect=${encodeURIComponent(e.expect ?? "")}`);
     e.dirty = false;
@@ -493,6 +603,11 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "a" || ev.key === "n") { ev.preventDefault(); openSearch(); }
 });
 window.addEventListener("beforeunload", (ev) => { if (state.edit?.dirty) ev.preventDefault(); });
+// tabs are links (#books, #films…), so the back button and ⌘-click work too
+window.addEventListener("hashchange", () => {
+  const id = location.hash.slice(1);
+  if (state.config?.collections.some((c) => c.id === id) && id !== state.collection?.id) select(id);
+});
 
 boot().catch((e) => {
   document.body.replaceChildren(h("main", {}, h("p", { class: "note" }, `ownshelf couldn't start: ${e.message}`)));
