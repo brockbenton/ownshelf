@@ -458,6 +458,10 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   .import-body { padding: 16px; }
 }
 
+/* switching light and dark: everything at once (see setTheme), as one crossfade */
+.theme-switching, .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 220ms; animation-timing-function: var(--ease); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

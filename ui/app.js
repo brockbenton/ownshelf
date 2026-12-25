@@ -633,8 +633,10 @@ const needsPick = (e) => (e.picks ?? []).some((p) => !state.inbox.picks.get(e.ke
 
 const sourceOf = (e) => e.record.source ?? e.key.split(":")[0];
 const SKIPPED = { skipped: true }; // the sidebar's "skipped" category
+const NEEDS_PICK = { needsPick: true }; // the ticked rows that still need a shelf, from the note's "show them"
 const viewingSkipped = () => state.inbox.group === SKIPPED;
 const inGroup = (e, g) => (g === SKIPPED ? e.state === "skipped"
+  : g === NEEDS_PICK ? e.state === "new" && state.inbox.selected.has(e.key) && needsPick(e)
   : e.state === "new" && (!g || (sourceOf(e) === g.source && (e.record.groups ?? []).includes(g.name))));
 
 /** Entries shown: in the chosen category (or skipped), and matching the filter text. */
@@ -678,7 +680,10 @@ function renderGroups() {
   });
   const skipped = skippedEntries().length;
   // a category that emptied out (everything in it kept or skipped) falls back to everything
-  if (viewingSkipped() ? !skipped : ib.group && !bySource.get(ib.group.source)?.has(ib.group.name)) ib.group = null;
+  const gone = viewingSkipped() ? !skipped
+    : ib.group === NEEDS_PICK ? !fresh().some((e) => inGroup(e, NEEDS_PICK))
+    : ib.group && !bySource.get(ib.group.source)?.has(ib.group.name);
+  if (gone) ib.group = null;
   fill($("inbox-groups"), item("everything", waiting.length, null), sections,
     skipped ? h("div", { class: "group-set skipped-set" }, item("skipped", skipped, SKIPPED)) : null);
   $("inbox-groups").hidden = !sections.length && !skipped;
@@ -694,7 +699,7 @@ function renderViews() {
   $("grid").hidden = inbox;
   $("inbox-view").hidden = !inbox;
   $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
-  $("filter").placeholder = inbox ? "Filter the inbox…" : "Filter by title…";
+  $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
   $("filter").setAttribute("aria-label", inbox ? "Filter the inbox" : "Filter by title");
 }
 
@@ -827,10 +832,18 @@ function updateInboxBar() {
   // the note under the bar: a message (maybe with undo), or the one shelf picker for many
   const pick = !ib.busy && !skippedView && unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
   const field = pick?.field;
-  const text = pick ? `${n(unpicked.length)} selected need a ${field}` : ib.message;
+  // say why, in the export's words: on "to-read", which isn't one of your shelves
+  const values = [...new Set(unpicked.flatMap((e) => e.picks.filter((p) => p.field === field).map((p) => p.value)))];
+  const text = pick
+    ? `${n(unpicked.length)} selected ${unpicked.length === 1 ? "is" : "are"} on ${values.map((v) => `“${v}”`).join(" or ")}, which ${values.length === 1 ? "isn't a" : "aren't"} ${field}${values.length === 1 ? "" : "s"} you have`
+    : ib.message;
   $("inbox-status").textContent = text;
   $("inbox-status").className = `status${ib.error && !pick ? " error" : ""}`;
-  fill($("inbox-action"), !pick && ib.action ? h("button", { type: "button", class: "link-btn", onclick: ib.action.run }, ib.action.label) : null);
+  const showing = ib.group === NEEDS_PICK;
+  const action = pick
+    ? { label: showing ? "show everything" : "show them", run: () => { ib.group = showing ? null : NEEDS_PICK; renderInbox(); } }
+    : ib.action;
+  fill($("inbox-action"), action ? h("button", { type: "button", class: "link-btn", onclick: action.run }, action.label) : null);
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
@@ -1113,12 +1126,27 @@ function renderThemeButton() {
   $("theme").title = label;
 }
 
-$("theme").addEventListener("click", () => {
-  const next = currentTheme() === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
+/**
+ * Switch every color at once. Buttons and inputs ease their colors, so
+ * without this they'd trail the background and the page would change in
+ * pieces; with view transitions, the whole page crossfades instead.
+ */
+function setTheme(next) {
+  const root = document.documentElement;
+  const apply = () => {
+    root.classList.add("theme-switching");
+    root.dataset.theme = next;
+    renderThemeButton();
+    void root.offsetHeight; // apply the new colors with transitions off
+    requestAnimationFrame(() => root.classList.remove("theme-switching"));
+  };
   try { localStorage.setItem("ownshelf-theme", next); } catch { /* not saved, still switched */ }
-  renderThemeButton();
-});
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (document.startViewTransition && !still) document.startViewTransition(apply);
+  else apply();
+}
+
+$("theme").addEventListener("click", () => setTheme(currentTheme() === "dark" ? "light" : "dark"));
 darkSystem.addEventListener("change", renderThemeButton);
 renderThemeButton();
 
