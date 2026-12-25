@@ -105,7 +105,7 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 - Reviews become your notes, for films as well as books.
 - Your Letterboxd watchlist and Goodreads to-read shelf come in too, ranked low and unticked. Films that are only on one of your lists come in unticked too. Liked films rank high.
 - Letterboxd list names and Goodreads custom shelves are kept in a field named `tags` or `lists`, if your collection has one.
-- Covers are downloaded when you keep something.
+- Covers show in the inbox as you scroll, found the same way as when you add a book by hand, and are downloaded into your site when you keep something.
 - Goodreads' private notes are never imported.
 - `--dry-run` shows what an import would do without writing anything.
 - `--direct` skips the inbox and writes everything that fits straight into the collection, as earlier versions did. Rows that don't fit are skipped and counted, and `--no-covers` skips the cover downloads.
@@ -225,7 +225,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 - **Local only.** The admin listens on `127.0.0.1`, answers only requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it.
 - **Your folder only.** It never reads or writes outside your site folder.
 - **Imports stay private until you keep them.** The import inbox lives in `.ownshelf/`, which `init` adds to `.gitignore`.
-- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up a cover for each row as it scrolls into view, once, and remembers it. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
 - **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
 - **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
 

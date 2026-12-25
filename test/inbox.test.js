@@ -9,7 +9,7 @@ import { normalize } from "../src/config.js";
 import { STARTER, init } from "../src/init.js";
 import { Store } from "../src/store.js";
 import { runImport } from "../src/import/index.js";
-import { listInbox, setState, keep, inboxFile, inboxCounts } from "../src/inbox.js";
+import { listInbox, setState, keep, inboxFile, inboxCounts, coversFor } from "../src/inbox.js";
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "ownshelf.js");
 
@@ -191,4 +191,22 @@ test("admin: warns when git would commit .ownshelf/", async () => {
   assert.equal(await ownshelfNotIgnored(root), true);
   await writeFile(path.join(root, ".gitignore"), ".ownshelf/\n");
   assert.equal(await ownshelfNotIgnored(root), false);
+});
+
+test("inbox: covers are looked up once, and remembered, even when none is found", async () => {
+  const { config, file, books } = await site();
+  await runImport({ config, file });
+  const asked = [];
+  const find = async (catalog, q) => {
+    asked.push(q.title);
+    return q.title === "Paper Comets" ? [{ image: "https://covers.example/pc-L.jpg", thumb: "https://covers.example/pc-M.jpg" }] : [];
+  };
+  const keys = ["goodreads:104", "goodreads:101"];
+  assert.deepEqual(await coversFor({ config, collection: books, keys, find }), { "goodreads:104": "https://covers.example/pc-M.jpg", "goodreads:101": "" });
+  assert.deepEqual(await coversFor({ config, collection: books, keys, find }), { "goodreads:104": "https://covers.example/pc-M.jpg", "goodreads:101": "" });
+  assert.deepEqual(asked.sort(), ["Paper Comets", "The Glass Orchard"]); // once each, "none" remembered too
+
+  const entries = await listInbox(config, books);
+  assert.deepEqual(entries.find((e) => e.key === "goodreads:104").cover, { image: "https://covers.example/pc-L.jpg", thumb: "https://covers.example/pc-M.jpg" });
+  assert.equal(entries.find((e) => e.key === "goodreads:101").cover, null);
 });

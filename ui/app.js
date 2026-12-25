@@ -715,8 +715,60 @@ function setView(view) {
 
 let rowObserver;
 
+// ----- covers for rows, found as they scroll into view -----
+// Exports like Goodreads' carry no covers, so the server asks the catalog
+// (and remembers the answer). A few at a time, only for rows you can see.
+
+const coverWanted = new Set();
+let coverObserver = null;
+let coverBusy = false;
+
+function wantCover(el, key) {
+  coverObserver ??= new IntersectionObserver((seen) => {
+    for (const x of seen) {
+      if (!x.isIntersecting) continue;
+      coverObserver.unobserve(x.target);
+      coverWanted.add(x.target.dataset.key);
+    }
+    loadCovers();
+  }, { rootMargin: "300px" });
+  el.dataset.key = key;
+  coverObserver.observe(el);
+}
+
+function resetCovers() {
+  coverObserver?.disconnect();
+  coverObserver = null;
+  coverWanted.clear();
+}
+
+async function loadCovers() {
+  if (coverBusy) return;
+  coverBusy = true;
+  const c = state.collection;
+  try {
+    while (coverWanted.size && c === state.collection) {
+      const keys = [...coverWanted].slice(0, 8);
+      for (const k of keys) coverWanted.delete(k);
+      const got = await api("POST", `${c.id}/inbox/covers`, { keys });
+      if (c !== state.collection) break;
+      for (const [key, thumb] of Object.entries(got)) {
+        const e = state.inbox.entries.find((x) => x.key === key);
+        if (e) e.cover = thumb ? { thumb } : null;
+        const old = thumb && $("inbox-list").querySelector(`li[data-key="${CSS.escape(key)}"] .art`);
+        if (old) old.replaceWith(art(thumb, ""));
+      }
+    }
+  } catch {
+    // no covers is fine; the blank tiles stay
+  } finally {
+    coverBusy = false;
+  }
+}
+
 function renderInbox() {
   const ib = state.inbox;
+  resetCovers();
   renderGroups();
   const match = filterMatch();
   // rows in order, with a marker for the "less likely" line
@@ -794,10 +846,12 @@ function inboxRow(e) {
     return sel;
   });
 
+  const thumb = art(r.image || e.cover?.thumb || "", "");
+  if (!r.image && e.cover === undefined) wantCover(thumb, e.key);
   return h("li", { class: `entry${skipped ? " skipped" : ""}${e.blocked ? " blocked" : ""}`, "data-key": e.key },
     h("label", { class: "entry-main" },
       box,
-      art(r.image || "", ""),
+      thumb,
       h("span", { class: "who" },
         h("span", { class: "t" }, r.title),
         sub ? h("span", { class: "s" }, sub) : null,

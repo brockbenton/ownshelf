@@ -10,7 +10,7 @@ import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
 import { findCovers } from "./catalogs/covers.js";
 import { runImport, ImportError } from "./import/index.js";
-import { listInbox, keep, setState } from "./inbox.js";
+import { listInbox, keep, setState, coversFor } from "./inbox.js";
 import { SOURCES } from "./sources/index.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
@@ -89,6 +89,7 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
       if (req.method === "GET" && parts.length === 3) return send(res, 200, await listInbox(config, collection));
       if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
       const { keys, overrides, covers } = inboxPayload(await readJson(req));
+      if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24) }));
       if (parts[3] === "keep") return send(res, 200, await keep({ config, env, collection, keys, overrides, covers }));
       if (parts[3] === "skip") return send(res, 200, { changed: await setState(config, collection, keys, "skipped") });
       if (parts[3] === "unskip") return send(res, 200, { changed: await setState(config, collection, keys, "new") });

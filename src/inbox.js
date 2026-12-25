@@ -11,6 +11,7 @@ import { Store, writeAtomic, serially } from "./store.js";
 import { scoreRecord } from "./sources/index.js";
 import { titleKey } from "./sources/util.js";
 import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor } from "./import/index.js";
+import { findCovers } from "./catalogs/covers.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
 const SUGGEST = 0.5;
@@ -196,7 +197,9 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   let done = 0;
   const images = wantCovers
     ? await pool(todo, 4, async (t) => {
-      const url = await fetchCover(collection, t.entry.record, env);
+      // the cover the inbox already showed, when there is one
+    const rec = t.entry.cover?.image && !t.entry.record.image ? { ...t.entry.record, image: t.entry.cover.image } : t.entry.record;
+    const url = await fetchCover(collection, rec, env);
       onProgress(++done, todo.length, t.entry.record.title);
       return url;
     })
@@ -216,6 +219,35 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
 
   if (gone.size) await change(config, collection, (entries) => ({ entries: entries.filter((e) => !gone.has(e.key)), result: null }));
   return keys.map((k) => results.get(k));
+}
+
+/**
+ * Covers for the inbox's rows, looked up as they scroll into view. Exports
+ * like Goodreads' have none, so this asks the collection's catalog, the way
+ * keeping does, and remembers the answer on the entry (`cover`: { image,
+ * thumb }, or null for none found) so each is looked up once; keeping reuses
+ * it. Returns { [key]: thumb URL or "" }.
+ */
+export async function coversFor({ config, env = {}, collection, keys, find = findCovers }) {
+  const byKey = new Map((await read(inboxFile(config, collection))).map((e) => [e.key, e]));
+  const found = new Map();
+  await pool(keys.filter((k) => byKey.has(k)), 4, async (key) => {
+    const e = byKey.get(key);
+    if (e.cover !== undefined) return found.set(key, e.cover);
+    const r = e.record;
+    if (r.image) return found.set(key, { image: r.image, thumb: r.image });
+    const [best] = await find(collection.catalog, { title: r.title, creator: r.creator ?? "", year: r.year ?? "", id: "" }, env).catch(() => []);
+    found.set(key, best ? { image: best.image, thumb: best.thumb || best.image } : null);
+  });
+  const fresh = [...found].filter(([k]) => byKey.get(k).cover === undefined);
+  if (fresh.length) {
+    await change(config, collection, (entries) => {
+      const got = new Map(fresh);
+      for (const e of entries) if (got.has(e.key)) e.cover = got.get(e.key);
+      return { entries, result: null };
+    });
+  }
+  return Object.fromEntries(keys.map((k) => [k, found.get(k)?.thumb ?? ""]));
 }
 
 /** How many entries wait in each collection's inbox: { [id]: { new, skipped } }. */
