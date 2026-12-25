@@ -5,6 +5,9 @@ import { isoDate, num } from "./util.js";
 import { scoreMedia } from "./score.js";
 
 const EXCLUSIVE = new Set(["read", "currently-reading", "to-read"]);
+// how Goodreads itself names its three shelves
+const SHELF_NAMES = { read: "read", "currently-reading": "currently reading", "to-read": "want to read" };
+const shelfName = (s) => SHELF_NAMES[s] ?? s.replace(/-/g, " ");
 
 function header(buf) {
   return parseCsv(buf.toString("utf8", 0, 4000))[0] ?? [];
@@ -15,6 +18,9 @@ export const goodreads = {
   label: "Goodreads",
   kinds: ["books"],
   export: "My Books → Import and export → Export library",
+  // the inbox's categories: these first, in this order, then the rest under `more`
+  groups: ["read", "currently reading", "want to read"],
+  more: "your shelves",
 
   detect(buf) {
     const first = header(buf);
@@ -48,6 +54,7 @@ export const goodreads = {
         url: id ? `https://www.goodreads.com/book/show/${id}` : "",
         signals: {},
         extra: { ...(shelves.length && { shelves }) },
+        groups: [shelf, ...shelves].filter(Boolean).map(shelfName),
         goodreads_id: id,
         // Private Notes are deliberately left out: they're private.
       };

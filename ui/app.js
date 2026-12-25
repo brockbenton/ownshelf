@@ -590,7 +590,8 @@ const CHUNK = 150; // rows rendered at a time, so a 5,000-entry inbox doesn't fr
 
 function emptyInbox() {
   // picks: key -> { field: value } for statuses that don't fit; errors: key -> message
-  return { entries: [], selected: new Set(), picks: new Map(), errors: new Map(), showSkipped: false, busy: false, message: "", error: false };
+  // group: the category shown ({ source, name }), or null for everything
+  return { entries: [], selected: new Set(), picks: new Map(), errors: new Map(), showSkipped: false, busy: false, message: "", error: false, group: null };
 }
 
 let inboxSeq = 0;
@@ -624,9 +625,52 @@ const fresh = () => state.inbox.entries.filter((e) => e.state === "new");
 const skippedEntries = () => state.inbox.entries.filter((e) => e.state === "skipped");
 const needsPick = (e) => (e.picks ?? []).some((p) => !state.inbox.picks.get(e.key)?.[p.field]);
 
+const sourceOf = (e) => e.record.source ?? e.key.split(":")[0];
+const inGroup = (e, g) => !g || (sourceOf(e) === g.source && (e.record.groups ?? []).includes(g.name));
+
+/** Entries shown: in the chosen category, and matching the filter text. */
 function filterMatch() {
   const q = $("filter").value.trim().toLowerCase();
-  return (e) => !q || [e.record.title, e.record.creator].join(" ").toLowerCase().includes(q);
+  const g = state.inbox.group;
+  return (e) => inGroup(e, g) && (!q || [e.record.title, e.record.creator].join(" ").toLowerCase().includes(q));
+}
+
+/**
+ * The categories sidebar: everything, then each source's categories. A
+ * source's own (read, watchlist…) come first in its order, then the rest
+ * (your shelves, your lists) by name.
+ */
+function renderGroups() {
+  const ib = state.inbox;
+  const waiting = fresh();
+  const bySource = new Map();
+  for (const e of waiting) {
+    const id = sourceOf(e);
+    if (!bySource.has(id)) bySource.set(id, new Map());
+    const counts = bySource.get(id);
+    for (const g of e.record.groups ?? []) counts.set(g, (counts.get(g) ?? 0) + 1);
+  }
+  const item = (label, n, group) => {
+    const on = group ? ib.group?.source === group.source && ib.group?.name === group.name : !ib.group;
+    return h("button", {
+      type: "button", class: "group", "aria-current": on ? "true" : null,
+      onclick: () => { ib.group = group; renderInbox(); },
+    }, h("span", { class: "name" }, label), h("span", { class: "n" }, n.toLocaleString()));
+  };
+  const sections = [...bySource].filter(([, counts]) => counts.size).map(([id, counts]) => {
+    const src = state.config.sources.find((x) => x.id === id) ?? { label: id, groups: [], more: "" };
+    const own = src.groups.filter((g) => counts.has(g));
+    const rest = [...counts.keys()].filter((g) => !src.groups.includes(g)).sort((a, b) => a.localeCompare(b));
+    return h("div", { class: "group-set" },
+      h("span", { class: "group-head" }, `from ${src.label}`),
+      own.map((g) => item(g, counts.get(g), { source: id, name: g })),
+      rest.length && own.length && src.more ? h("span", { class: "group-sub" }, src.more) : null,
+      rest.map((g) => item(g, counts.get(g), { source: id, name: g })));
+  });
+  // a category that emptied out (everything in it kept or skipped) falls back to everything
+  if (ib.group && !bySource.get(ib.group.source)?.has(ib.group.name)) ib.group = null;
+  fill($("inbox-groups"), item("everything", waiting.length, null), sections);
+  $("inbox-groups").hidden = !sections.length;
 }
 
 /** The library/inbox switch: shown while the inbox has something, or while you're in it. */
@@ -657,6 +701,7 @@ let rowObserver;
 
 function renderInbox() {
   const ib = state.inbox;
+  renderGroups();
   const match = filterMatch();
   const shownNew = fresh().filter(match);
   // rows in order, with markers for the "less likely" line and the skipped section
@@ -676,9 +721,12 @@ function renderInbox() {
   rowObserver?.disconnect();
   if (!rows.length) {
     const c = state.collection.label.toLowerCase();
-    fill(list, $("filter").value.trim()
-      ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), "try fewer letters")
-      : h("li", { class: "empty" }, h("b", {}, `the ${c} inbox is empty`), "import an export, and what it finds waits here for you to keep or skip"));
+    fill(list, $("filter").value.trim() || ib.group
+      ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), ib.group ? "nothing else waiting in this category" : "try fewer letters")
+      : h("li", { class: "empty" },
+        h("b", {}, `the ${c} inbox is empty`),
+        "click import and pick an export. what it finds waits here, sorted into its shelves and lists.",
+        exportHelp()));
     updateInboxBar();
     return;
   }
@@ -756,14 +804,31 @@ function updateInboxBar() {
   const unpicked = chosen.filter(needsPick);
   $("keep").textContent = `keep selected (${chosen.length.toLocaleString()})`;
   $("keep").disabled = ib.busy || !chosen.length || unpicked.length > 0;
-  $("select-above").disabled = ib.busy;
+  $("select-all").disabled = ib.busy;
+  $("select-none").disabled = ib.busy;
   $("skip-rest").disabled = ib.busy;
   const n = skippedEntries().length;
   $("show-skipped").hidden = !n;
   $("show-skipped").textContent = `${ib.showSkipped ? "hide" : "show"} skipped (${n.toLocaleString()})`;
   $("show-skipped").setAttribute("aria-pressed", String(ib.showSkipped));
-  const field = unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field])?.field;
+  const pick = unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
+  const field = pick?.field;
   const text = !ib.busy && unpicked.length ? `pick a ${field} for ${unpicked.length} selected` : ib.message;
+  // one picker for all of them, so a whole category can go on one shelf
+  fill($("bulk-pick"), !ib.busy && pick ? (() => {
+    const sel = h("select", { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` },
+      h("option", { value: "" }, `${field} for all ${unpicked.length}…`),
+      pick.options.map((o) => h("option", { value: o }, o)));
+    sel.addEventListener("change", () => {
+      if (!sel.value) return;
+      for (const e of unpicked) {
+        if (!e.picks.some((p) => p.field === field)) continue;
+        ib.picks.set(e.key, { ...(ib.picks.get(e.key) ?? {}), [field]: sel.value });
+      }
+      renderInbox();
+    });
+    return sel;
+  })() : null);
   $("inbox-status").textContent = text;
   $("inbox-status").className = `status${ib.error && text === ib.message ? " error" : ""}`;
 }
@@ -774,9 +839,14 @@ function inboxMessage(text, error = false) {
   updateInboxBar();
 }
 
-function selectAbove() {
+/** Tick (or untick) everything shown: the chosen category, filtered. */
+function selectShown(on) {
   const ib = state.inbox;
-  for (const e of fresh().filter(filterMatch())) if (e.score >= LINE && !e.blocked) ib.selected.add(e.key);
+  for (const e of fresh().filter(filterMatch())) {
+    if (e.blocked) continue;
+    if (on) ib.selected.add(e.key);
+    else ib.selected.delete(e.key);
+  }
   renderInbox();
 }
 
@@ -870,12 +940,25 @@ function inboxKey(ev) {
 
 // ---------- import: drop an export, or fetch an account ----------
 
+/** Where to get each export, as the README says it. */
+function exportHelp() {
+  return h("ul", { class: "import-help" }, state.config.sources.filter((s) => !s.account).map((s) => h("li", {}, h("b", {}, s.label), s.export)));
+}
+
+/** The import button: pick a file straight away, unless there are accounts to offer too. */
+function startImport() {
+  if (state.config.sources.some((s) => s.account)) openImport();
+  else $("pick-file").click();
+}
+
+let pendingImport = null; // a file that needs a collection picked before it can go in
+
 function openImport() {
   const { collections, sources } = state.config;
   const into = $("import-into");
   fill(into, h("option", { value: "" }, "whichever collection fits the file"),
     collections.map((c) => h("option", { value: c.id }, c.label.toLowerCase())));
-  fill($("import-help"), sources.filter((s) => !s.account).map((s) => h("li", {}, h("b", {}, s.label), s.export)));
+  $("import-help").replaceWith(Object.assign(exportHelp(), { id: "import-help" }));
   const accounts = sources.filter((s) => s.account);
   fill($("import-accounts"), accounts.length ? h("div", { class: "accounts" },
     h("span", { class: "label" }, "or bring in an account"),
@@ -895,8 +978,7 @@ function importStatus(text, error = false) {
 
 async function importFile(file) {
   if (!file) return;
-  if (!$("import-dialog").open) openImport();
-  importStatus(`reading ${file.name}…`);
+  pendingImport = null;
   let data;
   try {
     data = await new Promise((resolve, reject) => {
@@ -906,27 +988,43 @@ async function importFile(file) {
       reader.readAsDataURL(file);
     });
   } catch {
-    return importStatus(`couldn't read ${file.name}`, true);
+    return importProblem(`couldn't read ${file.name}`);
   }
-  await sendImport({ file: data, name: file.name, into: $("import-into").value || undefined });
+  const into = $("import-dialog").open ? $("import-into").value || undefined : undefined;
+  await sendImport({ file: data, name: file.name, into });
+}
+
+/** Show a problem in the import dialog, opening it if it isn't. */
+function importProblem(text) {
+  if (!$("import-dialog").open) openImport();
+  importStatus(text, true);
 }
 
 async function sendImport(body) {
-  importStatus(body.source ? "fetching…" : "importing…");
+  if ($("import-dialog").open) importStatus(body.source ? "fetching…" : "importing…");
+  else if (state.view === "inbox") inboxMessage(body.source ? "fetching…" : `importing ${body.name}…`);
   let r;
   try {
     r = await api("POST", "import", body);
   } catch (err) {
-    // a plain CSV could be anything, so it needs a collection
-    return importStatus(/--into/.test(err.message) ? "this file could belong anywhere: pick a collection under “put it in”" : err.message, true);
+    // a plain CSV could be anything, so ask where it goes, and send it again once picked
+    if (/--into/.test(err.message) && body.file) {
+      pendingImport = body;
+      return importProblem(`${body.name} could belong anywhere: pick a collection to put it in`);
+    }
+    return importProblem(err.message);
   }
+  pendingImport = null;
   const parts = [`${r.added.toLocaleString()} new in the ${r.label.toLowerCase()} inbox (${r.suggested.toLocaleString()} suggested)`];
   if (r.already) parts.push(`${r.already.toLocaleString()} already in your library`);
   if (r.skippedBefore) parts.push(`${r.skippedBefore.toLocaleString()} skipped before`);
   if (r.waiting) parts.push(`${r.waiting.toLocaleString()} already waiting`);
   const summary = parts.join(", ");
-  if (!r.added && !r.waiting) return importStatus(summary);
-  $("import-dialog").close();
+  if (!r.added && !r.waiting) {
+    if (!$("import-dialog").open) openImport();
+    return importStatus(summary);
+  }
+  if ($("import-dialog").open) $("import-dialog").close();
   await select(r.collection, "inbox");
   inboxMessage(summary);
 }
@@ -935,9 +1033,12 @@ async function sendImport(body) {
 
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
 $("add").addEventListener("click", openSearch);
-$("import").addEventListener("click", openImport);
+$("import").addEventListener("click", startImport);
+$("pick-file").addEventListener("change", (ev) => { importFile(ev.target.files[0]); ev.target.value = ""; });
+$("import-into").addEventListener("change", () => { if (pendingImport && $("import-into").value) sendImport({ ...pendingImport, into: $("import-into").value }); });
 for (const b of $("views").children) b.addEventListener("click", () => setView(b.dataset.view));
-$("select-above").addEventListener("click", selectAbove);
+$("select-all").addEventListener("click", () => selectShown(true));
+$("select-none").addEventListener("click", () => selectShown(false));
 $("skip-rest").addEventListener("click", skipRest);
 $("keep").addEventListener("click", keepSelected);
 $("show-skipped").addEventListener("click", () => { state.inbox.showSkipped = !state.inbox.showSkipped; renderInbox(); });

@@ -63,10 +63,19 @@ test("letterboxd zip: the watchlist reaches the inbox with status watchlist, lik
   const { root, config } = await site();
   const file = await zip(root, EXPORT);
   const r = await runImport({ config, file });
-  assert.deepEqual([r.collection, r.added], ["films", 4]);
+  assert.deepEqual([r.collection, r.added], ["films", 5]);
   const films = config.collections.find((c) => c.id === "films");
   const byTitle = Object.fromEntries((await listInbox(config, films)).map((e) => [e.record.title, e]));
-  assert.deepEqual(Object.keys(byTitle).sort(), ["Glass Tides", "Low Tide", "Night Ferry", "The Lamplighter"]);
+  assert.deepEqual(Object.keys(byTitle).sort(), ["Glass Tides", "Low Tide", "Night Ferry", "Not In The Export", "The Lamplighter"]);
+
+  // each film's categories: what it is, then its lists
+  assert.deepEqual(byTitle["Low Tide"].record.groups, ["watched", "liked", "Favorites", "Rainy days"]);
+  assert.deepEqual(byTitle["Glass Tides"].record.groups, ["watchlist", "Rainy days"]);
+  assert.deepEqual(byTitle["Night Ferry"].record.groups, ["watched"]);
+  // a film that's only on a list comes in, unticked
+  const only = byTitle["Not In The Export"];
+  assert.deepEqual(only.record.groups, ["Rainy days"]);
+  assert.deepEqual([only.score, only.reasons], [0.4, ["on your list Rainy days"]]);
 
   const tides = byTitle["Glass Tides"];
   assert.equal(tides.record.status, "watchlist");
@@ -119,7 +128,8 @@ test("letterboxd: a list CSV on its own captures the list name, and isn't marked
   const { source, records } = await readFileSource(Buffer.from(LIST_CSV("Rainy days", [["Low Tide", 2015], ["Glass Tides", 2019]])), { name: "rainy-days.csv" });
   assert.deepEqual(records.map((r) => [r.title, r.year, r.extra.lists]), [["Low Tide", "2015", ["Rainy days"]], ["Glass Tides", "2019", ["Rainy days"]]]);
   assert.ok(records.every((r) => !r.signals.watched && !r.status));
-  assert.deepEqual(scoreRecord(source, records[0]), { score: 0.5, reasons: [] });
+  assert.deepEqual(records[0].groups, ["Rainy days"]);
+  assert.deepEqual(scoreRecord(source, records[0]), { score: 0.4, reasons: ["on your list Rainy days"] });
   assert.equal(records[0].url, "https://letterboxd.com/film/0/");
 });
 
@@ -135,6 +145,7 @@ test("goodreads: custom shelves are captured, and to-read scores low", async () 
 `;
   const { source, records } = await readFileSource(Buffer.from(csv));
   assert.deepEqual(records.map((r) => r.extra.shelves), [["someday", "cozy"], ["favorites"]]);
+  assert.deepEqual(records.map((r) => r.groups), [["want to read", "someday", "cozy"], ["read", "favorites"]]);
   assert.deepEqual(scoreRecord(source, records[0]), { score: 0.3, reasons: ["want to read"] });
   assert.deepEqual(scoreRecord(source, records[1]), { score: 0.7, reasons: ["read"] });
 

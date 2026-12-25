@@ -4,9 +4,12 @@
 //
 //   { kind, source, sourceId, title, creator, year, isbn, pages, rating, status,
 //     started, finished, watched, listened, notes, image, url,
-//     signals: { playtimeHours, plays, liked, ... }, extra: { <hidden field>: value } }
+//     signals: { playtimeHours, plays, liked, ... }, extra: { <hidden field>: value },
+//     groups: ["read", "favorites"] }
 //
 // sourceId is stable within its source, so a re-import finds the same entry.
+// groups are the source's own categories (shelves, lists, playlists), most
+// important first; the inbox lets you browse and pick by them.
 import { ImportError } from "../import/errors.js";
 import { NEUTRAL } from "./score.js";
 import { goodreads } from "./goodreads.js";

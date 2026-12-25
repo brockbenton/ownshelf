@@ -213,7 +213,7 @@ function publicConfig(config, env) {
     }),
     // what the import dialog offers: files to drop, and accounts to fetch
     sources: SOURCES.map((s) => ({
-      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "",
+      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "",
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
     })),
   };

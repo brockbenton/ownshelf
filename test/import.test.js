@@ -71,7 +71,7 @@ test("letterboxd zip: latest diary date, ratings and one entry per film", async 
   assert.equal(source, "letterboxd");
   const { title, year, letterboxd, watched, rating, ...shared } = records.find((f) => f.title === "Heat");
   assert.deepEqual({ title, year, letterboxd, watched, rating }, { title: "Heat", year: "1995", letterboxd: "u1", watched: "2026-06-01", rating: 4.5 });
-  assert.deepEqual(shared, { kind: "films", source: "letterboxd", sourceId: "heat (1995)", url: "u1", signals: { watched: true }, extra: {} });
+  assert.deepEqual(shared, { kind: "films", source: "letterboxd", sourceId: "heat (1995)", url: "u1", signals: { watched: true }, extra: {}, groups: ["watched"] });
 
   const r = await runImport({ config, env: {}, direct: true, file: zip, covers: false });
   assert.equal(r.collection, "films");

@@ -3,7 +3,8 @@
 // In the zip: watched.csv, diary.csv, ratings.csv and reviews.csv are films
 // you've seen; watchlist.csv is films you haven't; likes/films.csv are films
 // you liked; lists/<list>.csv are your lists, each with a few lines about the
-// list before its films.
+// list before its films. Every list becomes a group in the inbox, so a film
+// that's only on a list comes in too, unticked.
 import path from "node:path";
 import { csvObjects, parseCsv } from "../import/csv.js";
 import { readZip } from "../import/zip.js";
@@ -33,21 +34,17 @@ function readList(text) {
   return { name, films };
 }
 
-/**
- * Films from the export's CSVs, one record per film. `files`: Map(name -> Buffer).
- * `listsAdd`: films that are only in a list become records too (a list imported
- * on its own); otherwise lists just label films found elsewhere.
- */
-function fromFiles(files, { listsAdd = false } = {}) {
+/** Films from the export's CSVs, one record per film. `files`: Map(name -> Buffer). */
+function fromFiles(files) {
   const get = (where, base) => {
     const out = [];
     for (const [k, v] of files) if (place(k) === where && path.basename(k) === base) out.push(...csvObjects(v.toString("utf8")));
     return out;
   };
   const films = new Map();
-  const film = (r, create = true) => {
+  const film = (r) => {
     const key = titleKey(r.Name, r.Year);
-    if (!films.has(key) && create) {
+    if (!films.has(key)) {
       const uri = r["Letterboxd URI"] || r.URL || "";
       films.set(key, {
         kind: "films", source: "letterboxd", sourceId: key,
@@ -82,17 +79,25 @@ function fromFiles(files, { listsAdd = false } = {}) {
     const { name, films: rows } = readList(v.toString("utf8"));
     if (!name) continue;
     for (const r of rows) {
-      const f = film(r, listsAdd);
-      if (f && !f.extra.lists?.includes(name)) f.extra.lists = [...(f.extra.lists ?? []), name];
+      const f = film(r);
+      if (!f.extra.lists?.includes(name)) f.extra.lists = [...(f.extra.lists ?? []), name];
     }
   }
-  return [...films.values()].filter((f) => f.title);
+  return [...films.values()].filter((f) => f.title).map((f) => ({
+    ...f,
+    groups: [
+      f.signals.watched || f.rating ? "watched" : null,
+      f.status === "watchlist" ? "watchlist" : null,
+      f.signals.liked ? "liked" : null,
+      ...(f.extra.lists ?? []),
+    ].filter(Boolean),
+  }));
 }
 
 /** One Letterboxd CSV on its own: diary, watched, watchlist, ratings, reviews, likes or a list. */
 function fromCsv(buf, name) {
   const text = buf.toString("utf8");
-  if (LIST.test(parseCsv(text.slice(0, 4000))[0]?.[0] ?? "")) return fromFiles(new Map([["lists/list.csv", buf]]), { listsAdd: true });
+  if (LIST.test(parseCsv(text.slice(0, 4000))[0]?.[0] ?? "")) return fromFiles(new Map([["lists/list.csv", buf]]));
   const first = csvObjects(text)[0] ?? {};
   // watched.csv and watchlist.csv have the same columns, so the file's name decides
   const base = path.basename(String(name ?? "")).toLowerCase();
@@ -109,6 +114,8 @@ export const letterboxd = {
   label: "Letterboxd",
   kinds: ["films"],
   export: "Settings → Data → Export your data",
+  groups: ["watched", "watchlist", "liked"],
+  more: "your lists",
 
   detect(buf) {
     if (isZip(buf)) return [...readZip(buf).keys()].some((k) => EXPORT_FILE.test(k));
@@ -127,5 +134,10 @@ export const letterboxd = {
     return fromCsv(buf, name);
   },
 
-  score: (r) => scoreMedia(r, { done: "watched", now: "watching", backlog: "on your watchlist" }),
+  score(r) {
+    const s = scoreMedia(r, { done: "watched", now: "watching", backlog: "on your watchlist" });
+    // only on a list: maybe seen, maybe not, so shown but not ticked
+    if (!s.reasons.length && r.extra?.lists?.length) return { score: 0.4, reasons: [`on ${r.extra.lists.length === 1 ? "your list" : "your lists"} ${r.extra.lists.join(", ")}`] };
+    return s;
+  },
 };

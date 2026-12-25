@@ -79,16 +79,17 @@ npx ownshelf import letterboxd-export.zip            # Letterboxd: Settings → 
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
-Or click **import** in the admin, or drop the file anywhere on it.
+Or click **import** in the admin and pick the file, or drop it anywhere on the page.
 
 ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
 **Everything lands in an inbox first.** An export holds years of history, and not all of it belongs on your site. Import prints something like "42 new in the books inbox (18 suggested), 3 already in your library", and the collection gets an **inbox** tab in the admin:
 
+- Down the side are the export's own categories, with counts: Goodreads' read, currently reading and want to read shelves plus your own shelves, or Letterboxd's watched, watchlist and liked films plus each of your lists. Click one to see just those, then **select all** to take the whole category.
 - Rows are ranked by a simple score, and the reasons are shown under each title: reviewed, rated, finished, on your watchlist. Rows above the "less likely" line start ticked.
 - **keep selected** writes the ticked rows into your collection, with covers. Kept rows leave the inbox.
 - **skip the rest** hides the others. Skipped rows stay out when you import again, and can be brought back from "show skipped".
-- A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped.
+- A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped, plus one picker that sets it for everything selected.
 - In the inbox, `j`/`k` move between rows, `x` ticks, and `enter` keeps.
 
 **Watchlists need a status field.** The starter films collection has no status, so a watchlist film kept there would look watched. Those rows say "no place for watchlist films in this collection" and can't be ticked. To keep them, add a status field with a `watchlist` option to the collection in `ownshelf.config.json`:
@@ -102,7 +103,7 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 - Anything already in the collection is left out, so importing twice is safe. Importing again refreshes what's waiting in the inbox.
 - Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`.
 - Reviews become your notes, for films as well as books.
-- Your Letterboxd watchlist and Goodreads to-read shelf come in too, ranked low and unticked. Liked films rank high.
+- Your Letterboxd watchlist and Goodreads to-read shelf come in too, ranked low and unticked. Films that are only on one of your lists come in unticked too. Liked films rank high.
 - Letterboxd list names and Goodreads custom shelves are kept in a field named `tags` or `lists`, if your collection has one.
 - Covers are downloaded when you keep something.
 - Goodreads' private notes are never imported.

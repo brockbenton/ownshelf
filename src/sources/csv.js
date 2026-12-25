@@ -32,6 +32,8 @@ export const csv = {
   id: "csv",
   label: "Any CSV",
   kinds: [],
+  groups: ["finished", "playing", "backlog", "abandoned"],
+  more: "other statuses",
   export: "a spreadsheet or another site's CSV, with title, author, rating, status… columns",
 
   // the fallback: any text file is worth a try
@@ -73,6 +75,7 @@ export const csv = {
         notes: col.notes ? htmlToMarkdown(r[col.notes]) : "",
         signals: {},
         extra: {},
+        groups: status ? [status] : [],
       };
     });
   },

@@ -48,16 +48,22 @@
     <ul class="grid" id="grid"></ul>
 
     <!-- inbox: what an import found, to keep or skip -->
-    <section id="inbox-view" hidden>
-      <div class="inbox-bar">
-        <button class="ghost" type="button" id="select-above">select all above the line</button>
-        <button class="ghost" type="button" id="skip-rest">skip the rest</button>
-        <span class="status" id="inbox-status" role="status"></span>
-        <button class="ghost" type="button" id="show-skipped" aria-pressed="false" hidden></button>
-        <button class="primary" type="button" id="keep" aria-keyshortcuts="Enter" title="keep (enter)">keep selected</button>
+    <section id="inbox-view" class="inbox-layout" hidden>
+      <nav class="groups" id="inbox-groups" aria-label="Categories"></nav>
+      <div class="inbox-main">
+        <div class="inbox-bar">
+          <button class="ghost" type="button" id="select-all">select all</button>
+          <button class="ghost" type="button" id="select-none">select none</button>
+          <button class="ghost" type="button" id="skip-rest">skip the rest</button>
+          <span class="status" id="inbox-status" role="status"></span>
+          <span id="bulk-pick"></span>
+          <button class="ghost" type="button" id="show-skipped" aria-pressed="false" hidden></button>
+          <button class="primary" type="button" id="keep" aria-keyshortcuts="Enter" title="keep (enter)">keep selected</button>
+        </div>
+        <ul class="inbox" id="inbox-list"></ul>
       </div>
-      <ul class="inbox" id="inbox-list"></ul>
     </section>
+    <input type="file" id="pick-file" hidden>
   </main>
 
   <!-- import: drop an export or pick an account -->
