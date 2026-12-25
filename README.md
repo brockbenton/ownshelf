@@ -81,7 +81,7 @@ npx ownshelf import games.csv --into games           # Backloggd, Backloggery, S
 
 Or click **import** in the admin, or drop the file anywhere on it.
 
-ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
 **Everything lands in an inbox first.** An export holds years of history, and not all of it belongs on your site. Import prints something like "42 new in the books inbox (18 suggested), 3 already in your library", and the collection gets an **inbox** tab in the admin:
 
@@ -91,11 +91,19 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped.
 - In the inbox, `j`/`k` move between rows, `x` ticks, and `enter` keeps.
 
+**Watchlists need a status field.** The starter films collection has no status, so a watchlist film kept there would look watched. Those rows say "no place for watchlist films in this collection" and can't be ticked. To keep them, add a status field with a `watchlist` option to the collection in `ownshelf.config.json`:
+
+```json
+{ "name": "status", "type": "select", "options": ["watched", "watchlist"], "default": "watched" }
+```
+
 The inbox lives in `.ownshelf/` in your site folder. It holds history you haven't chosen to publish, so `init` adds it to `.gitignore`, and the admin warns you if git would commit it.
 
 - Anything already in the collection is left out, so importing twice is safe. Importing again refreshes what's waiting in the inbox.
 - Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`.
 - Reviews become your notes, for films as well as books.
+- Your Letterboxd watchlist and Goodreads to-read shelf come in too, ranked low and unticked. Liked films rank high.
+- Letterboxd list names and Goodreads custom shelves are kept in a field named `tags` or `lists`, if your collection has one.
 - Covers are downloaded when you keep something.
 - Goodreads' private notes are never imported.
 - `--dry-run` shows what an import would do without writing anything.

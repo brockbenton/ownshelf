@@ -7,6 +7,7 @@ import { saveImage } from "../images.js";
 import { findCovers } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
 import { KINDS, readFileSource, fetchAccountSource } from "../sources/index.js";
+import { isBacklog } from "../sources/score.js";
 import { fillInbox } from "../inbox.js";
 
 export { ImportError };
@@ -40,9 +41,34 @@ export function fitOption(field, value) {
   return group ? field.options.find((o) => group.includes(dash(o))) ?? null : null;
 }
 
+// A text field by one of these names collects a source's lists and shelves.
+const TAG_FIELDS = new Set(["tags", "lists"]);
+const tagsOf = (rec) => [...(rec.extra?.lists ?? []), ...(rec.extra?.shelves ?? [])].join(", ");
+
 /** The record's value for a field: its own key, a hidden value in `extra`, then `from`, then an alias. */
 export function rawValue(field, rec) {
-  return [rec[field.name], rec.extra?.[field.name], field.from && rec[field.from], ALIASES[field.name] && rec[ALIASES[field.name]]].find(present);
+  return [
+    rec[field.name], rec.extra?.[field.name], field.from && rec[field.from], ALIASES[field.name] && rec[ALIASES[field.name]],
+    field.type !== "select" && TAG_FIELDS.has(field.name) ? tagsOf(rec) : undefined,
+  ].find((v) => present(v) && !Array.isArray(v)); // lists and shelves arrive joined, above
+}
+
+/** The select that holds a status (shelf, status…), if the collection has one. */
+export function statusField(collection) {
+  return collection.fields.find((f) => f.type === "select" && /status|shelf/i.test(f.name)) ?? null;
+}
+
+/**
+ * A watchlist film (or to-read book…) kept into a collection with no status
+ * would look watched, so it has no place there. Returns { reason, hint } or null.
+ */
+export function blockedFor(collection, rec) {
+  const status = String(rec.status || rec.shelf || "").trim();
+  if (!status || !isBacklog(status) || statusField(collection)) return null;
+  return {
+    reason: `no place for ${status} ${collection.label.toLowerCase()} in this collection`,
+    hint: `add a status field with a ${status} option to keep these`,
+  };
 }
 
 /**
@@ -179,7 +205,7 @@ export async function runImport({ config, env = {}, file, buf, name, account, fr
       result.duplicates.push(rec.title);
       continue;
     }
-    const mapped = toValues(collection, rec);
+    const mapped = blockedFor(collection, rec) ? { skip: `status "${rec.status || rec.shelf}"` } : toValues(collection, rec);
     if (mapped.skip) {
       result.skipped.push({ title: rec.title, why: mapped.skip });
       continue;

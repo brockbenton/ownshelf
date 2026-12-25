@@ -10,7 +10,7 @@ import path from "node:path";
 import { Store, writeAtomic, serially } from "./store.js";
 import { scoreRecord } from "./sources/index.js";
 import { titleKey } from "./sources/util.js";
-import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when } from "./import/index.js";
+import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor } from "./import/index.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
 const SUGGEST = 0.5;
@@ -82,16 +82,16 @@ function fieldOverrides(collection, override = {}) {
   return out;
 }
 
-/** The select that holds a status (shelf, status…), if the collection has one. */
-export function statusField(collection) {
-  const selects = collection.fields.filter((f) => f.type === "select");
-  return selects.find((f) => /status|shelf/i.test(f.name)) ?? null;
-}
-
-/** Entries with what triage needs to show them: picks for statuses that don't fit. Sorted. */
+/**
+ * Entries with what triage needs to show them: picks for statuses that don't
+ * fit, and `blocked` ({ reason, hint }) for ones with no place here. Sorted.
+ */
 export async function listInbox(config, collection) {
   const entries = await read(inboxFile(config, collection));
-  return sortEntries(entries).map((e) => ({ ...e, picks: picksFor(collection, e.record) }));
+  return sortEntries(entries).map((e) => {
+    const blocked = blockedFor(collection, e.record);
+    return { ...e, picks: blocked ? [] : picksFor(collection, e.record), ...(blocked && { blocked }) };
+  });
 }
 
 /**
@@ -170,7 +170,18 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
       gone.add(key);
       continue;
     }
-    const mapped = toValues(collection, entry.record, fieldOverrides(collection, overrides[key]));
+    const blocked = blockedFor(collection, entry.record);
+    if (blocked) {
+      results.set(key, { key, ok: false, title, error: `${blocked.reason}: ${blocked.hint}` });
+      continue;
+    }
+    let mapped;
+    try {
+      mapped = toValues(collection, entry.record, fieldOverrides(collection, overrides[key]));
+    } catch (e) {
+      results.set(key, { key, ok: false, title, error: e.message });
+      continue;
+    }
     if (mapped.skip) {
       results.set(key, { key, ok: false, title, error: `pick a ${mapped.field} for this one (${mapped.skip} isn't one of the options)` });
       continue;
