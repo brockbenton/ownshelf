@@ -105,3 +105,35 @@ export function inside(root, rel) {
   }
   return full;
 }
+
+/**
+ * Add an option to a select field (a new shelf, say), in ownshelf.config.json
+ * and in the running config. Options are stored like Goodreads' shelves:
+ * lowercase, dashes for spaces. Returns { option, options }.
+ */
+export async function addOption(config, collectionId, fieldName, wanted) {
+  const option = String(wanted ?? "").trim().toLowerCase().replace(/\s+/g, "-");
+  if (!option || option.length > 60 || /[^\p{L}\p{N}-]/u.test(option)) {
+    throw new ConfigError("a shelf name is letters, numbers and spaces, up to 60");
+  }
+  const live = config.collections.find((c) => c.id === collectionId)?.fields.find((f) => f.name === fieldName);
+  if (!live || live.type !== "select") throw new ConfigError(`no select field "${fieldName}" in ${collectionId}`);
+  const file = path.join(config.root, CONFIG_FILE);
+  const { writeAtomic, serially } = await import("./store.js");
+  await serially(file, async () => {
+    let raw;
+    try {
+      raw = JSON.parse(await readFile(file, "utf8"));
+    } catch {
+      throw new ConfigError(`couldn't read ${CONFIG_FILE} to add the option`);
+    }
+    const field = raw.collections?.find((c) => c.id === collectionId)?.fields?.find((f) => f.name === fieldName);
+    if (!field || !Array.isArray(field.options)) throw new ConfigError(`${CONFIG_FILE} has no select field "${fieldName}" in ${collectionId}`);
+    if (!field.options.includes(option)) {
+      field.options.push(option);
+      await writeAtomic(file, JSON.stringify(raw, null, 2) + "\n");
+    }
+  });
+  if (!live.options.includes(option)) live.options.push(option);
+  return { option, options: live.options };
+}

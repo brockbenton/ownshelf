@@ -150,7 +150,11 @@ function renderGrid() {
     !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q));
   const empty = q
     ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
-    : h("li", { class: "empty" }, h("b", {}, "nothing here yet"), "press a, or click add, to search for your first one");
+    : fresh().length
+      ? h("li", { class: "empty" }, h("b", {}, "nothing kept yet"),
+        `${fresh().length.toLocaleString()} from your import are waiting. `,
+        h("button", { type: "button", class: "link-btn inline", onclick: () => setView("inbox") }, "open the inbox"))
+      : h("li", { class: "empty" }, h("b", {}, "nothing here yet"), "press a, or click add, to search for your first one");
   fill($("grid"),
     ...(shown.length ? shown.map((it) => h("li", {},
       h("button", { class: "card", type: "button", onclick: () => openEditor(it) },
@@ -620,6 +624,7 @@ async function loadInbox() {
   ib.entries = entries;
   renderViews();
   if (state.view === "inbox") renderInbox();
+  else if (!state.items.length) renderGrid(); // its empty message points at the inbox
 }
 
 const fresh = () => state.inbox.entries.filter((e) => e.state === "new");
@@ -770,13 +775,13 @@ function inboxRow(e) {
 
   const chosen = ib.picks.get(e.key) ?? {};
   const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
-    const sel = h("select", { "aria-label": `${p.field} for ${r.title}`, title: `“${p.value}” in the export` },
-      h("option", { value: "" }, `choose a ${p.field}…`),
-      ...p.options.map((o) => h("option", { value: o }, o)));
+    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `“${p.value}” in the export` });
     sel.value = chosen[p.field] ?? "";
     sel.classList.toggle("unset", !sel.value);
-    sel.addEventListener("change", () => {
-      chosen[p.field] = sel.value;
+    sel.addEventListener("change", async () => {
+      const value = await pickValue(p, sel);
+      if (value === null) return;
+      chosen[p.field] = value;
       ib.picks.set(e.key, chosen);
       sel.classList.toggle("unset", !sel.value);
       updateInboxBar();
@@ -829,19 +834,59 @@ function updateInboxBar() {
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
-    const sel = h("select", { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` },
-      h("option", { value: "" }, `choose a ${field}…`),
-      pick.options.map((o) => h("option", { value: o }, o)));
-    sel.addEventListener("change", () => {
-      if (!sel.value) return;
+    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` });
+    sel.addEventListener("change", async () => {
+      const value = await pickValue(pick, sel);
+      if (!value) return;
       for (const e of unpicked) {
         if (!e.picks.some((p) => p.field === field)) continue;
-        ib.picks.set(e.key, { ...(ib.picks.get(e.key) ?? {}), [field]: sel.value });
+        ib.picks.set(e.key, { ...(ib.picks.get(e.key) ?? {}), [field]: value });
       }
       renderInbox();
     });
     return sel;
   })() : null);
+}
+
+const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
+
+/**
+ * A menu of the field's options, plus "add a “to-read” shelf" (the export's
+ * own word) and "new shelf…", which add an option to the collection.
+ */
+function pickMenu(p, attrs) {
+  const options = state.collection.fields.find((f) => f.name === p.field)?.options ?? p.options;
+  return h("select", attrs,
+    h("option", { value: "" }, `choose a ${p.field}…`),
+    options.map((o) => h("option", { value: o }, o)),
+    h("hr"),
+    options.includes(p.value) ? null : h("option", { value: ADD_IT }, `add a “${p.value}” ${p.field}`),
+    h("option", { value: ADD_NEW }, `new ${p.field}…`));
+}
+
+/**
+ * The value a pick menu chose. For the add items, adds the option to the
+ * collection first (saved in ownshelf.config.json), so it's there from now
+ * on. null when nothing was chosen.
+ */
+async function pickValue(p, sel) {
+  if (sel.value !== ADD_IT && sel.value !== ADD_NEW) return sel.value;
+  const name = sel.value === ADD_IT ? p.value : prompt(`Name the new ${p.field}. It's added to your ${state.collection.label.toLowerCase()} for good, like the others.`)?.trim();
+  sel.value = "";
+  if (!name) return null;
+  const c = state.collection;
+  try {
+    const r = await api("POST", `${c.id}/fields/${encodeURIComponent(p.field)}/options`, { option: name });
+    const field = c.fields.find((f) => f.name === p.field);
+    if (field) field.options = r.options;
+    inboxMessage(`added a “${r.option}” ${p.field}`);
+    // books whose export value is that shelf now fit as they are
+    loadInbox();
+    return r.option;
+  } catch (err) {
+    inboxMessage(err.message, true);
+    return null;
+  }
 }
 
 function inboxMessage(text, error = false, action = null) {

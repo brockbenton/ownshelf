@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store, NotFound, Conflict, Invalid } from "./store.js";
+import { addOption, ConfigError } from "./config.js";
 import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
 import { findCovers } from "./catalogs/covers.js";
@@ -77,6 +78,13 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
       const q = Object.fromEntries(["title", "creator", "year", "id"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, 200)]));
       return send(res, 200, await findCovers(collection.catalog, q, env));
     }
+    // a new option for a select field, e.g. a "to-read" shelf: POST /api/books/fields/shelf/options { option }
+    if (parts[2] === "fields" && parts[4] === "options" && parts.length === 5) {
+      if (req.method !== "POST") throw new HttpError(405, "method not allowed");
+      const json = await readJson(req);
+      if (!isObject(json) || typeof json.option !== "string") throw new HttpError(400, "send { option }");
+      return send(res, 200, await addOption(config, collection.id, parts[3], json.option));
+    }
     if (parts[2] === "inbox") {
       if (req.method === "GET" && parts.length === 3) return send(res, 200, await listInbox(config, collection));
       if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
@@ -116,7 +124,7 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
       const status = e instanceof HttpError ? e.status
         : e instanceof NotFound ? 404
         : e instanceof Conflict ? 409
-        : e instanceof ImageError || e instanceof CatalogError || e instanceof Invalid || e instanceof ImportError ? 422
+        : e instanceof ImageError || e instanceof CatalogError || e instanceof Invalid || e instanceof ImportError || e instanceof ConfigError ? 422
         : 500;
       if (status === 500) console.error(e);
       if (!res.headersSent) send(res, status, { error: e.message });

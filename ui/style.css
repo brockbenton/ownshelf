@@ -201,7 +201,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .blank::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--rule-2); }
 
 .empty { grid-column: 1 / -1; padding: 64px 0; text-align: center; color: var(--text-2); }
+.grid > li.empty { display: block; }
 .empty b { display: block; margin-bottom: 4px; font-size: 17px; font-weight: 600; color: var(--text); }
+.link-btn.inline { font-size: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- dialogs ---------- */
 
@@ -304,6 +306,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .notes-head .label { font-size: 13px; line-height: 16px; font-weight: 500; color: var(--text-2); }
 .toggle { display: flex; padding: 2px; border-radius: 8px; background: var(--raised); }
 .toggle button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font-size: 12px; font-weight: 500; color: var(--muted); transition: color 150ms var(--ease), background-color 150ms var(--ease); }
+.toggle button:focus-visible { outline-offset: -2px; }
 .toggle button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); }
 .editor-notes textarea, .preview { min-height: 240px; padding: 14px 16px; font-size: 15px; line-height: 24px; }
 .editor-notes textarea { resize: vertical; }

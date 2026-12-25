@@ -145,3 +145,29 @@ test("server: inbox and import reject bad input", async () => {
   const config = await (await api("GET", "config")).json();
   assert.ok(config.sources.some((s) => s.id === "goodreads" && s.export && !s.account));
 });
+
+test("server: a new shelf is added to the config, and books on it no longer need a pick", async () => {
+  const { STARTER: starter } = await import("../src/init.js");
+  await writeFile(path.join(root, "ownshelf.config.json"), JSON.stringify(starter, null, 2));
+  await api("POST", "import", { file: dataUrl("Book Id,Title,Author,ISBN,ISBN13,My Rating,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Exclusive Shelf,My Review,Private Notes\n401,Moss Clocks,Ida Fenn,,,0,,,2019,,2026/05/01,,to-read,,\n"), name: "goodreads_library_export.csv" });
+  let entry = (await (await api("GET", "books/inbox")).json()).find((e) => e.key === "goodreads:401");
+  assert.equal(entry.picks[0]?.value, "to-read");
+
+  const added = await api("POST", "books/fields/shelf/options", { option: "To Read" });
+  assert.equal(added.status, 200);
+  assert.deepEqual(await added.json(), { option: "to-read", options: ["currently-reading", "read", "to-read"] });
+  const saved = JSON.parse(await readFile(path.join(root, "ownshelf.config.json"), "utf8"));
+  assert.deepEqual(saved.collections.find((c) => c.id === "books").fields.find((f) => f.name === "shelf").options, ["currently-reading", "read", "to-read"]);
+  // adding it twice changes nothing
+  assert.deepEqual((await (await api("POST", "books/fields/shelf/options", { option: "to-read" })).json()).options, ["currently-reading", "read", "to-read"]);
+
+  entry = (await (await api("GET", "books/inbox")).json()).find((e) => e.key === "goodreads:401");
+  assert.deepEqual(entry.picks, []);
+  const [kept] = await (await api("POST", "books/inbox/keep", { keys: ["goodreads:401"], covers: false })).json();
+  assert.equal(kept.ok, true);
+  assert.match(await readFile(path.join(root, "_books", "moss-clocks.md"), "utf8"), /shelf: "to-read"/);
+
+  assert.equal((await api("POST", "books/fields/title/options", { option: "x" })).status, 422);
+  assert.equal((await api("POST", "books/fields/shelf/options", { option: "<b>" })).status, 422);
+  assert.equal((await api("POST", "books/fields/shelf/options", {})).status, 400);
+});
