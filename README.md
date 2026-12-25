@@ -88,7 +88,7 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - Down the side are the export's own categories, with counts: Goodreads' read, currently reading and want to read shelves plus your own shelves, or Letterboxd's watched, watchlist and liked films plus each of your lists. Click one to see just those, then **select all** to take the whole category.
 - Rows are ranked by a simple score, and the reasons are shown under each title: reviewed, rated, finished, on your watchlist. Rows above the "less likely" line start ticked.
 - **keep selected** writes the ticked rows into your collection, with covers. Kept rows leave the inbox.
-- **skip the rest** hides the others. Skipped rows stay out when you import again, and can be brought back from "show skipped".
+- **skip unselected** hides what's shown and unticked. Skipped rows stay out when you import again. Undo right after, or bring them back any time from **skipped** in the sidebar.
 - A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped, plus one picker that sets it for everything selected.
 - In the inbox, `j`/`k` move between rows, `x` ticks, and `enter` keeps.
 
@@ -218,7 +218,7 @@ ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
 ownshelf import <file | source> [--into <collection>] [--from goodreads|letterboxd|csv] [--direct] [--dry-run] [--no-covers]
 ```
 
-In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close.
+In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button at the top right switches between light and dark (it follows your system until you pick one).
 
 ## Privacy and safety
 

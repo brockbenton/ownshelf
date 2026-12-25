@@ -590,8 +590,9 @@ const CHUNK = 150; // rows rendered at a time, so a 5,000-entry inbox doesn't fr
 
 function emptyInbox() {
   // picks: key -> { field: value } for statuses that don't fit; errors: key -> message
-  // group: the category shown ({ source, name }), or null for everything
-  return { entries: [], selected: new Set(), picks: new Map(), errors: new Map(), showSkipped: false, busy: false, message: "", error: false, group: null };
+  // group: the category shown ({ source, name }, SKIPPED), or null for everything
+  // action: a button next to the message ({ label, run }), like undo
+  return { entries: [], selected: new Set(), picks: new Map(), errors: new Map(), busy: false, message: "", error: false, action: null, group: null };
 }
 
 let inboxSeq = 0;
@@ -626,9 +627,12 @@ const skippedEntries = () => state.inbox.entries.filter((e) => e.state === "skip
 const needsPick = (e) => (e.picks ?? []).some((p) => !state.inbox.picks.get(e.key)?.[p.field]);
 
 const sourceOf = (e) => e.record.source ?? e.key.split(":")[0];
-const inGroup = (e, g) => !g || (sourceOf(e) === g.source && (e.record.groups ?? []).includes(g.name));
+const SKIPPED = { skipped: true }; // the sidebar's "skipped" category
+const viewingSkipped = () => state.inbox.group === SKIPPED;
+const inGroup = (e, g) => (g === SKIPPED ? e.state === "skipped"
+  : e.state === "new" && (!g || (sourceOf(e) === g.source && (e.record.groups ?? []).includes(g.name))));
 
-/** Entries shown: in the chosen category, and matching the filter text. */
+/** Entries shown: in the chosen category (or skipped), and matching the filter text. */
 function filterMatch() {
   const q = $("filter").value.trim().toLowerCase();
   const g = state.inbox.group;
@@ -651,7 +655,7 @@ function renderGroups() {
     for (const g of e.record.groups ?? []) counts.set(g, (counts.get(g) ?? 0) + 1);
   }
   const item = (label, n, group) => {
-    const on = group ? ib.group?.source === group.source && ib.group?.name === group.name : !ib.group;
+    const on = group === SKIPPED ? viewingSkipped() : group ? ib.group?.source === group.source && ib.group?.name === group.name : !ib.group;
     return h("button", {
       type: "button", class: "group", "aria-current": on ? "true" : null,
       onclick: () => { ib.group = group; renderInbox(); },
@@ -667,10 +671,12 @@ function renderGroups() {
       rest.length && own.length && src.more ? h("span", { class: "group-sub" }, src.more) : null,
       rest.map((g) => item(g, counts.get(g), { source: id, name: g })));
   });
+  const skipped = skippedEntries().length;
   // a category that emptied out (everything in it kept or skipped) falls back to everything
-  if (ib.group && !bySource.get(ib.group.source)?.has(ib.group.name)) ib.group = null;
-  fill($("inbox-groups"), item("everything", waiting.length, null), sections);
-  $("inbox-groups").hidden = !sections.length;
+  if (viewingSkipped() ? !skipped : ib.group && !bySource.get(ib.group.source)?.has(ib.group.name)) ib.group = null;
+  fill($("inbox-groups"), item("everything", waiting.length, null), sections,
+    skipped ? h("div", { class: "group-set skipped-set" }, item("skipped", skipped, SKIPPED)) : null);
+  $("inbox-groups").hidden = !sections.length && !skipped;
 }
 
 /** The library/inbox switch: shown while the inbox has something, or while you're in it. */
@@ -703,19 +709,16 @@ function renderInbox() {
   const ib = state.inbox;
   renderGroups();
   const match = filterMatch();
-  const shownNew = fresh().filter(match);
-  // rows in order, with markers for the "less likely" line and the skipped section
+  // rows in order, with a marker for the "less likely" line
   const rows = [];
-  let lined = false;
-  for (const e of shownNew) {
+  let lined = viewingSkipped();
+  for (const e of ib.entries.filter(match)) {
     if (!lined && e.score < LINE) {
       rows.push("line");
       lined = true;
     }
     rows.push(e);
   }
-  const skipped = skippedEntries().filter(match);
-  if (ib.showSkipped && skipped.length) rows.push("skipped", ...skipped);
 
   const list = $("inbox-list");
   rowObserver?.disconnect();
@@ -751,7 +754,6 @@ function renderInbox() {
 
 function inboxRow(e) {
   if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, "less likely"));
-  if (e === "skipped") return h("li", { class: "line", role: "separator" }, h("span", {}, "skipped"));
   const ib = state.inbox;
   const r = e.record;
   const skipped = e.state === "skipped";
@@ -769,7 +771,7 @@ function inboxRow(e) {
   const chosen = ib.picks.get(e.key) ?? {};
   const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
     const sel = h("select", { "aria-label": `${p.field} for ${r.title}`, title: `“${p.value}” in the export` },
-      h("option", { value: "" }, `${p.field}: “${p.value}”?`),
+      h("option", { value: "" }, `choose a ${p.field}…`),
       ...p.options.map((o) => h("option", { value: o }, o)));
     sel.value = chosen[p.field] ?? "";
     sel.classList.toggle("unset", !sel.value);
@@ -798,26 +800,37 @@ function inboxRow(e) {
   );
 }
 
+/** What skip would hide: everything shown that isn't ticked. */
+const unselectedShown = () => fresh().filter(filterMatch()).filter((e) => !state.inbox.selected.has(e.key));
+
 function updateInboxBar() {
   const ib = state.inbox;
+  const skippedView = viewingSkipped();
   const chosen = fresh().filter((e) => ib.selected.has(e.key));
   const unpicked = chosen.filter(needsPick);
-  $("keep").textContent = `keep selected (${chosen.length.toLocaleString()})`;
+  const rest = unselectedShown().length;
+  const n = (x) => x.toLocaleString();
+  for (const id of ["select-all", "select-none", "skip-rest", "keep"]) $(id).hidden = skippedView;
+  $("unskip-all").hidden = !skippedView;
+  $("unskip-all").textContent = `unskip all (${n(ib.entries.filter(filterMatch()).length)})`;
+  $("keep").textContent = `keep selected (${n(chosen.length)})`;
   $("keep").disabled = ib.busy || !chosen.length || unpicked.length > 0;
-  $("select-all").disabled = ib.busy;
-  $("select-none").disabled = ib.busy;
-  $("skip-rest").disabled = ib.busy;
-  const n = skippedEntries().length;
-  $("show-skipped").hidden = !n;
-  $("show-skipped").textContent = `${ib.showSkipped ? "hide" : "show"} skipped (${n.toLocaleString()})`;
-  $("show-skipped").setAttribute("aria-pressed", String(ib.showSkipped));
-  const pick = unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
+  $("skip-rest").textContent = `skip unselected (${n(rest)})`;
+  $("skip-rest").disabled = ib.busy || !rest;
+  for (const id of ["select-all", "select-none", "unskip-all"]) $(id).disabled = ib.busy;
+
+  // the note under the bar: a message (maybe with undo), or the one shelf picker for many
+  const pick = !ib.busy && !skippedView && unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
   const field = pick?.field;
-  const text = !ib.busy && unpicked.length ? `pick a ${field} for ${unpicked.length} selected` : ib.message;
+  const text = pick ? `${n(unpicked.length)} selected need a ${field}` : ib.message;
+  $("inbox-status").textContent = text;
+  $("inbox-status").className = `status${ib.error && !pick ? " error" : ""}`;
+  fill($("inbox-action"), !pick && ib.action ? h("button", { type: "button", class: "link-btn", onclick: ib.action.run }, ib.action.label) : null);
+  $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
-  fill($("bulk-pick"), !ib.busy && pick ? (() => {
+  fill($("bulk-pick"), pick ? (() => {
     const sel = h("select", { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` },
-      h("option", { value: "" }, `${field} for all ${unpicked.length}…`),
+      h("option", { value: "" }, `choose a ${field}…`),
       pick.options.map((o) => h("option", { value: o }, o)));
     sel.addEventListener("change", () => {
       if (!sel.value) return;
@@ -829,13 +842,12 @@ function updateInboxBar() {
     });
     return sel;
   })() : null);
-  $("inbox-status").textContent = text;
-  $("inbox-status").className = `status${ib.error && text === ib.message ? " error" : ""}`;
 }
 
-function inboxMessage(text, error = false) {
+function inboxMessage(text, error = false, action = null) {
   state.inbox.message = text;
   state.inbox.error = error;
+  state.inbox.action = action;
   updateInboxBar();
 }
 
@@ -850,11 +862,19 @@ function selectShown(on) {
   renderInbox();
 }
 
+/** Skip what's shown and not ticked. No confirm: the message offers undo, and "skipped" in the sidebar has them all. */
 async function skipRest() {
-  const rest = fresh().filter(filterMatch()).filter((e) => !state.inbox.selected.has(e.key)).map((e) => e.key);
-  if (!rest.length) return inboxMessage("everything shown is selected");
-  if (!confirm(`Skip ${rest.length.toLocaleString()} unselected? They move under “show skipped”, and importing again won’t bring them back.`)) return;
-  await setInboxState(rest, "skip");
+  const rest = unselectedShown().map((e) => e.key);
+  if (!rest.length) return;
+  if (await setInboxState(rest, "skip")) {
+    inboxMessage(`skipped ${rest.length.toLocaleString()}. they're under “skipped” on the left, and importing again won’t bring them back.`, false,
+      { label: "undo", run: () => setInboxState(rest, "unskip") });
+  }
+}
+
+async function unskipAll() {
+  const keys = state.inbox.entries.filter(filterMatch()).map((e) => e.key);
+  if (keys.length) await setInboxState(keys, "unskip");
 }
 
 async function setInboxState(keys, action) {
@@ -863,9 +883,10 @@ async function setInboxState(keys, action) {
   try {
     await api("POST", `${c.id}/inbox/${action}`, { keys });
   } catch (err) {
-    return inboxMessage(err.message, true);
+    inboxMessage(err.message, true);
+    return false;
   }
-  if (c !== state.collection) return;
+  if (c !== state.collection) return false;
   const wanted = new Set(keys);
   for (const e of ib.entries) {
     if (!wanted.has(e.key)) continue;
@@ -874,9 +895,10 @@ async function setInboxState(keys, action) {
   }
   // keep the server's order: new first, then by score
   ib.entries.sort((a, b) => (a.state === "new" ? 0 : 1) - (b.state === "new" ? 0 : 1) || b.score - a.score);
-  inboxMessage(`${action === "skip" ? "skipped" : "unskipped"} ${keys.length.toLocaleString()}`);
+  inboxMessage(`${action === "skip" ? "skipped" : "brought back"} ${keys.length.toLocaleString()}`);
   renderViews();
   renderInbox();
+  return true;
 }
 
 async function keepSelected() {
@@ -1029,6 +1051,32 @@ async function sendImport(body) {
   inboxMessage(summary);
 }
 
+// ---------- light and dark ----------
+// No choice saved follows the system; the button saves the other one.
+
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+const currentTheme = () => document.documentElement.dataset.theme || (darkSystem.matches ? "dark" : "light");
+
+function renderThemeButton() {
+  const dark = currentTheme() === "dark";
+  // sun in dark mode (go light), moon in light mode (go dark); markup, since h() makes HTML elements, not SVG
+  $("theme").innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${dark
+    ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+    : '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'}</svg>`;
+  const label = dark ? "switch to light mode" : "switch to dark mode";
+  $("theme").setAttribute("aria-label", label);
+  $("theme").title = label;
+}
+
+$("theme").addEventListener("click", () => {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("ownshelf-theme", next); } catch { /* not saved, still switched */ }
+  renderThemeButton();
+});
+darkSystem.addEventListener("change", renderThemeButton);
+renderThemeButton();
+
 // ---------- wiring ----------
 
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
@@ -1041,7 +1089,7 @@ $("select-all").addEventListener("click", () => selectShown(true));
 $("select-none").addEventListener("click", () => selectShown(false));
 $("skip-rest").addEventListener("click", skipRest);
 $("keep").addEventListener("click", keepSelected);
-$("show-skipped").addEventListener("click", () => { state.inbox.showSkipped = !state.inbox.showSkipped; renderInbox(); });
+$("unskip-all").addEventListener("click", unskipAll);
 $("import-file").addEventListener("change", (ev) => { importFile(ev.target.files[0]); ev.target.value = ""; });
 // drop an export anywhere on the page, or on the dialog's drop zone
 const dragging = (ev) => [...(ev.dataTransfer?.types ?? [])].includes("Files");
