@@ -1,0 +1,71 @@
+// Every place history can come from. A source is either a file reader
+// (detect + read) or an account (needs + fetch), and ranks its own records
+// (score). See the shape in goodreads.js; records look like:
+//
+//   { kind, source, sourceId, title, creator, year, isbn, pages, rating, status,
+//     started, finished, watched, listened, notes, image, url,
+//     signals: { playtimeHours, plays, liked, ... }, extra: { <hidden field>: value } }
+//
+// sourceId is stable within its source, so a re-import finds the same entry.
+import { ImportError } from "../import/errors.js";
+import { NEUTRAL } from "./score.js";
+import { goodreads } from "./goodreads.js";
+import { letterboxd } from "./letterboxd.js";
+import { csv } from "./csv.js";
+
+/** In detection order: the first whose detect() says yes reads the file. The catch-all CSV goes last. */
+export const SOURCES = [goodreads, letterboxd, csv];
+
+/** What a kind of record lands in, by catalog (or by collection id when there's no catalog for it). */
+export const KINDS = {
+  books: { catalogs: ["openlibrary"] },
+  films: { catalogs: ["tmdb"] },
+  tv: { catalogs: ["tmdb-tv"] },
+  albums: { catalogs: ["musicbrainz"] },
+  podcasts: { catalogs: ["applepodcasts"] },
+  games: { catalogs: ["igdb"] },
+  channels: { collection: "channels" },
+  videos: { collection: "videos" },
+};
+
+export function getSource(id) {
+  const s = SOURCES.find((x) => x.id === id);
+  if (!s) throw new ImportError(`unknown source "${id}" (use ${SOURCES.map((x) => x.id).join(", ")})`);
+  return s;
+}
+
+/** The file source that recognizes these bytes. `name` is the file's name, when known. */
+export function detectSource(buf, name = "") {
+  if (buf.length === 0) throw new ImportError("the file is empty");
+  const s = SOURCES.find((x) => x.detect?.(buf, name));
+  if (!s) throw new ImportError(`couldn't tell what kind of export ${name || "this file"} is`);
+  return s;
+}
+
+const kindOf = (source, records) => (source.kinds.length === 1 ? source.kinds[0] : records[0]?.kind ?? "any");
+
+/** Read an export file. `from` names the source instead of detecting it. Returns { source, kind, records }. */
+export async function readFileSource(buf, { name = "", from } = {}) {
+  if (buf.length === 0) throw new ImportError("the file is empty");
+  const source = from ? getSource(from) : detectSource(buf, name);
+  if (!source.read) throw new ImportError(`${source.label} is an account, not a file: run \`ownshelf import ${source.id}\``);
+  const records = await source.read(buf, name);
+  return { source, kind: kindOf(source, records), records };
+}
+
+/** Fetch from an account source. Missing keys are a clear error that names them. */
+export async function fetchAccountSource(id, env = {}, options = {}) {
+  const source = getSource(id);
+  if (!source.fetch) throw new ImportError(`${source.label} reads a file: run \`ownshelf import <file>\``);
+  const missing = (source.needs ?? []).filter((k) => !env[k]);
+  if (missing.length) throw new ImportError(`${source.label} needs ${missing.join(" and ")} in .env`);
+  const records = await source.fetch(env, options);
+  return { source, kind: kindOf(source, records), records };
+}
+
+/** A source's score for a record, clamped, with a neutral fallback. */
+export function scoreRecord(source, rec) {
+  const r = source?.score?.(rec) ?? NEUTRAL;
+  const score = Math.max(0, Math.min(1, Number(r.score) || 0));
+  return { score, reasons: Array.isArray(r.reasons) ? r.reasons.map(String) : [] };
+}

@@ -6,11 +6,9 @@ import { saveImage } from "../images.js";
 import { findCovers } from "../catalogs/covers.js";
 import { readExport } from "./sources.js";
 import { ImportError } from "./errors.js";
+import { KINDS } from "../sources/index.js";
 
 export { ImportError };
-
-// Which catalog a source's records belong with.
-const KIND_CATALOGS = { books: ["openlibrary"], films: ["tmdb"] };
 
 // Field names that mean the same thing as a record key.
 const ALIASES = {
@@ -67,8 +65,8 @@ export function chooseCollection(config, kind, into) {
     if (!c) throw new ImportError(`no collection "${into}" (have: ${config.collections.map((x) => x.id).join(", ")})`);
     return c;
   }
-  const catalogs = KIND_CATALOGS[kind];
-  const c = catalogs && config.collections.find((x) => catalogs.includes(x.catalog));
+  const k = KINDS[kind];
+  const c = k && config.collections.find((x) => (k.collection ? x.id === k.collection : k.catalogs.includes(x.catalog)));
   if (!c) throw new ImportError(`pick a collection with --into (have: ${config.collections.map((x) => x.id).join(", ")})`);
   return c;
 }
