@@ -21,13 +21,23 @@
 
   <main id="main">
     <div class="page-head">
-      <h1 id="page-title"></h1>
+      <div class="title-row">
+        <h1 id="page-title"></h1>
+        <div class="toggle views" id="views" role="group" aria-label="View" hidden>
+          <button type="button" data-view="library" aria-pressed="true">library</button>
+          <button type="button" data-view="inbox" aria-pressed="false">inbox <span class="count" id="inbox-count"></span></button>
+        </div>
+      </div>
       <div class="actions">
         <label class="search-field">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="filter" type="search" placeholder="Filter by title…" autocomplete="off" aria-label="Filter by title">
           <kbd>/</kbd>
         </label>
+        <button class="ghost" id="import" type="button" title="import an export or an account">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14"/></svg>
+          import
+        </button>
         <button class="primary" id="add" type="button" aria-keyshortcuts="a" title="add (a)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           add
@@ -36,7 +46,43 @@
     </div>
     <p class="note" id="catalog-note" hidden></p>
     <ul class="grid" id="grid"></ul>
+
+    <!-- inbox: what an import found, to keep or skip -->
+    <section id="inbox-view" hidden>
+      <div class="inbox-bar">
+        <button class="ghost" type="button" id="select-above">select all above the line</button>
+        <button class="ghost" type="button" id="skip-rest">skip the rest</button>
+        <span class="status" id="inbox-status" role="status"></span>
+        <button class="ghost" type="button" id="show-skipped" aria-pressed="false" hidden></button>
+        <button class="primary" type="button" id="keep" aria-keyshortcuts="Enter" title="keep (enter)">keep selected</button>
+      </div>
+      <ul class="inbox" id="inbox-list"></ul>
+    </section>
   </main>
+
+  <!-- import: drop an export or pick an account -->
+  <dialog id="import-dialog" class="sheet" aria-labelledby="import-title">
+    <form method="dialog" class="sheet-head">
+      <h2 id="import-title">import</h2>
+      <button class="ghost close" value="close" aria-label="Close"><kbd>esc</kbd></button>
+    </form>
+    <div class="import-body">
+      <label class="drop" id="drop">
+        <input type="file" id="import-file" hidden>
+        <b>drop an export here, or choose a file</b>
+        <span>everything lands in an inbox first, so you choose what to keep</span>
+      </label>
+      <label class="field into">
+        <span class="label">put it in</span>
+        <select id="import-into"></select>
+      </label>
+      <div id="import-accounts"></div>
+      <ul class="import-help" id="import-help"></ul>
+    </div>
+    <div class="sheet-foot">
+      <span class="status" id="import-status" role="status"></span>
+    </div>
+  </dialog>
 
   <!-- add: search a catalog -->
   <dialog id="search-dialog" class="sheet" aria-labelledby="search-title">

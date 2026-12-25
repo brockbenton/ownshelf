@@ -1,0 +1,218 @@
+// The inbox: what an import found, waiting to be kept or skipped. One JSON
+// file per collection in .ownshelf/inbox/, outside the site's published files.
+//
+//   { key: "<source>:<sourceId>", record, score, reasons, state: "new" | "skipped", added: "YYYY-MM-DD" }
+//
+// Kept entries leave the inbox (they're in the collection now). Skipped ones
+// stay, so importing again never brings them back as new.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { Store, writeAtomic, serially } from "./store.js";
+import { scoreRecord } from "./sources/index.js";
+import { titleKey } from "./sources/util.js";
+import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when } from "./import/index.js";
+
+export const OWNSHELF_DIR = ".ownshelf";
+const SUGGEST = 0.5;
+
+export const inboxFile = (config, collection) => path.join(config.root, OWNSHELF_DIR, "inbox", `${collection.id}.json`);
+
+const dash = (s) => String(s ?? "").toLowerCase().trim().replace(/\s+/g, "-");
+const today = () => new Date().toISOString().slice(0, 10);
+export const entryKey = (rec, sourceId) => `${rec.source ?? sourceId}:${rec.sourceId ?? titleKey(rec.title, rec.year)}`;
+
+async function read(file) {
+  let text;
+  try {
+    text = await readFile(file, "utf8");
+  } catch {
+    return [];
+  }
+  const entries = JSON.parse(text);
+  return Array.isArray(entries) ? entries : [];
+}
+
+const write = (file, entries) => writeAtomic(file, JSON.stringify(entries, null, 2) + "\n");
+
+/** Change the inbox under its lock: fn(entries) returns the new list. */
+function change(config, collection, fn) {
+  const file = inboxFile(config, collection);
+  return serially(file, async () => {
+    const entries = await read(file);
+    const out = await fn(entries);
+    await write(file, out.entries);
+    return out.result;
+  });
+}
+
+/** New first, then highest score, then newest date. */
+export function sortEntries(entries) {
+  return entries.sort((a, b) =>
+    (a.state === "new" ? 0 : 1) - (b.state === "new" ? 0 : 1)
+    || b.score - a.score
+    || when(b.record).localeCompare(when(a.record))
+    || String(a.record.title).localeCompare(String(b.record.title)));
+}
+
+/**
+ * Select fields a record's value doesn't fit exactly. Each needs a pick in
+ * triage: { field, value, fit (the closest option, or ""), options }.
+ */
+export function picksFor(collection, rec) {
+  const picks = [];
+  for (const f of collection.fields) {
+    if (f.type !== "select") continue;
+    const raw = rawValue(f, rec);
+    if (raw === undefined) continue;
+    const fit = fitOption(f, raw);
+    if (fit && dash(fit) === dash(raw)) continue;
+    picks.push({ field: f.name, value: String(raw), fit: fit ?? "", options: f.options });
+  }
+  return picks;
+}
+
+/** Field overrides from triage, with "status" meaning the collection's status-like select. */
+function fieldOverrides(collection, override = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(override ?? {})) {
+    if (typeof v !== "string") continue;
+    const name = collection.fields.some((f) => f.name === k) ? k : k === "status" ? statusField(collection)?.name : null;
+    if (name) out[name] = v;
+  }
+  return out;
+}
+
+/** The select that holds a status (shelf, status…), if the collection has one. */
+export function statusField(collection) {
+  const selects = collection.fields.filter((f) => f.type === "select");
+  return selects.find((f) => /status|shelf/i.test(f.name)) ?? null;
+}
+
+/** Entries with what triage needs to show them: picks for statuses that don't fit. Sorted. */
+export async function listInbox(config, collection) {
+  const entries = await read(inboxFile(config, collection));
+  return sortEntries(entries).map((e) => ({ ...e, picks: picksFor(collection, e.record) }));
+}
+
+/**
+ * Put records in the inbox. Returns counts: added (new entries), suggested
+ * (of those, scored to keep), already (in the collection), skippedBefore,
+ * waiting (already in the inbox, refreshed).
+ */
+export async function fillInbox({ config, collection, source, records, dryRun = false }) {
+  const library = await libraryIndex(collection);
+  const work = (entries) => {
+    const byKey = new Map(entries.map((e) => [e.key, e]));
+    const counts = { added: 0, suggested: 0, already: 0, skippedBefore: 0, waiting: 0 };
+    for (const rec of records) {
+      if (!rec.title) continue;
+      const key = entryKey(rec, source.id);
+      const known = byKey.get(key);
+      if (library.has(rec)) {
+        counts.already++;
+        if (known?.state === "new") byKey.delete(key); // added by hand since
+        continue;
+      }
+      const { score, reasons } = scoreRecord(source, rec);
+      if (known) {
+        Object.assign(known, { record: rec, score, reasons });
+        if (known.state === "skipped") counts.skippedBefore++;
+        else counts.waiting++;
+        continue;
+      }
+      byKey.set(key, { key, record: rec, score, reasons, state: "new", added: today() });
+      counts.added++;
+      if (score >= SUGGEST) counts.suggested++;
+    }
+    return { entries: [...byKey.values()], result: counts };
+  };
+  if (dryRun) return work(await read(inboxFile(config, collection))).result;
+  return change(config, collection, work);
+}
+
+/** Mark entries skipped ("skipped") or back to "new". Returns how many changed. */
+export function setState(config, collection, keys, state) {
+  const wanted = new Set(keys);
+  return change(config, collection, (entries) => {
+    let n = 0;
+    for (const e of entries) {
+      if (wanted.has(e.key) && e.state !== state) {
+        e.state = state;
+        n++;
+      }
+    }
+    return { entries, result: n };
+  });
+}
+
+/**
+ * Keep entries: write each to the collection (with a cover) and take it out
+ * of the inbox. One failure doesn't stop the others.
+ * Returns [{ key, ok, title, id } | { key, ok: false, title, error }], in `keys` order.
+ */
+export async function keep({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
+  const file = inboxFile(config, collection);
+  const byKey = new Map((await read(file)).map((e) => [e.key, e]));
+  const library = await libraryIndex(collection);
+  const results = new Map();
+  const gone = new Set(); // keys to take out of the inbox
+  const todo = [];
+
+  for (const key of keys) {
+    const entry = byKey.get(key);
+    const title = entry?.record.title ?? "";
+    if (!entry) {
+      results.set(key, { key, ok: false, title, error: "not in the inbox" });
+      continue;
+    }
+    if (library.has(entry.record)) {
+      results.set(key, { key, ok: false, title, error: "already in your library" });
+      gone.add(key);
+      continue;
+    }
+    const mapped = toValues(collection, entry.record, fieldOverrides(collection, overrides[key]));
+    if (mapped.skip) {
+      results.set(key, { key, ok: false, title, error: `pick a ${mapped.field} for this one (${mapped.skip} isn't one of the options)` });
+      continue;
+    }
+    library.add(entry.record);
+    todo.push({ key, entry, ...mapped });
+  }
+
+  // JSON collections put new items first: add oldest first to end up newest on top
+  todo.sort((a, b) => when(a.entry.record).localeCompare(when(b.entry.record)));
+  const wantCovers = covers && collection.imageField;
+  let done = 0;
+  const images = wantCovers
+    ? await pool(todo, 4, async (t) => {
+      const url = await fetchCover(collection, t.entry.record, env);
+      onProgress(++done, todo.length, t.entry.record.title);
+      return url;
+    })
+    : [];
+
+  const store = new Store(collection);
+  for (const [i, t] of todo.entries()) {
+    if (images[i]) t.values[collection.imageField] = images[i];
+    try {
+      const item = await store.create(t.values, t.body);
+      results.set(t.key, { key: t.key, ok: true, title: t.entry.record.title, id: item.id, cover: Boolean(images[i]) });
+      gone.add(t.key);
+    } catch (e) {
+      results.set(t.key, { key: t.key, ok: false, title: t.entry.record.title, error: e.message });
+    }
+  }
+
+  if (gone.size) await change(config, collection, (entries) => ({ entries: entries.filter((e) => !gone.has(e.key)), result: null }));
+  return keys.map((k) => results.get(k));
+}
+
+/** How many entries wait in each collection's inbox: { [id]: { new, skipped } }. */
+export async function inboxCounts(config) {
+  const out = {};
+  for (const c of config.collections) {
+    const entries = await read(inboxFile(config, c));
+    out[c.id] = { new: entries.filter((e) => e.state === "new").length, skipped: entries.filter((e) => e.state === "skipped").length };
+  }
+  return out;
+}

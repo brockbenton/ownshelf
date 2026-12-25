@@ -90,7 +90,7 @@ export function merge(collection, existing, values) {
   return out;
 }
 
-async function writeAtomic(file, text) {
+export async function writeAtomic(file, text) {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.ownshelf-${randomBytes(6).toString("hex")}.tmp`;
   try {
@@ -105,7 +105,7 @@ async function writeAtomic(file, text) {
 // Writes to one file or folder run one at a time, across every Store for it,
 // so two saves can't read the same JSON array and drop each other's change.
 const queues = new Map();
-function serially(key, fn) {
+export function serially(key, fn) {
   const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
   const tail = run.catch(() => {});
   queues.set(key, tail);

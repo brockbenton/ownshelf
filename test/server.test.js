@@ -89,3 +89,59 @@ test("images: refuses to download from this machine or the LAN", async () => {
   assert.equal(isPrivate("::ffff:10.0.0.1"), true);
   assert.equal(isPrivate("8.8.8.8"), false);
 });
+
+const GOODREADS = `Book Id,Title,Author,ISBN,ISBN13,My Rating,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Exclusive Shelf,My Review,Private Notes
+201,Quiet Harbor,Lin Arden,,,4,,,2017,2026/04/01,2026/04/01,,read,,
+202,The Ninth Kite,Ro Benn,,,0,,,2022,,2026/04/02,,to-read,,
+203,Copper Weather,Sal Imre,,,5,,,2015,2026/04/03,2026/04/03,,read,Short and sharp.,
+`;
+const dataUrl = (text) => `data:text/csv;base64,${Buffer.from(text).toString("base64")}`;
+
+test("server: inbox routes need the token", async () => {
+  for (const [method, p] of [["GET", "books/inbox"], ["POST", "books/inbox/keep"], ["POST", "books/inbox/skip"], ["POST", "books/inbox/unskip"], ["POST", "import"]]) {
+    const res = await fetch(url + "api/" + p, { method, headers: { "Content-Type": "application/json" }, body: method === "POST" ? JSON.stringify({ keys: [] }) : undefined });
+    assert.equal(res.status, 403, `${method} ${p}`);
+  }
+});
+
+test("server: import an upload, then list, skip, unskip and keep from the inbox", async () => {
+  const imported = await api("POST", "import", { file: dataUrl(GOODREADS), name: "goodreads_library_export.csv" });
+  assert.equal(imported.status, 200);
+  const summary = await imported.json();
+  assert.deepEqual([summary.collection, summary.added, summary.suggested], ["books", 3, 2]);
+
+  let entries = await (await api("GET", "books/inbox")).json();
+  assert.deepEqual(entries.map((e) => e.key), ["goodreads:203", "goodreads:201", "goodreads:202"]);
+  assert.deepEqual(entries[2].picks.map((p) => [p.field, p.value, p.fit]), [["shelf", "to-read", ""]]);
+
+  assert.deepEqual(await (await api("POST", "books/inbox/skip", { keys: ["goodreads:201"] })).json(), { changed: 1 });
+  entries = await (await api("GET", "books/inbox")).json();
+  assert.equal(entries.at(-1).state, "skipped");
+  assert.deepEqual(await (await api("POST", "books/inbox/unskip", { keys: ["goodreads:201"] })).json(), { changed: 1 });
+
+  const kept = await api("POST", "books/inbox/keep", {
+    keys: ["goodreads:203", "goodreads:202", "goodreads:missing"],
+    overrides: { "goodreads:202": { shelf: "currently-reading" } },
+    covers: false,
+  });
+  assert.equal(kept.status, 200);
+  const results = await kept.json();
+  assert.deepEqual(results.map((r) => [r.key, r.ok]), [["goodreads:203", true], ["goodreads:202", true], ["goodreads:missing", false]]);
+  assert.match(await readFile(path.join(root, "_books", "the-ninth-kite.md"), "utf8"), /shelf: "currently-reading"/);
+  entries = await (await api("GET", "books/inbox")).json();
+  assert.deepEqual(entries.map((e) => e.key), ["goodreads:201"]);
+});
+
+test("server: inbox and import reject bad input", async () => {
+  assert.equal((await api("POST", "books/inbox/keep", { keys: "goodreads:1" })).status, 400);
+  assert.equal((await api("POST", "books/inbox/keep", { keys: [], overrides: { a: 1 } })).status, 400);
+  assert.equal((await api("POST", "books/inbox/nope", { keys: [] })).status, 404);
+  assert.equal((await api("DELETE", "books/inbox")).status, 405);
+  assert.equal((await api("POST", "import", {})).status, 400);
+  assert.equal((await api("POST", "import", { file: "not a data url" })).status, 400);
+  const unknown = await api("POST", "import", { source: "nope" });
+  assert.equal(unknown.status, 422);
+  assert.match((await unknown.json()).error, /unknown source/);
+  const config = await (await api("GET", "config")).json();
+  assert.ok(config.sources.some((s) => s.id === "goodreads" && s.export && !s.account));
+});
