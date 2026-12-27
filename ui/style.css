@@ -375,9 +375,16 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 
 /* ---------- editor ---------- */
 
-.editor { display: flex; flex-direction: column; max-height: calc(100vh - 50px); overflow: auto; overscroll-behavior: contain; }
+/* header and footer stay put; only the middle scrolls, with its scrollbar inside it */
+.editor { display: flex; flex-direction: column; max-height: calc(100vh - 50px); overflow: hidden; }
 .editor > * { flex-shrink: 0; }
-.editor .sheet-head { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.editor-scroll {
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+}
+.editor .sheet-foot { position: static; }
+#edit-dialog { overflow: hidden; }
+/* thin, quiet scrollbars in every dialog's lists */
+.sheet, .sheet * { scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
 .editor-body { display: flex; gap: 32px; padding: 24px; }
 .editor-image { flex: none; display: flex; flex-direction: column; gap: 12px; width: 184px; }
 .editor-image .art { width: 100%; aspect-ratio: var(--art, 2 / 3); border-radius: 6px; overflow: hidden; box-shadow: var(--cover-shadow); }
