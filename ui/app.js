@@ -886,11 +886,9 @@ function updateInboxBar() {
   // the note under the bar: a message (maybe with undo), or the one shelf picker for many
   const pick = !ib.busy && !skippedView && unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
   const field = pick?.field;
-  // say why, in the export's words: on "to-read", which isn't one of your shelves
+  // the export's own shelves for them ("to-read"…) become "add" items in the menu
   const values = [...new Set(unpicked.flatMap((e) => e.picks.filter((p) => p.field === field).map((p) => p.value)))];
-  const text = pick
-    ? `${n(unpicked.length)} selected ${unpicked.length === 1 ? "is" : "are"} on ${values.map((v) => `“${v}”`).join(" or ")}, which ${values.length === 1 ? "isn't a" : "aren't"} ${field}${values.length === 1 ? "" : "s"} you have`
-    : ib.message;
+  const text = pick ? `${n(unpicked.length)} selected need${unpicked.length === 1 ? "s" : ""} a ${field}` : ib.message;
   $("inbox-status").textContent = text;
   $("inbox-status").className = `status${ib.error && !pick ? " error" : ""}`;
   const showing = ib.group === NEEDS_PICK;
@@ -901,10 +899,12 @@ function updateInboxBar() {
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
-    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` });
+    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
     sel.addEventListener("change", async () => {
+      // adding the export's own shelf fixes just the books on it, when the inbox reloads
+      const ownShelf = sel.value.startsWith(ADD_IT);
       const value = await pickValue(pick, sel);
-      if (!value) return;
+      if (!value || ownShelf) return;
       for (const e of unpicked) {
         if (!e.picks.some((p) => p.field === field)) continue;
         ib.picks.set(e.key, { ...(ib.picks.get(e.key) ?? {}), [field]: value });
@@ -918,16 +918,17 @@ function updateInboxBar() {
 const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
 
 /**
- * A menu of the field's options, plus "add a “to-read” shelf" (the export's
- * own word) and "new shelf…", which add an option to the collection.
+ * A menu of the field's options, plus "add a “to-read” shelf" for each of
+ * the export's own words, and "new shelf…", which add an option to the
+ * collection.
  */
-function pickMenu(p, attrs) {
+function pickMenu(p, attrs, values = [p.value]) {
   const options = state.collection.fields.find((f) => f.name === p.field)?.options ?? p.options;
   return h("select", attrs,
     h("option", { value: "" }, `choose a ${p.field}…`),
     options.map((o) => h("option", { value: o }, o)),
     h("hr"),
-    options.includes(p.value) ? null : h("option", { value: ADD_IT }, `add a “${p.value}” ${p.field}`),
+    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `add a “${v}” ${p.field}`)),
     h("option", { value: ADD_NEW }, `new ${p.field}…`));
 }
 
@@ -937,8 +938,8 @@ function pickMenu(p, attrs) {
  * on. null when nothing was chosen.
  */
 async function pickValue(p, sel) {
-  if (sel.value !== ADD_IT && sel.value !== ADD_NEW) return sel.value;
-  const name = sel.value === ADD_IT ? p.value : prompt(`Name the new ${p.field}. It's added to your ${state.collection.label.toLowerCase()} for good, like the others.`)?.trim();
+  if (!sel.value.startsWith(ADD_IT) && sel.value !== ADD_NEW) return sel.value;
+  const name = sel.value.startsWith(ADD_IT) ? sel.value.slice(ADD_IT.length) : prompt(`Name the new ${p.field}. It's added to your ${state.collection.label.toLowerCase()} for good, like the others.`)?.trim();
   sel.value = "";
   if (!name) return null;
   const c = state.collection;
