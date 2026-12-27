@@ -80,6 +80,7 @@ npx ownshelf import overcast.opml                    # any podcast app: its sett
 npx ownshelf import my_spotify_data.zip              # Spotify: Account → Privacy settings → Download your data
 npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
+npx ownshelf import libation-export.csv              # Audible, through Libation: Export library (or OpenAudible: File → Export to CSV)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
@@ -96,6 +97,8 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Bring your Last.fm history:** in ListenBrainz, open Settings → Import listens and import from Last.fm. It copies your whole scrobble history.
 - **Keep it going:** in Settings → Connect services, connect Spotify, and ListenBrainz records what you play from then on.
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
+
+**Audible** has no export of its own, but two desktop apps that download your library write one. [Libation](https://getlibation.com) (free, open source) exports a CSV that says which audiobooks you've finished and how you rated them: finished ones rank first, and ones you own but haven't started rank low, as do Audible Plus titles and podcasts. OpenAudible's CSV comes in too, though it doesn't say what you've finished. Narrators and an "audiobook" format are kept if your books collection has `narrator` or `format` fields.
 
 Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
