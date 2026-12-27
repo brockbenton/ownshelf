@@ -297,9 +297,25 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 }
 .sheet.wide { width: min(880px, calc(100vw - 32px)); }
 .sheet:focus { outline: none; }
-.sheet[open] { animation: rise 280ms var(--ease); }
-.sheet::backdrop { background: rgb(0 0 0 / 0.45); }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+/* dialogs and the dim behind them fade in and out together, rather than the
+   page snapping dark: closed is the resting state, open the end of the fade */
+.sheet {
+  opacity: 0; transform: translateY(6px) scale(0.99);
+  transition: opacity 200ms var(--ease), transform 240ms var(--ease), overlay 240ms allow-discrete, display 240ms allow-discrete;
+}
+.sheet[open] { opacity: 1; transform: none; }
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0);
+  transition: background-color 240ms var(--ease), overlay 240ms allow-discrete, display 240ms allow-discrete;
+}
+.sheet[open]::backdrop { background: rgb(0 0 0 / 0.32); }
+@starting-style {
+  .sheet[open] { opacity: 0; transform: translateY(6px) scale(0.99); }
+  .sheet[open]::backdrop { background: rgb(0 0 0 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet::backdrop { transition: none; }
+}
 
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px; padding: 0 12px 0 24px; border-bottom: 1px solid var(--rule); margin: 0; }
 .sheet-head h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
