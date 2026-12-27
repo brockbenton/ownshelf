@@ -242,6 +242,7 @@ function openEditor(item, result) {
   renderImage();
   renderFields();
   renderNotes();
+  disarmDelete();
   $("edit-dialog").showModal();
   // only start typing in the title when there's no title yet (adding by hand);
   // otherwise focus the dialog, so a stray key doesn't edit anything
@@ -562,10 +563,27 @@ async function save(ev) {
   }
 }
 
+// Delete asks twice in place: the first click arms the button for a few
+// seconds ("delete for good?"), the second deletes.
+let deleteTimer = null;
+
+function disarmDelete() {
+  clearTimeout(deleteTimer);
+  deleteTimer = null;
+  $("delete").textContent = "delete";
+  $("delete").classList.remove("armed");
+}
+
 async function remove() {
   const c = state.collection;
   const e = state.edit;
-  if (!confirm(`Delete “${e.expect}”? This removes it from your site’s files.`)) return;
+  if (!deleteTimer) {
+    $("delete").textContent = "delete for good?";
+    $("delete").classList.add("armed");
+    deleteTimer = setTimeout(disarmDelete, 4000);
+    return;
+  }
+  disarmDelete();
   try {
     await api("DELETE", `${c.id}/items/${encodeURIComponent(e.id)}?expect=${encodeURIComponent(e.expect ?? "")}`);
     e.dirty = false;
