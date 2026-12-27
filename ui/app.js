@@ -853,9 +853,11 @@ function renderInbox() {
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
   let lined = viewingSkipped();
-  for (const e of ib.entries.filter(match)) {
+  const matching = ib.entries.filter(match);
+  for (const e of matching) {
     if (!lined && e.score < LINE) {
-      rows.push("line");
+      // "not listened to yet" only when it's true of every row below; low scores have other reasons too
+      rows.push(matching.some((x) => x.score < LINE && begun(x.record)) ? "line-low" : "line");
       lined = true;
     }
     rows.push(e);
@@ -897,8 +899,15 @@ function renderInbox() {
 const NOT_YET = { books: "not read yet", films: "not watched yet", tv: "not watched yet", albums: "not listened to yet", podcasts: "not listened to yet", games: "not played yet" };
 const notYet = () => NOT_YET[state.collection.id] ?? "not finished yet";
 
+/** Any sign you've read, watched, played or listened to it. (A start date alone isn't: Apple's is the date added.) */
+const begun = (r) => {
+  const s = r.signals ?? {};
+  return Boolean(r.finished || r.watched || r.listened || r.rating || s.watched || s.liked || s.plays > 0 || s.minutes > 0 || s.scrobbles > 0 || s.playtimeHours > 0);
+};
+
 function inboxRow(e) {
   if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, notYet()));
+  if (e === "line-low") return h("li", { class: "line", role: "separator" }, h("span", {}, "ranked lower, unticked"));
   const ib = state.inbox;
   const r = e.record;
   const skipped = e.state === "skipped";

@@ -69,7 +69,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { accent-color: var(--accent); -webkit-tap-highlight-color: transparent; }
+/* a column the height of the window, so the footer sits at the bottom of short pages */
 body {
+  display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
   margin: 0; background: var(--bg); color: var(--text);
   font: 400 14px/20px var(--font);
   -webkit-font-smoothing: antialiased;
@@ -113,7 +115,10 @@ kbd {
 .site { display: flex; align-items: center; margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .theme { align-self: center; margin-left: -20px; padding: 0 8px; }
 
-main { max-width: 1440px; margin: 0 auto; padding: 40px 32px 96px; }
+main {
+  flex: 1; display: flex; flex-direction: column;
+  width: 100%; max-width: 1440px; margin: 0 auto; padding: 40px 32px 96px; box-sizing: border-box;
+}
 
 /* ---------- buttons and inputs ---------- */
 
@@ -211,6 +216,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 
 .empty { grid-column: 1 / -1; padding: 64px 0; text-align: center; color: var(--text-2); }
 .grid > li.empty { display: block; }
+/* nothing in the collection yet: the message sits in the middle of the free space */
+.grid:has(> li.empty:only-child) { flex: 1; display: flex; align-items: center; justify-content: center; }
+.grid > li.empty:only-child { padding-bottom: 96px; }
 .empty b { display: block; margin-bottom: 4px; font-size: 17px; font-weight: 600; color: var(--text); }
 .link-btn.inline { font-size: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
