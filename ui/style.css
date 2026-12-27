@@ -383,6 +383,14 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
 }
 .editor .sheet-foot { position: static; }
+/* no hard lines: while there's more to scroll to that way (set by the
+   script), a soft shadow that content slides under, and nothing at the ends */
+.editor .sheet-head, .editor .sheet-foot {
+  position: relative; z-index: 1; border-color: transparent;
+  transition: box-shadow 180ms var(--ease);
+}
+.editor.more-above .sheet-head { box-shadow: 0 10px 14px -12px rgb(0 0 0 / 0.35); }
+.editor.more-below .sheet-foot { box-shadow: 0 -10px 14px -12px rgb(0 0 0 / 0.35); }
 #edit-dialog { overflow: hidden; }
 /* thin, quiet scrollbars in every dialog's lists */
 .sheet, .sheet * { scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }

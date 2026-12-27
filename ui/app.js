@@ -1445,6 +1445,23 @@ $("edit-form").addEventListener("submit", save);
 $("delete").addEventListener("click", remove);
 for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", closeEditor);
 $("edit-dialog").addEventListener("cancel", (ev) => { ev.preventDefault(); closeEditor(); }); // esc
+
+// The editor's header and footer lines show only while there's more to
+// scroll to on that side, so content passing under them never meets a hard
+// line, and at either end there's no line at all.
+{
+  const scroller = document.querySelector(".editor-scroll");
+  const form = $("edit-form");
+  const edges = () => {
+    const { scrollTop, scrollHeight, clientHeight } = scroller;
+    form.classList.toggle("more-above", scrollTop > 1);
+    form.classList.toggle("more-below", scrollTop + clientHeight < scrollHeight - 1);
+  };
+  scroller.addEventListener("scroll", edges, { passive: true });
+  new ResizeObserver(edges).observe(scroller);
+  // the content changes size as fields and notes render
+  new MutationObserver(() => requestAnimationFrame(edges)).observe(scroller, { childList: true, subtree: true });
+}
 /** Close on a backdrop click, but not when a drag (like selecting text) started inside and ended outside. */
 function onBackdrop(dialog, close) {
   let downOnBackdrop = false;
