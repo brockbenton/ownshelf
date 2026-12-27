@@ -199,7 +199,8 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
     ? await pool(todo, 4, async (t) => {
       // the cover the inbox already showed, when there is one
     const rec = t.entry.cover?.image && !t.entry.record.image ? { ...t.entry.record, image: t.entry.cover.image } : t.entry.record;
-    const url = await fetchCover(collection, rec, env);
+    // the inbox looked and found none: don't search again
+    const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
       onProgress(++done, todo.length, t.entry.record.title);
       return url;
     })
@@ -228,11 +229,11 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
  * thumb }, or null for none found) so each is looked up once; keeping reuses
  * it. Returns { [key]: thumb URL or "" }.
  */
-export async function coversFor({ config, env = {}, collection, keys, find = findCover }) {
+export async function coversFor({ config, env = {}, collection, keys, find = findCover, at = 6 }) {
   const file = inboxFile(config, collection);
   const byKey = new Map((await read(file)).map((e) => [e.key, e]));
   const found = new Map();
-  await pool(keys.filter((k) => byKey.has(k)), 6, async (key) => {
+  await pool(keys.filter((k) => byKey.has(k)), at, async (key) => {
     const e = byKey.get(key);
     if (e.cover !== undefined) return found.set(key, e.cover);
     const r = e.record;
@@ -260,11 +261,13 @@ export async function coversFor({ config, env = {}, collection, keys, find = fin
 }
 
 const lookups = new Map();
+const WARM = 40; // rows warmed up ahead; about a screen and a half
 const warming = new Set();
 
 /**
- * Look up covers for the whole inbox in the background, best rows first, so
- * they're there before you scroll to them. One run per collection at a time;
+ * Look up covers for the top of the inbox in the background, so they're there
+ * when it opens. Gently: the catalogs limit how often they can be asked, and
+ * the page asks for whatever you scroll to. One run per collection at a time;
  * it stops early if lookups keep failing.
  */
 export async function warmCovers({ config, env = {}, collection, find = findCover }) {
@@ -273,12 +276,14 @@ export async function warmCovers({ config, env = {}, collection, find = findCove
   warming.add(file);
   try {
     const keys = sortEntries(await read(file))
-      .filter((e) => e.state === "new" && e.cover === undefined && !e.record.image)
+      .filter((e) => e.state === "new")
+      .slice(0, WARM)
+      .filter((e) => e.cover === undefined && !e.record.image)
       .map((e) => e.key);
     let misses = 0;
-    for (let i = 0; i < keys.length && misses < 3; i += 12) {
-      const chunk = keys.slice(i, i + 12);
-      const got = await coversFor({ config, env, collection, keys: chunk, find });
+    for (let i = 0; i < keys.length && misses < 3; i += 6) {
+      const chunk = keys.slice(i, i + 6);
+      const got = await coversFor({ config, env, collection, keys: chunk, find, at: 2 });
       misses = chunk.every((k) => !got[k]) ? misses + 1 : 0;
     }
   } catch {

@@ -98,6 +98,7 @@ function stamp(data, c) {
 
 async function boot() {
   state.config = await api("GET", "config");
+  $("version").textContent = state.config.version ? `v${state.config.version}` : "";
   $("site").textContent = state.config.site;
   const tabs = $("tabs");
   for (const c of state.config.collections) {
@@ -921,7 +922,9 @@ function updateInboxBar() {
   const action = pick
     ? { label: showing ? "show everything" : "show them", run: () => { ib.group = showing ? null : NEEDS_PICK; renderInbox(); } }
     : ib.action;
-  fill($("inbox-action"), action ? h("button", { type: "button", class: "link-btn", onclick: action.run }, action.label) : null);
+  fill($("inbox-action"),
+    action ? h("button", { type: "button", class: "link-btn", onclick: action.run }, action.label) : null,
+    !pick && text && !ib.busy ? h("button", { type: "button", class: "close-note", "aria-label": "close", onclick: () => inboxMessage("") }, "×") : null);
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
@@ -989,10 +992,16 @@ async function pickValue(p, sel) {
   }
 }
 
+// Messages close with ×, and on their own after a while, unless they're
+// errors or progress. One with undo stays longer.
+let messageTimer = null;
+
 function inboxMessage(text, error = false, action = null) {
+  clearTimeout(messageTimer);
   state.inbox.message = text;
   state.inbox.error = error;
   state.inbox.action = action;
+  if (text && !error && !state.inbox.busy) messageTimer = setTimeout(() => inboxMessage(""), action ? 12000 : 5000);
   updateInboxBar();
 }
 
@@ -1057,7 +1066,7 @@ async function keepSelected() {
   const STEP = 4; // small batches, so progress shows while covers download
   try {
     for (let i = 0; i < keys.length && c === state.collection; i += STEP) {
-      inboxMessage(`keeping ${Math.min(i + STEP, keys.length).toLocaleString()} of ${keys.length.toLocaleString()}…`);
+      inboxMessage(`keeping ${keys.length.toLocaleString()}… ${i ? `${i.toLocaleString()} done` : ""}`.trim());
       const part = keys.slice(i, i + STEP);
       const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, ib.picks.get(k)]));
       const results = await api("POST", `${c.id}/inbox/keep`, { keys: part, overrides });
@@ -1066,6 +1075,7 @@ async function keepSelected() {
       kept += ok.size;
       ib.entries = ib.entries.filter((e) => !ok.has(e.key));
       for (const k of ok) ib.selected.delete(k);
+      renderInbox(); // kept rows leave as each batch lands
     }
     const failed = ib.errors.size;
     ib.busy = false;

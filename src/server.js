@@ -14,6 +14,8 @@ import { listInbox, keep, setState, coversFor, warmCovers } from "./inbox.js";
 import { SOURCES } from "./sources/index.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
+// for the admin's footer
+const { version } = JSON.parse(await readFile(path.join(UI, "..", "package.json"), "utf8"));
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
@@ -208,6 +210,7 @@ async function attachImage(collection, values, image) {
 function publicConfig(config, env) {
   return {
     site: path.basename(config.root),
+    version,
     collections: config.collections.map((c) => {
       const chosen = pick(c.catalog, env);
       return {

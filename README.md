@@ -225,7 +225,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 - **Local only.** The admin listens on `127.0.0.1`, answers only requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it.
 - **Your folder only.** It never reads or writes outside your site folder.
 - **Imports stay private until you keep them.** The import inbox lives in `.ownshelf/`, which `init` adds to `.gitignore`.
-- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up a cover for each row as it scrolls into view, once, and remembers it. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
 - **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
 - **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
 

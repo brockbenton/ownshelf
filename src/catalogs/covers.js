@@ -21,9 +21,20 @@ function sameTitle(candidate, wanted) {
 
 // ---------- books ----------
 
+// Apple's search allows about 20 requests a minute and answers 403 past
+// that: rest it for a minute and let the other sources answer meanwhile.
+let appleRestUntil = 0;
+
 async function appleBooks({ title, creator }) {
+  if (Date.now() < appleRestUntil) throw new Error("apple books is resting");
   const term = [title, creator].filter(Boolean).join(" ");
-  const data = await getJson(`https://itunes.apple.com/search?${new URLSearchParams({ term, entity: "ebook", limit: "40" })}`);
+  let data;
+  try {
+    data = await getJson(`https://itunes.apple.com/search?${new URLSearchParams({ term, entity: "ebook", limit: "40" })}`);
+  } catch (err) {
+    if (/HTTP (403|429)/.test(err.message)) appleRestUntil = Date.now() + 60_000;
+    throw err;
+  }
   return (data.results ?? [])
     .filter((r) => r.artworkUrl100 && sameTitle(r.trackName, title) && !(JUNK.test(r.trackName) && !JUNK.test(title)))
     // the edition most people bought is almost always the real one
@@ -151,15 +162,22 @@ export async function findCover(catalog, query, env) {
   if (!query.title || !sources.length) return null;
   const NONE = new Error("no cover");
   try {
-    return await Promise.any(sources.map(async (s) => {
+    return await within(6000, Promise.any(sources.map(async (s) => {
       const [best] = await s(query, env);
       if (!best) throw NONE;
       return best;
-    }));
+    })));
   } catch (err) {
     if (err.errors?.every((e) => e === NONE)) return null;
     throw err.errors?.find((e) => e !== NONE) ?? err;
   }
+}
+
+/** The promise, or a rejection after ms: a slow source shouldn't hold things up. */
+export function within(ms, promise) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), ms); })])
+    .finally(() => clearTimeout(timer));
 }
 
 /** catalog: the collection's catalog name. Sources that fail are skipped. */

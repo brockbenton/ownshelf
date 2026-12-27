@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { Store, clean } from "../store.js";
 import { saveImage } from "../images.js";
-import { findCovers } from "../catalogs/covers.js";
+import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
 import { KINDS, readFileSource, fetchAccountSource } from "../sources/index.js";
 import { isBacklog } from "../sources/score.js";
@@ -151,9 +151,16 @@ export async function pool(items, size, fn) {
 
 /** Try the record's own image, then catalog candidates, until one downloads. Returns the site URL or null. */
 export async function fetchCover(collection, rec, env) {
-  const candidates = await findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "" }, env).catch(() => []);
-  const urls = candidates.map((c) => c.image);
-  if (rec.image) urls.unshift(rec.image);
+  // a cover the export (or the inbox) already found needs no search
+  if (rec.image) {
+    try {
+      return await saveImage(collection, rec.image, rec.title);
+    } catch {
+      // gone or broken: search below
+    }
+  }
+  const candidates = await within(8000, findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "" }, env)).catch(() => []);
+  const urls = candidates.map((c) => c.image).filter((u) => u !== rec.image);
   if (collection.catalog === "openlibrary" && rec.isbn) urls.push(`https://covers.openlibrary.org/b/isbn/${rec.isbn}-L.jpg?default=false`);
   for (const url of urls.slice(0, 4)) {
     try {
