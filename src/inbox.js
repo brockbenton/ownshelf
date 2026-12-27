@@ -89,15 +89,69 @@ function fieldOverrides(collection, override = {}) {
  * fit, and `blocked` ({ reason, hint }) for ones with no place here. Sorted.
  */
 export async function listInbox(config, collection) {
-  const entries = await read(inboxFile(config, collection));
+  let entries = await read(inboxFile(config, collection));
+  const library = await libraryIndex(collection);
+  // books added since they were imported (by hand, or from another export) have no business here
+  const stale = new Set(entries.filter((e) => e.state === "new" && !appends(collection, e.record) && library.has(e.record)).map((e) => e.key));
+  if (stale.size) {
+    entries = await change(config, collection, (all) => {
+      const left = all.filter((e) => !stale.has(e.key));
+      return { entries: left, result: left };
+    });
+  }
   const status = statusField(collection);
-  return sortEntries(entries).map((e) => {
-    // adds notes to a book you have: nothing to pick
-    if (e.into) return { ...e, picks: [] };
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  const folded = foldedNotes(collection, entries);
+  const notesOf = new Map([...folded].map(([note, book]) => [book, byKey.get(note)]));
+  return sortEntries(entries).filter((e) => !folded.has(e.key)).map((e) => {
+    if (appends(collection, e.record)) {
+      // adds notes to a book you have: one line saying so, and nothing to pick
+      const item = library.find(e.record)?.item;
+      const { into, ...rest } = e;
+      if (item) return { ...rest, into: { title: item.data[collection.titleField] }, reasons: [appendReason(e.record)], picks: [] };
+      e = rest;
+    }
     const blocked = blockedFor(collection, e.record);
     const picks = blocked ? [] : picksFor(collection, e.record);
-    return { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)) };
+    const out = { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)) };
+    // its highlights, waiting too, come with it
+    const notes = notesOf.get(e.key);
+    if (notes) Object.assign(out, { reasons: [...(e.reasons ?? []), appendReason(notes.record)], withNotes: notes.key });
+    return out;
   });
+}
+
+const appendReason = (rec) => SOURCES.find((x) => x.id === rec.source)?.appendReason?.(rec) ?? "add to your notes";
+
+// "Field Notes: A Year Outside" and "Field Notes" are the same book
+const bookKeys = (rec) => [...new Set([norm(rec.title), norm(String(rec.title ?? "").split(/:\s/)[0])])].filter(Boolean);
+
+/**
+ * Notes for a book (Kindle highlights) waiting beside that book's own entry
+ * (from the Kindle library, Audible…): they show and go as one row, the
+ * book's, when both are waiting (or both skipped). Returns Map(notes key → book key).
+ */
+export function foldedNotes(collection, entries) {
+  // skipped together, they come back together
+  const books = new Map();
+  for (const e of entries) {
+    if (appends(collection, e.record)) continue;
+    for (const k of bookKeys(e.record)) if (!books.has(`${e.state}|${k}`)) books.set(`${e.state}|${k}`, e.key);
+  }
+  const out = new Map();
+  for (const e of entries) {
+    if (!appends(collection, e.record)) continue;
+    const book = bookKeys(e.record).map((k) => books.get(`${e.state}|${k}`)).find(Boolean);
+    if (book) out.set(e.key, book);
+  }
+  return out;
+}
+
+/** The keys with the notes folded into them added, for keeping or skipping a row. */
+function withFolded(collection, entries, keys) {
+  const wanted = new Set(keys);
+  const more = [...foldedNotes(collection, entries)].filter(([note, book]) => wanted.has(book) && !wanted.has(note)).map(([note]) => note);
+  return [...keys, ...more];
 }
 
 /**
@@ -277,13 +331,15 @@ export async function boostInbox({ config, collection, source, records, dryRun =
 
 /** Mark entries skipped ("skipped") or back to "new". Returns how many changed. */
 export function setState(config, collection, keys, state) {
-  const wanted = new Set(keys);
+  const asked = new Set(keys);
   return change(config, collection, (entries) => {
+    // a book's row takes its waiting highlights with it
+    const wanted = new Set(withFolded(collection, entries, keys));
     let n = 0;
     for (const e of entries) {
       if (wanted.has(e.key) && e.state !== state) {
         e.state = state;
-        n++;
+        if (asked.has(e.key)) n++;
       }
     }
     return { entries, result: n };
@@ -297,15 +353,18 @@ export function setState(config, collection, keys, state) {
  */
 export async function keep({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
   const file = inboxFile(config, collection);
-  const byKey = new Map((await read(file)).map((e) => [e.key, e]));
+  const entries = await read(file);
+  const byKey = new Map(entries.map((e) => [e.key, e]));
   const library = await libraryIndex(collection);
   const results = new Map();
+  // a book's row brings its waiting highlights; they're answered for under the book's key
+  const all = withFolded(collection, entries, keys);
   const gone = new Set(); // keys to take out of the inbox
   const todo = [];
   const notes = []; // entries that add notes to a book, once the books are in
 
   // notes for books go last, so a book kept alongside them is there to take them
-  const order = [...keys].sort((a, b) => (appends(collection, byKey.get(a)?.record ?? {}) ? 1 : 0) - (appends(collection, byKey.get(b)?.record ?? {}) ? 1 : 0));
+  const order = [...all].sort((a, b) => (appends(collection, byKey.get(a)?.record ?? {}) ? 1 : 0) - (appends(collection, byKey.get(b)?.record ?? {}) ? 1 : 0));
   for (const key of order) {
     const entry = byKey.get(key);
     const title = entry?.record.title ?? "";
@@ -478,7 +537,9 @@ export async function warmCovers({ config, env = {}, collection, find = findCove
 export async function inboxCounts(config) {
   const out = {};
   for (const c of config.collections) {
-    const entries = await read(inboxFile(config, c));
+    // highlights shown on their book's row aren't rows of their own
+    const folded = foldedNotes(c, await read(inboxFile(config, c)));
+    const entries = (await read(inboxFile(config, c))).filter((e) => !folded.has(e.key));
     out[c.id] = { new: entries.filter((e) => e.state === "new").length, skipped: entries.filter((e) => e.state === "skipped").length };
   }
   return out;

@@ -10,7 +10,7 @@ import { normalize } from "../../src/config.js";
 import { STARTER } from "../../src/init.js";
 import { Store } from "../../src/store.js";
 import { runImport } from "../../src/import/index.js";
-import { listInbox, keep, withSection } from "../../src/inbox.js";
+import { listInbox, keep, setState, inboxCounts, withSection } from "../../src/inbox.js";
 
 const fixturePath = (name) => fileURLToPath(new URL(`../fixtures/kindle/${name}`, import.meta.url));
 const fixture = (name) => readFile(fixturePath(name));
@@ -162,20 +162,48 @@ test("kindle highlights: for books you have, the inbox offers to add them to you
   assert.match(body, /^My thoughts\.\n\n/);
 });
 
-test("kindle: a book and its highlights kept together end up as one book with the highlights", async () => {
+test("kindle: a book and its highlights waiting together are one row, kept or skipped as one", async () => {
   const { config, books, store } = await site();
   await runImport({ config, file: fixturePath("ownshelf-kindle.json") });
   await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json") });
-  const entries = await listInbox(config, books);
-  const highlights = entries.find((e) => e.key === "kindle-highlights:B0KEXAMPL1");
-  assert.equal(highlights.into, undefined, "the book isn't in the library yet");
-  // highlights first in the list: keeping still puts the book in before them
-  const results = await keep({ config, collection: books, keys: [highlights.key, "kindle-library:B0KEXAMPL1"], covers: false });
-  assert.deepEqual(results.map((x) => x.ok), [true, true]);
-  const salt = (await store.list()).filter((i) => i.data.title === "The Salt Road");
+  let entries = await listInbox(config, books);
+  // one row for The Salt Road: the book's, saying its highlights come too
+  const salt = entries.filter((e) => e.record.title === "The Salt Road");
   assert.equal(salt.length, 1);
-  assert.equal(salt[0].data.shelf, "read");
-  assert.match(salt[0].body, /^## Highlights\n\n> Salt keeps/);
+  assert.equal(salt[0].key, "kindle-library:B0KEXAMPL1");
+  assert.equal(salt[0].withNotes, "kindle-highlights:B0KEXAMPL1");
+  assert.deepEqual(salt[0].reasons, ["finished", "add 3 highlights to your notes"]);
+  assert.ok(!entries.some((e) => e.key === "kindle-highlights:B0KEXAMPL1"));
+  // highlights for a book that isn't waiting keep their own row
+  assert.ok(entries.some((e) => e.key === "kindle-highlights:B0KEXAMPL7"));
+  assert.equal((await inboxCounts(config)).books.new, entries.length);
+
+  // skipping the row skips both; bringing it back brings both
+  assert.equal(await setState(config, books, [salt[0].key], "skipped"), 1);
+  entries = await listInbox(config, books);
+  assert.deepEqual(entries.filter((e) => e.record.title === "The Salt Road").map((e) => [e.key, e.state]), [["kindle-library:B0KEXAMPL1", "skipped"]]);
+  await setState(config, books, [salt[0].key], "new");
+
+  const results = await keep({ config, collection: books, keys: [salt[0].key], covers: false });
+  assert.deepEqual(results.map((x) => [x.key, x.ok]), [["kindle-library:B0KEXAMPL1", true]]);
+  const kept = (await store.list()).filter((i) => i.data.title === "The Salt Road");
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].data.shelf, "read");
+  assert.match(kept[0].body, /^## Highlights\n\n> Salt keeps/);
+  assert.ok(!(await listInbox(config, books)).some((e) => e.record.title === "The Salt Road"), "both left the inbox");
+});
+
+test("inbox: a book added since it was imported leaves the inbox; its highlights offer to go into it", async () => {
+  const { config, books, store } = await site();
+  await runImport({ config, file: fixturePath("ownshelf-kindle.json") });
+  await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json") });
+  await store.create({ title: "The Salt Road", author: "Lune Okafor", shelf: "read" }, "Mine.");
+  const entries = await listInbox(config, books);
+  assert.deepEqual(entries.filter((e) => e.record.title === "The Salt Road").map((e) => [e.key, e.into, e.reasons]), [
+    ["kindle-highlights:B0KEXAMPL1", { title: "The Salt Road" }, ["add 3 highlights to your notes"]],
+  ]);
+  // and it's gone from the file, not just hidden
+  assert.equal((await inboxCounts(config)).books.new, entries.length);
 });
 
 test("kindle highlights: a book you don't have comes in as a new book with them as its notes", async () => {
