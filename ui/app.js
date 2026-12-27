@@ -1252,40 +1252,31 @@ function renderCatalogNote() {
 
 // ---------- import: drop an export, or fetch an account ----------
 
-/** Sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
-const sourcesFor = (collection) => state.config.sources.filter((s) =>
+/** Files the admin can take. Accounts (Bandcamp, ListenBrainz…) are command-line only: `ownshelf import <name> --user …`. */
+const fileSources = () => state.config.sources.filter((s) => !s.account);
+
+/** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
+const sourcesFor = (collection) => fileSources().filter((s) =>
   !collection || !collection.kind || !s.kinds.length || s.kinds.includes(collection.kind));
 
 /**
- * Where an import can come from, as a grid of tiles: a file source opens the
- * file picker, an account fetches. Only the sources that fit `collection`,
- * with a link to show the rest.
+ * Where an import can come from, as a grid of tiles that each open the file
+ * picker. Only the sources that fit `collection`, with a link to show the rest.
  */
 function sourceTiles(collection, { all = false } = {}) {
   const fits = sourcesFor(collection);
-  const list = all ? state.config.sources : fits;
+  const list = all ? fileSources() : fits;
   const wrap = h("div", { class: "sources" });
-  const tile = (s) => {
-    const waiting = s.account && !s.ready;
-    const line = s.account
-      ? (waiting ? `add ${s.needs.join(" and ")} to .env` : "fetch from your account")
-      : s.export;
-    return h("button", {
-      type: "button", class: `source${waiting ? " waiting" : ""}`,
-      title: s.account ? (waiting ? `${s.label} needs ${s.needs.join(" and ")} in .env, or --user on the command line` : `import from ${s.label}`) : `${s.label}: ${s.export}`,
-      "aria-disabled": waiting ? "true" : null,
-      onclick: () => {
-        if (waiting) return;
-        // a plain CSV fits any collection, so it goes in this one
-        const into = (!s.kinds.length && collection?.id) || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
-        if (s.account) return sendImport({ source: s.id, into });
-        pickInto = into;
-        $("pick-file").click();
-      },
-    }, h("b", {}, s.label), h("span", {}, line));
-  };
+  const tile = (s) => h("button", {
+    type: "button", class: "source", title: `${s.label}: ${s.export}`,
+    onclick: () => {
+      // a plain CSV fits any collection, so it goes in this one
+      pickInto = (!s.kinds.length && collection?.id) || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+      $("pick-file").click();
+    },
+  }, h("b", {}, s.label), h("span", {}, s.export));
   wrap.append(h("div", { class: "source-grid" }, list.map(tile)));
-  const more = state.config.sources.length - fits.length;
+  const more = fileSources().length - fits.length;
   if (!all && more > 0) {
     wrap.append(h("button", { type: "button", class: "link-btn more-sources", onclick: () => wrap.replaceWith(sourceTiles(collection, { all: true })) },
       `show all sources (${more} more)`));
@@ -1295,10 +1286,9 @@ function sourceTiles(collection, { all = false } = {}) {
 
 let pickInto; // the collection a tile's file goes in, if it chose one
 
-/** The import button: pick a file straight away, unless there are accounts to offer too. */
+/** The import button: the dialog, with where to get each export and a place to drop it. */
 function startImport() {
-  if (state.config.sources.some((s) => s.account)) openImport();
-  else $("pick-file").click();
+  openImport();
 }
 
 let pendingImport = null; // a file that needs a collection picked before it can go in
