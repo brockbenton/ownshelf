@@ -201,7 +201,7 @@ const EDITION = /\s*[([][^)\]]*\b(deluxe|remaster(ed)?|expanded|anniversary|bonu
 const albumKey = (rec) => `${norm(rec.creator)}|${norm(String(rec.title ?? "").replace(EDITION, "").replace(/\s+-\s+(single|ep)$/i, ""))}`;
 
 /**
- * Plays from a listening service (ListenBrainz, Last.fm) on entries already
+ * Plays from a listening service (ListenBrainz) on entries already
  * in the inbox from other sources, matched by MusicBrainz id, then by artist
  * and album. Adds nothing new. Returns { matched, raised } counts.
  */

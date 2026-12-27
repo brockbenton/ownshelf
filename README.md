@@ -79,7 +79,6 @@ npx ownshelf import letterboxd-export.zip            # Letterboxd: Settings → 
 npx ownshelf import overcast.opml                    # any podcast app: its settings → Export OPML (Overcast: Account → All data)
 npx ownshelf import my_spotify_data.zip              # Spotify: Account → Privacy settings → Download your data
 npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
-npx ownshelf import bandcamp --user <name>           # your public Bandcamp collection (or BANDCAMP_USER in .env)
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
@@ -92,14 +91,13 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 
 **Apple Music** (or iTunes on Windows) exports your library as `Library.xml`. Songs are grouped into albums, ranked by how often you've played them, with your ratings counted too. An album with only one song in your library ranks low. Podcast episodes go to your podcasts inbox; films, TV, music videos and voice memos are left out. Without a Mac, you can request your Apple Media Services data at privacy.apple.com, but ownshelf doesn't read that yet.
 
-**Bandcamp** collections are public, so there's nothing to export: `import bandcamp --user <name>` reads `bandcamp.com/<name>`, every page of it. Albums you bought rank high, and higher still when you wrote why you bought them (that becomes your notes). Tracks bought on their own rank low. A download and a vinyl of the same album come in once. Set `BANDCAMP_USER` in `.env` to skip `--user`.
-
 **ListenBrainz** is a free, open record of what you listen to, run by MetaBrainz (the nonprofit behind MusicBrainz). Its stats are public, so `import listenbrainz --user <name>` needs no key. You get your most played albums of all time, ranked against each other: your top tenth ranks highest, and albums you've played fewer than 5 times are left out. ListenBrainz keeps stats for your top 1,000 albums, and it recalculates them now and then, so a new account may need to wait a day.
 
 - **Bring your Last.fm history:** in ListenBrainz, open Settings → Import listens and import from Last.fm. It copies your whole scrobble history.
 - **Keep it going:** in Settings → Connect services, connect Spotify, and ListenBrainz records what you play from then on.
-- **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music, Bandcamp or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
-- **Last.fm:** since 1 December 2026, a Last.fm API key needs a Pro subscription. With Pro, set `LASTFM_API_KEY` and `LASTFM_USER` in `.env` and run `import lastfm` (or `import lastfm --boost`). Without Pro, import your Last.fm history into ListenBrainz instead. Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+- **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
+
+Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
 **Everything lands in an inbox first.** An export holds years of history, and not all of it belongs on your site. Import prints something like "42 new in the books inbox (18 suggested), 3 already in your library", and the collection gets an **inbox** tab in the admin:
 

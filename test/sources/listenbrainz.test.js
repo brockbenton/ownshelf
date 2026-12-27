@@ -12,7 +12,6 @@ import { listInbox } from "../../src/inbox.js";
 
 paging.size = 4;
 const fixture = async (name) => JSON.parse(await readFile(new URL(`../fixtures/${name}`, import.meta.url), "utf8"));
-const KEY = "0123456789abcdef0123456789abcdef";
 
 /** A stand-in for fetch that answers each request with the next response, and records the URLs. */
 function stub(responses) {
@@ -27,7 +26,6 @@ function stub(responses) {
 }
 
 const lbPages = async () => [await fixture("listenbrainz/release-groups-0.json"), await fixture("listenbrainz/release-groups-1.json")];
-const fmPages = async () => [await fixture("lastfm/topalbums-1.json"), await fixture("lastfm/topalbums-2.json")];
 
 test("listenbrainz: pages by offset until plays run below 5, and maps release groups", async () => {
   const { http, calls } = stub(await lbPages());
@@ -78,48 +76,12 @@ test("listenbrainz: stats not calculated yet, unknown users, and a token when th
   assert.equal(calls[0].headers.Authorization, "Token tok");
 });
 
-test("lastfm: pages user.getTopAlbums and maps albums, without the placeholder star", async () => {
-  const { http, calls } = stub(await fmPages());
-  const { records, source } = await fetchAccountSource("lastfm", { LASTFM_API_KEY: KEY, LASTFM_USER: "tidylistener" }, { http });
-  assert.equal(calls.length, 2);
-  const u = new URL(calls[1].url);
-  assert.deepEqual([u.searchParams.get("method"), u.searchParams.get("period"), u.searchParams.get("page"), u.searchParams.get("user")], ["user.gettopalbums", "overall", "2", "tidylistener"]);
-  assert.deepEqual(records.map((r) => [r.title, r.creator, r.signals.plays]), [
-    ["Harbor Lights", "The Paper Wolves", 800],
-    ["Glass Season", "Mira Solano", 210],
-    ["Coastline Sessions", "Various Artists", 40],
-    ["Copper Kettle", "Quill & Ember", 7],
-  ]);
-  const [harbor, glass, coast, copper] = records;
-  assert.deepEqual(harbor.extra, { musicbrainz_id: "00000000-0000-4000-8000-0000000b0001" });
-  assert.equal(harbor.image, "https://lastfm.freetls.fastly.net/i/u/1/extralarge.png");
-  assert.equal(glass.sourceId, "name:mira solano|glass season");
-  assert.equal(coast.image, "");
-  assert.equal(copper.image, "");
-  assert.deepEqual(scoreRecord(source, harbor), { score: 0.95, reasons: ["among your most played", "800 plays"] });
-});
-
-test("lastfm: a key Last.fm won't take says to use ListenBrainz, and the key never shows", async () => {
-  const pro = await fixture("lastfm/error-pro.json");
-  const env = { LASTFM_API_KEY: KEY, LASTFM_USER: "me" };
-  await assert.rejects(fetchAccountSource("lastfm", env, { http: stub([pro]).http }), (e) => {
-    assert.match(e.message, /Last\.fm now needs a Pro subscription for API keys; use ListenBrainz instead/);
-    assert.ok(!e.message.includes(KEY));
-    return true;
-  });
-  // even when Last.fm or the network repeats the URL, key and all
-  const echo = { error: 8, message: `Operation failed for https://ws.audioscrobbler.com/2.0/?api_key=${KEY}` };
-  await assert.rejects(fetchAccountSource("lastfm", env, { http: stub([echo]).http }), (e) => !e.message.includes(KEY) && /Operation failed/.test(e.message));
-  await assert.rejects(fetchAccountSource("lastfm", env, { http: stub([new TypeError(`fetch failed for ?api_key=${KEY}`)]).http }), (e) => !e.message.includes(KEY) && /couldn't reach Last\.fm/.test(e.message));
-  await assert.rejects(fetchAccountSource("lastfm", { LASTFM_USER: "me" }), /needs LASTFM_API_KEY in \.env/);
-});
-
 test("boost: play counts land on albums already in the inbox, by MusicBrainz id then by name, and nothing new comes in", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "ownshelf-boost-"));
   try {
     const config = normalize(structuredClone(STARTER), root);
     const albums = config.collections.find((c) => c.id === "albums");
-    // what's waiting: a CSV of albums (no MusicBrainz ids), with one carrying an id as Bandcamp or Apple might
+    // what's waiting: a CSV of albums (no MusicBrainz ids), with one carrying an id as Apple Music might
     const csv = path.join(root, "albums.csv");
     await writeFile(csv, "Title,Artist\nHarbor Lights,The Paper Wolves\nNorthbound,Halcyon Drift\nglass season,MIRA SOLANO\nNot Scrobbled,Nobody\n");
     await runImport({ config, file: csv, into: "albums" });

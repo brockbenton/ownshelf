@@ -1259,7 +1259,7 @@ function renderCatalogNote() {
 
 // ---------- import: drop an export, or fetch an account ----------
 
-/** Files the admin can take. Accounts (Bandcamp, ListenBrainz…) are command-line only: `ownshelf import <name> --user …`. */
+/** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
 const fileSources = () => state.config.sources.filter((s) => !s.account);
 
 /** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
