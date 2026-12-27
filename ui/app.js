@@ -190,8 +190,12 @@ async function runSearch() {
   if (!q) return $("results").replaceChildren();
   $("source").textContent = `searching ${c.catalog.name}…`;
   try {
-    const { source, results, corrected } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { source, results, corrected, tooShort } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
+    if (tooShort) {
+      $("source").textContent = `keep typing: ${source} needs ${tooShort} letters`;
+      return $("results").replaceChildren();
+    }
     // a misspelling that found nothing gets searched as Wikipedia would spell it
     $("source").textContent = corrected ? `${results.length} from ${source} for “${corrected}”, nothing for “${q}”` : `${results.length} from ${source}`;
     $("results").replaceChildren(...results.map((r) => h("li", {},

@@ -43,6 +43,9 @@ export async function search(name, query, env, options = {}) {
   if (!chosen.catalog.ready(env)) throw new CatalogError(chosen.note);
   const q = String(query ?? "").trim().slice(0, 200);
   if (!q) return { source: chosen.name, results: [] };
+  // too short for this catalog: no request, and the admin says to keep typing
+  const min = chosen.catalog.minLength ?? 1;
+  if (q.length < min) return { source: chosen.name, results: [], tooShort: min };
   const key = `${chosen.name}\n${options.language ?? ""}\n${q.toLowerCase().replace(/\s+/g, " ")}`;
   const hit = recent.get(key);
   if (hit && Date.now() - hit.at < searchCache.ttl) return remember(key, hit.value);

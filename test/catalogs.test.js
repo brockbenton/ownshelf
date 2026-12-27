@@ -136,3 +136,10 @@ test("search: a repeat search is answered from memory; an empty one isn't rememb
   assert.ok(calls > before, "an empty answer is asked again");
   searchCache.clear();
 });
+
+test("search: a query shorter than the catalog takes isn't sent", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({ docs: [] }); });
+  assert.deepEqual(await search("openlibrary", "ab", {}), { source: "openlibrary", results: [], tooShort: 3 });
+  assert.equal(calls, 0);
+});
