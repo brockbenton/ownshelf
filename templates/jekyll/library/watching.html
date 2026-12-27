@@ -11,6 +11,8 @@ permalink: /library/watching/
 {% assign watching = site.data.tv | default: none | where: "status", "watching" | sort: "started" | reverse %}
 {% assign seen = site.data.tv | default: none | where_exp: "s", "s.status != 'watching'" | sort: "finished" | reverse %}
 {% assign shows = watching | concat: seen %}
+{% assign videos = site.data.videos | default: none | where_exp: "v", "v.provider != 'soundcloud'" | sort: "added" | reverse %}
+{% include ownshelf/featured.html items=videos %}
 {% assign n_shows = shows | size %}
 {% if n_shows > 0 %}
 <section>
@@ -80,5 +82,5 @@ permalink: /library/watching/
 </section>
 {% endfor %}
 
-{% if n_films == 0 and n_shows == 0 and n_channels == 0 %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{% endif %}
+{% if n_films == 0 and n_shows == 0 and n_channels == 0 and n_featured == 0 %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{% endif %}
 </div>

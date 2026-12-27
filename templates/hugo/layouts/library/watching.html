@@ -5,11 +5,14 @@
 {{ $shows := partial "ownshelf/newest.html" (dict "items" (where $tv "status" "watching") "key" "started") }}
 {{ range partial "ownshelf/newest.html" (dict "items" (where $tv "status" "!=" "watching") "key" "finished") }}{{ $shows = $shows | append . }}{{ end }}
 {{ $films := partial "ownshelf/newest.html" (dict "items" (hugo.Data.films | default slice) "key" "watched") }}
+{{ $featured := partial "ownshelf/newest.html" (dict "items" (where (hugo.Data.videos | default slice) "provider" "!=" "soundcloud") "key" "added") }}
 {{ $channels := partial "ownshelf/newest.html" (dict "items" (hugo.Data.channels | default slice) "key" "followed") }}
 {{ $years := slice }}
 {{ range $films }}{{ $years = $years | append (substr (string (.watched | default "")) 0 4) }}{{ end }}
 
 <div class="os-room">
+{{ partial "ownshelf/featured.html" $featured }}
+
 {{ with $shows }}
 <section>
   <h2>shows <span class="os-count">{{ len . }}</span></h2>
@@ -64,6 +67,6 @@
 </section>
 {{ end }}
 
-{{ if and (not $films) (not $shows) (not $channels) }}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{{ end }}
+{{ if and (not $films) (not $shows) (not $channels) (not $featured) }}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{{ end }}
 </div>
 {{ end }}

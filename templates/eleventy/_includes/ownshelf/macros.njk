@@ -31,6 +31,27 @@
 </li>
 {%- endmacro -%}
 
+{#- featured links: 16:9 thumbnails that open the video or track; hidden when empty -#}
+{%- macro featured(items) -%}
+{%- if items.length %}
+<section>
+  <h2>featured <span class="os-count">{{ items.length }}</span></h2>
+  <ul class="os-featured">
+    {%- for v in items %}
+    <li class="os-feature">
+      <a class="os-feature-link" href="{{ v.url }}">
+        <span class="os-feature-art">{% if v.thumbnail %}<img src="{{ v.thumbnail | url }}" alt="" loading="lazy">{% else %}<span class="os-feature-none">{{ v.provider }}</span>{% endif %}</span>
+        <span class="os-feature-title">{{ v.title }}</span>
+      </a>
+      {%- if v.creator %}<span class="os-feature-by">{{ v.creator }}</span>{% endif %}
+      {%- if v.notes %}<p class="os-feature-note">{{ v.notes | striptags | replace(r/!?\[([^\]]*)\]\([^)]*\)/g, "$1") | replace(r/[*_`#>~]+/g, "") | truncate(240) }}</p>{% endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- endmacro -%}
+
 {#- A cover on the reading timeline. The more you've written about a book,
     the bigger its cover: none → xs, a little → s, a write-up → m, an essay → l. -#}
 {%- macro cover(b) -%}

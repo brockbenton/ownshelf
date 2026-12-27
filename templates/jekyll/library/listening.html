@@ -8,6 +8,9 @@ permalink: /library/listening/
 <div class="os-room">
 {% assign none = "" | split: "" %}
 {%- comment -%} newest first, by date; anything undated goes last {%- endcomment -%}
+{% assign videos = site.data.videos | default: none | where: "provider", "soundcloud" | sort: "added" | reverse %}
+{% include ownshelf/featured.html items=videos %}
+
 {% assign podcasts = site.data.podcasts | default: none | sort: "started" | reverse %}
 {% assign n_podcasts = podcasts | size %}
 {% if n_podcasts > 0 %}
@@ -53,5 +56,5 @@ permalink: /library/listening/
 </section>
 {% endfor %}
 
-{% if n_albums == 0 and n_podcasts == 0 %}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{% endif %}
+{% if n_albums == 0 and n_podcasts == 0 and n_featured == 0 %}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{% endif %}
 </div>

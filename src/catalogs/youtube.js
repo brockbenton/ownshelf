@@ -10,8 +10,8 @@ const VIDEO_ID = /^[\w-]{11}$/;
 /**
  * What a YouTube URL points at, or null when it isn't one:
  *   { type: "channel", url } for /@handle, /channel/UC…, /c/name, /user/name
- *   { type: "video", id, url } for youtu.be, /watch?v=, /shorts/, /live/, /embed/
- * `url` is the plain form, without tracking or a start time.
+ *   { type: "video", id, url, at? } for youtu.be, /watch?v=, /shorts/, /live/, /embed/
+ * `url` is the plain form, without tracking or a start time; `at` is the start time.
  */
 export function parseYouTube(input) {
   let s = String(input ?? "").trim();
@@ -23,7 +23,9 @@ export function parseYouTube(input) {
   } catch {
     return null;
   }
-  const video = (id) => (VIDEO_ID.test(id ?? "") ? { type: "video", id, url: `https://www.youtube.com/watch?v=${id}` } : null);
+  // where a link starts playing: ?t=90, ?t=1m30s, or an embed's ?start=90
+  const at = (u.searchParams.get("t") ?? u.searchParams.get("start") ?? "").replace(/[^\dhms]/g, "");
+  const video = (id) => (VIDEO_ID.test(id ?? "") ? { type: "video", id, url: `https://www.youtube.com/watch?v=${id}`, ...(at && { at }) } : null);
   if (/^(www\.)?youtu\.be$/i.test(u.hostname)) return video(u.pathname.split("/")[1]);
   if (!HOSTS.test(u.hostname)) return null;
   const [first, second] = u.pathname.split("/").filter(Boolean);

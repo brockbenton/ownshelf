@@ -84,6 +84,19 @@ a.os-channel:hover .os-channel-name { color: var(--os-accent); }
 .os-channel .os-blank { align-items: center; justify-content: center; font-size: 28px; }
 .os-channel-name { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
 
+/* featured links: 16:9 thumbnails that open the video or track (no embedded players) */
+.os-featured { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px 16px; }
+.os-feature { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.os-feature-link { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; }
+.os-feature-art { display: block; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: var(--os-soft); transition: transform .15s ease; }
+.os-feature-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.os-feature-none { display: flex; align-items: center; justify-content: center; height: 100%; font: 12px var(--os-mono); color: var(--os-accent); }
+.os-feature-link:hover .os-feature-art { transform: translateY(-2px); }
+.os-feature-link:hover .os-feature-title { color: var(--os-accent); }
+.os-feature-title { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.os-feature-by { font: 12px var(--os-mono); color: var(--os-faint); }
+.os-feature-note { margin: 2px 0 0; font-size: .9em; line-height: 1.45; color: var(--os-muted); }
+
 /* games in progress */
 .os-game { display: flex; align-items: flex-start; gap: 18px; padding: 16px 0; border-top: 1px solid var(--os-rule); }
 .os-game:last-child { border-bottom: 1px solid var(--os-rule); }

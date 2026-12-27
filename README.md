@@ -45,8 +45,8 @@ Add a few things, then commit and push like any other change. Your library is at
 **Pages for your site.** `ownshelf init` adds four rooms under `/library/`:
 
 - **reading:** a timeline where covers grow with how much you've written, plus a page for every book with your notes
-- **watching:** shows you're watching or finished, films by the year you saw them, and the YouTube channels you follow, as round avatars linked to each channel
-- **listening:** podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
+- **watching:** shows you're watching or finished, films by the year you saw them, the YouTube channels you follow, as round avatars linked to each channel, and the videos you've featured
+- **listening:** SoundCloud tracks and mixes you've featured, podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
 - **playing:** games in progress with milestone progress, and finished games
 
 They're plain templates and one stylesheet, yours to restyle.
@@ -109,7 +109,6 @@ New sites get a **channels** collection. To add one to an existing site, add thi
   "catalog": "youtube",
   "format": "json",
   "file": "_data/channels.json",
-  "subtitleField": "followed",
   "images": { "dir": "assets/img/library/channels" },
   "fields": [
     { "name": "title", "from": "title" },
@@ -163,9 +162,10 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 | `igdb` without keys | games on the Steam store | none |
 | `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
 | `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
+| `oembed` | doesn't search: paste a YouTube, SoundCloud or Vimeo link, and it reads the title, creator and thumbnail from the provider's oEmbed | none |
 | `youtube` | doesn't search: paste a channel URL (`youtube.com/@handle`, `/channel/UC…`) or a video's, and it reads the channel's name and avatar from its page | none |
 
-The starter config has books, films, TV, albums, podcasts, games and YouTube channels. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
+The starter config has books, films, TV, albums, podcasts, games, YouTube channels and featured links. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
 
 Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownshelf never sends it anywhere except the catalog it belongs to.
 
@@ -174,6 +174,8 @@ TMDB_TOKEN=your-tmdb-key
 IGDB_CLIENT_ID=your-twitch-client-id
 IGDB_CLIENT_SECRET=your-twitch-client-secret
 ```
+
+**Featured links** are for the few things you want to point people to: a video essay, a talk, a mix. In the **featured** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time), a SoundCloud track, set or share link, or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, videos show in the watching room and SoundCloud in the listening room, as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.
 
 TMDB's short "API Key" and long "Read Access Token" both work. Anything can also be added by hand, and any cover can be replaced by upload or URL.
 
@@ -234,7 +236,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | collection | |
 |---|---|
 | `id`, `label` | URL-safe id and display name |
-| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts`, `youtube` or `none` |
+| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts`, `youtube`, `oembed` or `none` |
 | `format` | `markdown` (one file per item, needs `dir`) or `json` (one array, needs `file`) |
 | `body` | label for the notes editor (default `notes`), or `false` to hide it. Markdown keeps notes in the file body, json in each item's `notes` key |
 | `insert` | json only: `start` (default, newest first) or `end` |
@@ -269,6 +271,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 - **Your folder only.** It never reads or writes outside your site folder.
 - **Imports stay private until you keep them.** The import inbox lives in `.ownshelf/`, which `init` adds to `.gitignore`.
 - **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them (YouTube avatars wait until you keep a channel). When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **No referrer.** The admin's pages send no `Referer` with cover images, so image hosts don't see where they're shown.
 - **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
 - **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
 
@@ -277,7 +280,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 ownshelf is a Node CLI with one dependency (`yaml`).
 
 - **`ownshelf`** starts a small local web server and opens the admin, a framework-free page that talks to it over a JSON API.
-- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz, Apple Podcasts and YouTube results into one shape, so a config's `from` fields work the same for every catalog.
+- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz, Apple Podcasts, YouTube and oEmbed results into one shape, so a config's `from` fields work the same for every catalog.
 - **The store** reads and writes markdown front matter and JSON arrays in place: atomic writes, one write at a time per file, and a check that a JSON item hasn't moved since you opened it.
 - **`init`** detects your generator and copies its templates.
 - **Sources** read an export file (with ownshelf's own CSV and zip readers) or an account, turn it into the same record shape, and rank each record for the inbox with a few plain rules.

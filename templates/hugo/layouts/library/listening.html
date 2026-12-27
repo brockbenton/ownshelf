@@ -1,12 +1,15 @@
 {{ define "main" }}
 {{ partial "ownshelf/nav.html" (dict "room" "listening") }}
 {{- /* newest first, by date; anything undated goes last */ -}}
+{{ $featured := partial "ownshelf/newest.html" (dict "items" (where (hugo.Data.videos | default slice) "provider" "soundcloud") "key" "added") }}
 {{ $podcasts := partial "ownshelf/newest.html" (dict "items" (hugo.Data.podcasts | default slice) "key" "started") }}
 {{ $albums := partial "ownshelf/newest.html" (dict "items" (hugo.Data.albums | default slice) "key" "listened") }}
 {{ $years := slice }}
 {{ range $albums }}{{ $years = $years | append (substr (string (.listened | default "")) 0 4) }}{{ end }}
 
 <div class="os-room">
+{{ partial "ownshelf/featured.html" $featured }}
+
 {{ with $podcasts }}
 <section>
   <h2>podcasts <span class="os-count">{{ len . }}</span></h2>
@@ -42,6 +45,6 @@
 </section>
 {{ end }}
 
-{{ if and (not $albums) (not $podcasts) }}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{{ end }}
+{{ if and (not $albums) (not $podcasts) (not $featured) }}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{{ end }}
 </div>
 {{ end }}

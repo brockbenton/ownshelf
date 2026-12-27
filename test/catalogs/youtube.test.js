@@ -101,3 +101,9 @@ test("youtube catalog: a kept channel's avatar comes from its page", async (t) =
   // no link, nothing to look up
   assert.deepEqual(await findCovers("youtube", { title: "Lathe & Lumber" }, {}), []);
 });
+
+test("youtube catalog: the admin sends no referrer, since YouTube's image host refuses localhost ones", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../../ui/index.html", import.meta.url), "utf8");
+  assert.match(html, /<meta name="referrer" content="no-referrer">/);
+});

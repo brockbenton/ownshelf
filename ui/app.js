@@ -286,6 +286,8 @@ function coverCandidates(e) {
     creator: byFrom("creator"),
     year: byFrom("year"),
     id: e.catalogId ?? byFrom("id") ?? "",
+    // channels and featured links find their art from their link
+    url: byFrom("url"),
   });
   return api("GET", `${c.id}/covers?${params}`);
 }

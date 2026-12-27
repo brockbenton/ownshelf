@@ -6,6 +6,7 @@ import { tmdbAuth } from "./tmdb.js";
 import { big } from "./applepodcasts.js";
 import { mbJson } from "./musicbrainz.js";
 import { channelPage, parseYouTube } from "./youtube.js";
+import { parseLink, lookup } from "./oembed.js";
 
 // Spin-offs that search results are full of
 const JUNK = /\b(summary|study guide|analysis of|reader'?s guide|workbook|sparknotes|cliffs ?notes|quicklet|lesson plans?|box ?set|bundle|collection|books? \d+\s*[-–]\s*\d+)\b/i;
@@ -159,6 +160,17 @@ async function youtubeAvatar({ url }) {
   return c.image ? [{ image: c.image, thumb: c.image, source: "youtube", label: c.title }] : [];
 }
 
+// ---------- featured links ----------
+
+/** A featured link's thumbnail, from its provider; `url` is the record's link. */
+async function linkThumbnail({ url }) {
+  const link = parseLink(url);
+  if (!link) return [];
+  const r = await lookup(link);
+  const big = r.image ? [{ image: r.image, thumb: r.thumb || r.image, source: link.provider, label: "" }] : [];
+  return r.thumb && r.thumb !== r.image ? [...big, { image: r.thumb, thumb: r.thumb, source: link.provider, label: "smaller" }] : big;
+}
+
 /**
  * Catalogs whose art is only looked up when an item is kept, not for the
  * inbox's thumbnails: a channel page is about 1 MB, and a Takeout brings
@@ -175,6 +187,7 @@ const SOURCES = {
   igdb: [steamArt],
   steam: [steamArt],
   youtube: [youtubeAvatar],
+  oembed: [linkThumbnail],
 };
 
 /**

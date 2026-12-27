@@ -81,7 +81,7 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
       return send(res, 200, await search(collection.catalog, url.searchParams.get("q"), env, { language: config.language }));
     }
     if (parts[2] === "covers" && req.method === "GET") {
-      const q = Object.fromEntries(["title", "creator", "year", "id"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, 200)]));
+      const q = Object.fromEntries(["title", "creator", "year", "id", "url"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, k === "url" ? 500 : 200)]));
       return send(res, 200, await findCovers(collection.catalog, q, env));
     }
     // a new option for a select field, e.g. a "to-read" shelf: POST /api/books/fields/shelf/options { option }
