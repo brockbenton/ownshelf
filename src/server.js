@@ -22,6 +22,10 @@ const MIME = {
   ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif", ".woff2": "font/woff2",
 };
 const MAX_BODY = 25 * 1024 * 1024; // uploads arrive as data: URLs
+// An export can be much bigger than a cover (a large Apple Music library or a
+// Spotify history runs to tens of MB, a third more as base64). The admin is
+// local and single-user, so the room costs nothing.
+const MAX_IMPORT = 400 * 1024 * 1024;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -66,7 +70,7 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
 
     if (req.method === "GET" && parts[1] === "config") return send(res, 200, publicConfig(config, env));
     if (req.method === "POST" && parts[1] === "import" && parts.length === 2) {
-      return send(res, 200, await runImport({ config, env, ...importPayload(await readJson(req)) }));
+      return send(res, 200, await runImport({ config, env, ...importPayload(await readJson(req, MAX_IMPORT)) }));
     }
 
     const collection = byId.get(parts[1]);
@@ -242,12 +246,12 @@ function send(res, status, data) {
   res.end(body);
 }
 
-async function readJson(req) {
+async function readJson(req, max = MAX_BODY) {
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new HttpError(413, "request too large");
+    if (size > max) throw new HttpError(413, "request too large");
     chunks.push(chunk);
   }
   try {

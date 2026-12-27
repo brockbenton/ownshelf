@@ -1292,6 +1292,9 @@ function sourceTiles(collection, { all = false } = {}) {
 }
 
 let pickInto; // the collection a tile's file goes in, if it chose one
+// The server takes imports up to 400 MB; a file goes as base64, a third bigger.
+// (A large Apple Music library or Spotify history runs to tens of MB.)
+const MAX_UPLOAD = 300 * 2 ** 20;
 
 /** The import button: the dialog, with where to get each export and a place to drop it. */
 function startImport() {
@@ -1319,8 +1322,12 @@ function importStatus(text, error = false) {
   $("import-status").className = `status${error ? " error" : ""}`;
 }
 
-async function importFile(file) {
+/** `chosen`: the collection a tile picked the file for; otherwise the dialog's "put it in". */
+async function importFile(file, chosen) {
   if (!file) return;
+  if (file.size > MAX_UPLOAD) {
+    return importProblem(`${file.name} is ${Math.round(file.size / 2 ** 20)} MB, too big to send through the admin. import it from the terminal instead: ownshelf import "${file.name}"`);
+  }
   pendingImport = null;
   let data;
   try {
@@ -1333,8 +1340,7 @@ async function importFile(file) {
   } catch {
     return importProblem(`couldn't read ${file.name}`);
   }
-  const into = pickInto ?? ($("import-dialog").open ? $("import-into").value || undefined : undefined);
-  pickInto = undefined;
+  const into = chosen ?? ($("import-dialog").open ? $("import-into").value || undefined : undefined);
   await sendImport({ file: data, name: file.name, into });
 }
 
@@ -1423,7 +1429,15 @@ renderThemeButton();
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
 $("add").addEventListener("click", openSearch);
 $("import").addEventListener("click", startImport);
-$("pick-file").addEventListener("change", (ev) => { importFile(ev.target.files[0]); ev.target.value = ""; });
+// only the file a tile asked for goes where that tile said; a cancelled
+// picker forgets it, so a later drop goes where the page says
+$("pick-file").addEventListener("change", (ev) => {
+  const into = pickInto;
+  pickInto = undefined;
+  importFile(ev.target.files[0], into);
+  ev.target.value = "";
+});
+$("pick-file").addEventListener("cancel", () => { pickInto = undefined; });
 $("import-into").addEventListener("change", () => { if (pendingImport && $("import-into").value) sendImport({ ...pendingImport, into: $("import-into").value }); });
 for (const b of $("views").children) b.addEventListener("click", () => setView(b.dataset.view));
 $("select-all").addEventListener("click", () => selectShown(true));
