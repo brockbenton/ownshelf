@@ -21,7 +21,8 @@ usage
   ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
                 [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
-                                                     Spotify, Apple Music, any CSV) or an account
+                                                     Spotify, Apple Music, Audible via Libation, a Kindle
+                                                     file from the admin's bookmarklet, any CSV) or an account
                                                      (listenbrainz --user <name>); it lands in the
                                                      admin's inbox to keep or skip. listenbrainz --boost adds
                                                      play counts to albums already in the inbox
