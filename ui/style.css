@@ -103,6 +103,8 @@ kbd {
   border-bottom: 1px solid var(--rule);
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+/* inline, so it follows the theme toggle as well as the system setting */
+.brand .logo { flex: none; fill: currentColor; }
 .tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tabs a {
   display: flex; align-items: center; padding: 0 12px;
@@ -244,12 +246,11 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* ★ comes from a fallback font with a tall line box, so pin its height */
 .stamp .rated { display: inline-block; height: 16px; margin-left: auto; overflow: hidden; font-size: 11px; line-height: 16px; letter-spacing: 1px; color: var(--accent); }
 
-/* a cover without art: a plain cloth binding with the title on it */
+/* a cover without art: a plain tile with the title on it */
 .blank {
-  position: relative; display: flex; align-items: flex-end; width: 100%; height: 100%; padding: 12px 12px 12px 18px;
+  position: relative; display: flex; align-items: flex-end; width: 100%; height: 100%; padding: 12px;
   background: var(--raised); color: var(--text-2); font-size: 13px; line-height: 17px; font-weight: 500;
 }
-.blank::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--rule-2); }
 
 .empty { grid-column: 1 / -1; padding: 64px 0; text-align: center; color: var(--text-2); }
 .grid > li.empty { display: block; }
@@ -458,7 +459,6 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .entry .art { flex: none; width: 40px; aspect-ratio: var(--art, 2 / 3); border-radius: 4px; overflow: hidden; box-shadow: var(--cover-shadow); }
 .entry .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .entry .blank { padding: 0; }
-.entry .blank::before { width: 4px; }
 .who { display: flex; flex-direction: column; min-width: 0; }
 .who .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .s { font-size: 13px; line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
