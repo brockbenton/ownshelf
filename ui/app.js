@@ -800,6 +800,7 @@ let rowObserver;
 // (and remembers the answer). A few at a time, only for rows you can see.
 
 const coverWanted = new Set();
+const coverBrokenKeys = new Set(); // rows whose export cover didn't load: the server looks past it
 let coverObserver = null;
 let coverWorkers = 0;
 
@@ -814,6 +815,16 @@ function wantCover(el, key) {
   }, { rootMargin: "300px" });
   el.dataset.key = key;
   coverObserver.observe(el);
+}
+
+/** An export's cover link that doesn't load (moved, or never there): find one in the catalog instead. */
+function coverBroken(e) {
+  if (e.imageBroken) return;
+  e.imageBroken = true;
+  e.cover = undefined;
+  coverBrokenKeys.add(e.key);
+  coverWanted.add(e.key);
+  loadCovers();
 }
 
 function resetCovers() {
@@ -834,7 +845,9 @@ async function coverWorker() {
     while (coverWanted.size && c === state.collection) {
       const keys = [...coverWanted].slice(0, 4);
       for (const k of keys) coverWanted.delete(k);
-      const got = await api("POST", `${c.id}/inbox/covers`, { keys });
+      const broken = keys.filter((k) => coverBrokenKeys.has(k));
+      for (const k of broken) coverBrokenKeys.delete(k);
+      const got = await api("POST", `${c.id}/inbox/covers`, { keys, broken });
       if (c !== state.collection) break;
       for (const [key, thumb] of Object.entries(got)) {
         const e = state.inbox.entries.find((x) => x.key === key);
@@ -960,8 +973,10 @@ function inboxRow(e) {
     picks.push(sel);
   }
 
-  const thumb = art(r.image || e.cover?.thumb || "", "");
-  if (!r.image && e.cover === undefined) wantCover(thumb, e.key);
+  // the export's own cover, unless it failed to load once: then the catalog's
+  const own = e.imageBroken ? "" : r.image;
+  const thumb = art(own || e.cover?.thumb || "", "", own ? () => coverBroken(e) : undefined);
+  if (!own && e.cover === undefined) wantCover(thumb, e.key);
   return h("li", { class: `entry${skipped ? " skipped" : ""}${e.blocked ? " blocked" : ""}`, "data-key": e.key },
     h("label", { class: "entry-main" },
       box,

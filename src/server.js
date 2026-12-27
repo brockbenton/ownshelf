@@ -98,8 +98,8 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
         return send(res, 200, await listInbox(config, collection));
       }
       if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
-      const { keys, overrides, covers } = inboxPayload(await readJson(req));
-      if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24) }));
+      const { keys, overrides, covers, broken } = inboxPayload(await readJson(req));
+      if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24), broken }));
       if (parts[3] === "keep") return send(res, 200, await keep({ config, env, collection, keys, overrides, covers }));
       if (parts[3] === "skip") return send(res, 200, { changed: await setState(config, collection, keys, "skipped") });
       if (parts[3] === "unskip") return send(res, 200, { changed: await setState(config, collection, keys, "new") });
@@ -171,10 +171,11 @@ function itemPayload(json) {
 /** { keys: [...], overrides?: { [key]: { field: value } }, covers?: false } */
 function inboxPayload(json) {
   if (!isObject(json)) throw new HttpError(400, "expected a JSON object");
-  const { keys, overrides = {}, covers = true } = json;
+  const { keys, overrides = {}, covers = true, broken = [] } = json;
   if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) throw new HttpError(400, "keys must be a list of text");
+  if (!Array.isArray(broken) || !broken.every((k) => typeof k === "string")) throw new HttpError(400, "broken must be a list of text");
   if (!isObject(overrides) || !Object.values(overrides).every(isObject)) throw new HttpError(400, "overrides must map keys to objects");
-  return { keys, overrides, covers: covers !== false };
+  return { keys, overrides, covers: covers !== false, broken };
 }
 
 /**

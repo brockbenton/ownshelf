@@ -348,8 +348,9 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   let done = 0;
   const images = wantCovers
     ? await pool(todo, 4, async (t) => {
-      // the cover the inbox already showed, when there is one
-    const rec = t.entry.cover?.image && !t.entry.record.image ? { ...t.entry.record, image: t.entry.cover.image } : t.entry.record;
+      // the cover the inbox already showed, when there is one; never the export's when it didn't load
+    const own = t.entry.imageBroken ? "" : t.entry.record.image;
+    const rec = { ...t.entry.record, image: own || t.entry.cover?.image || "" };
     // the inbox looked and found none: don't search again
     const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
       onProgress(++done, todo.length, t.entry.record.title);
@@ -399,17 +400,21 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
  * like Goodreads' have none, so this asks the collection's catalog, the way
  * keeping does, and remembers the answer on the entry (`cover`: { image,
  * thumb }, or null for none found) so each is looked up once; keeping reuses
- * it. Returns { [key]: thumb URL or "" }.
+ * it. `broken` names rows whose export cover didn't load in the page: those
+ * ask the catalog too, and the entry remembers (`imageBroken`) to skip it.
+ * Returns { [key]: thumb URL or "" }.
  */
-export async function coversFor({ config, env = {}, collection, keys, find = findCover, at = 6 }) {
+export async function coversFor({ config, env = {}, collection, keys, broken = [], find = findCover, at = 6 }) {
   const file = inboxFile(config, collection);
   const byKey = new Map((await read(file)).map((e) => [e.key, e]));
   const found = new Map();
+  const fresh = new Set(); // keys whose answer is new, to remember
+  const nowBroken = new Set(broken.filter((k) => byKey.get(k)?.record.image && !byKey.get(k).imageBroken));
   await pool(keys.filter((k) => byKey.has(k)), at, async (key) => {
     const e = byKey.get(key);
-    if (e.cover !== undefined) return found.set(key, e.cover);
+    if (e.cover !== undefined && !nowBroken.has(key)) return found.set(key, e.cover);
     const r = e.record;
-    if (r.image) return found.set(key, { image: r.image, thumb: r.image });
+    if (r.image && !e.imageBroken && !nowBroken.has(key)) return found.set(key, { image: r.image, thumb: r.image });
     // the page and the background warm-up may ask for the same row at once
     const id = `${file}\n${key}`;
     if (!lookups.has(id)) {
@@ -419,13 +424,17 @@ export async function coversFor({ config, env = {}, collection, keys, find = fin
     }
     // a failed lookup (offline, rate limited) shows a blank tile and is tried again later
     const cover = await lookups.get(id).catch(() => undefined);
-    if (cover !== undefined) found.set(key, cover);
+    if (cover !== undefined) {
+      found.set(key, cover);
+      fresh.add(key);
+    }
   });
-  const fresh = [...found].filter(([k]) => byKey.get(k).cover === undefined);
-  if (fresh.length) {
+  if (fresh.size || nowBroken.size) {
     await change(config, collection, (entries) => {
-      const got = new Map(fresh);
-      for (const e of entries) if (got.has(e.key)) e.cover = got.get(e.key);
+      for (const e of entries) {
+        if (nowBroken.has(e.key)) e.imageBroken = true;
+        if (fresh.has(e.key)) e.cover = found.get(e.key);
+      }
       return { entries, result: null };
     });
   }
