@@ -9,7 +9,7 @@ import { normalize } from "../src/config.js";
 import { STARTER, init } from "../src/init.js";
 import { Store } from "../src/store.js";
 import { runImport } from "../src/import/index.js";
-import { listInbox, setState, keep, inboxFile, inboxCounts, coversFor } from "../src/inbox.js";
+import { listInbox, setState, keep, inboxFile, inboxCounts, coversFor, warmCovers } from "../src/inbox.js";
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "ownshelf.js");
 
@@ -199,7 +199,7 @@ test("inbox: covers are looked up once, and remembered, even when none is found"
   const asked = [];
   const find = async (catalog, q) => {
     asked.push(q.title);
-    return q.title === "Paper Comets" ? [{ image: "https://covers.example/pc-L.jpg", thumb: "https://covers.example/pc-M.jpg" }] : [];
+    return q.title === "Paper Comets" ? { image: "https://covers.example/pc-L.jpg", thumb: "https://covers.example/pc-M.jpg" } : null;
   };
   const keys = ["goodreads:104", "goodreads:101"];
   assert.deepEqual(await coversFor({ config, collection: books, keys, find }), { "goodreads:104": "https://covers.example/pc-M.jpg", "goodreads:101": "" });
@@ -209,4 +209,22 @@ test("inbox: covers are looked up once, and remembered, even when none is found"
   const entries = await listInbox(config, books);
   assert.deepEqual(entries.find((e) => e.key === "goodreads:104").cover, { image: "https://covers.example/pc-L.jpg", thumb: "https://covers.example/pc-M.jpg" });
   assert.equal(entries.find((e) => e.key === "goodreads:101").cover, null);
+});
+
+test("inbox: covers warm up in the background, and a failed lookup is tried again", async () => {
+  const { config, file, books } = await site();
+  await runImport({ config, file });
+  let down = true;
+  const find = async (catalog, q) => {
+    if (down) throw new Error("rate limited");
+    return q.title === "Paper Comets" ? { image: "https://covers.example/pc-L.jpg", thumb: "https://covers.example/pc-M.jpg" } : null;
+  };
+  await warmCovers({ config, collection: books, find });
+  assert.ok((await listInbox(config, books)).every((e) => e.cover === undefined)); // nothing remembered
+
+  down = false;
+  await warmCovers({ config, collection: books, find });
+  const entries = await listInbox(config, books);
+  assert.equal(entries.find((e) => e.key === "goodreads:104").cover.thumb, "https://covers.example/pc-M.jpg");
+  assert.ok(entries.filter((e) => e.state === "new").every((e) => e.cover !== undefined));
 });

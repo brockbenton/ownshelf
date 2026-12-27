@@ -11,7 +11,7 @@ import { Store, writeAtomic, serially } from "./store.js";
 import { scoreRecord } from "./sources/index.js";
 import { titleKey } from "./sources/util.js";
 import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor } from "./import/index.js";
-import { findCovers } from "./catalogs/covers.js";
+import { findCover } from "./catalogs/covers.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
 const SUGGEST = 0.5;
@@ -228,16 +228,25 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
  * thumb }, or null for none found) so each is looked up once; keeping reuses
  * it. Returns { [key]: thumb URL or "" }.
  */
-export async function coversFor({ config, env = {}, collection, keys, find = findCovers }) {
-  const byKey = new Map((await read(inboxFile(config, collection))).map((e) => [e.key, e]));
+export async function coversFor({ config, env = {}, collection, keys, find = findCover }) {
+  const file = inboxFile(config, collection);
+  const byKey = new Map((await read(file)).map((e) => [e.key, e]));
   const found = new Map();
-  await pool(keys.filter((k) => byKey.has(k)), 4, async (key) => {
+  await pool(keys.filter((k) => byKey.has(k)), 6, async (key) => {
     const e = byKey.get(key);
     if (e.cover !== undefined) return found.set(key, e.cover);
     const r = e.record;
     if (r.image) return found.set(key, { image: r.image, thumb: r.image });
-    const [best] = await find(collection.catalog, { title: r.title, creator: r.creator ?? "", year: r.year ?? "", id: "" }, env).catch(() => []);
-    found.set(key, best ? { image: best.image, thumb: best.thumb || best.image } : null);
+    // the page and the background warm-up may ask for the same row at once
+    const id = `${file}\n${key}`;
+    if (!lookups.has(id)) {
+      lookups.set(id, find(collection.catalog, { title: r.title, creator: r.creator ?? "", year: r.year ?? "", id: "" }, env)
+        .then((best) => (best ? { image: best.image, thumb: best.thumb || best.image } : null))
+        .finally(() => lookups.delete(id)));
+    }
+    // a failed lookup (offline, rate limited) shows a blank tile and is tried again later
+    const cover = await lookups.get(id).catch(() => undefined);
+    if (cover !== undefined) found.set(key, cover);
   });
   const fresh = [...found].filter(([k]) => byKey.get(k).cover === undefined);
   if (fresh.length) {
@@ -248,6 +257,35 @@ export async function coversFor({ config, env = {}, collection, keys, find = fin
     });
   }
   return Object.fromEntries(keys.map((k) => [k, found.get(k)?.thumb ?? ""]));
+}
+
+const lookups = new Map();
+const warming = new Set();
+
+/**
+ * Look up covers for the whole inbox in the background, best rows first, so
+ * they're there before you scroll to them. One run per collection at a time;
+ * it stops early if lookups keep failing.
+ */
+export async function warmCovers({ config, env = {}, collection, find = findCover }) {
+  const file = inboxFile(config, collection);
+  if (warming.has(file)) return;
+  warming.add(file);
+  try {
+    const keys = sortEntries(await read(file))
+      .filter((e) => e.state === "new" && e.cover === undefined && !e.record.image)
+      .map((e) => e.key);
+    let misses = 0;
+    for (let i = 0; i < keys.length && misses < 3; i += 12) {
+      const chunk = keys.slice(i, i + 12);
+      const got = await coversFor({ config, env, collection, keys: chunk, find });
+      misses = chunk.every((k) => !got[k]) ? misses + 1 : 0;
+    }
+  } catch {
+    // covers are a nicety; the page still asks for the rows it shows
+  } finally {
+    warming.delete(file);
+  }
 }
 
 /** How many entries wait in each collection's inbox: { [id]: { new, skipped } }. */

@@ -10,7 +10,7 @@ import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
 import { findCovers } from "./catalogs/covers.js";
 import { runImport, ImportError } from "./import/index.js";
-import { listInbox, keep, setState, coversFor } from "./inbox.js";
+import { listInbox, keep, setState, coversFor, warmCovers } from "./inbox.js";
 import { SOURCES } from "./sources/index.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
@@ -28,7 +28,7 @@ class HttpError extends Error {
   }
 }
 
-export function startServer({ config, env, port, host = "127.0.0.1" }) {
+export function startServer({ config, env, port, host = "127.0.0.1", warm = warmCovers }) {
   const token = randomBytes(18).toString("base64url");
   // Site images are loaded by <img>, which can't send the token header, so
   // they check a SameSite=Strict cookie instead: other sites can't probe them.
@@ -86,7 +86,10 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
       return send(res, 200, await addOption(config, collection.id, parts[3], json.option));
     }
     if (parts[2] === "inbox") {
-      if (req.method === "GET" && parts.length === 3) return send(res, 200, await listInbox(config, collection));
+      if (req.method === "GET" && parts.length === 3) {
+        warm?.({ config, env, collection });
+        return send(res, 200, await listInbox(config, collection));
+      }
       if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
       const { keys, overrides, covers } = inboxPayload(await readJson(req));
       if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24) }));
@@ -222,7 +225,7 @@ function publicConfig(config, env) {
     }),
     // what the import dialog offers: files to drop, and accounts to fetch
     sources: SOURCES.map((s) => ({
-      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "",
+      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
     })),
   };

@@ -141,6 +141,27 @@ const SOURCES = {
   steam: [steamArt],
 };
 
+/**
+ * The first cover any source finds, for a thumbnail that shouldn't wait on
+ * the slowest source. null when every source answered and none had one;
+ * throws when one failed and none had one, so the answer isn't remembered.
+ */
+export async function findCover(catalog, query, env) {
+  const sources = SOURCES[catalog] ?? [];
+  if (!query.title || !sources.length) return null;
+  const NONE = new Error("no cover");
+  try {
+    return await Promise.any(sources.map(async (s) => {
+      const [best] = await s(query, env);
+      if (!best) throw NONE;
+      return best;
+    }));
+  } catch (err) {
+    if (err.errors?.every((e) => e === NONE)) return null;
+    throw err.errors?.find((e) => e !== NONE) ?? err;
+  }
+}
+
 /** catalog: the collection's catalog name. Sources that fail are skipped. */
 export async function findCovers(catalog, query, env) {
   const sources = SOURCES[catalog] ?? [];

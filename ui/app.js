@@ -721,7 +721,7 @@ let rowObserver;
 
 const coverWanted = new Set();
 let coverObserver = null;
-let coverBusy = false;
+let coverWorkers = 0;
 
 function wantCover(el, key) {
   coverObserver ??= new IntersectionObserver((seen) => {
@@ -742,13 +742,17 @@ function resetCovers() {
   coverWanted.clear();
 }
 
+// two small requests at a time, so covers appear as they're found
 async function loadCovers() {
-  if (coverBusy) return;
-  coverBusy = true;
+  while (coverWorkers < 2 && coverWanted.size) coverWorker();
+}
+
+async function coverWorker() {
+  coverWorkers++;
   const c = state.collection;
   try {
     while (coverWanted.size && c === state.collection) {
-      const keys = [...coverWanted].slice(0, 8);
+      const keys = [...coverWanted].slice(0, 4);
       for (const k of keys) coverWanted.delete(k);
       const got = await api("POST", `${c.id}/inbox/covers`, { keys });
       if (c !== state.collection) break;
@@ -762,7 +766,7 @@ async function loadCovers() {
   } catch {
     // no covers is fine; the blank tiles stay
   } finally {
-    coverBusy = false;
+    coverWorkers--;
   }
 }
 
@@ -832,7 +836,7 @@ function inboxRow(e) {
 
   const chosen = ib.picks.get(e.key) ?? {};
   const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
-    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `“${p.value}” in the export` });
+    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `${optionName(p.value)} in the export` });
     sel.value = chosen[p.field] ?? "";
     sel.classList.toggle("unset", !sel.value);
     sel.addEventListener("change", async () => {
@@ -917,8 +921,14 @@ function updateInboxBar() {
 
 const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
 
+/** How an option reads in the admin: "want to read" for "to-read", spaces for dashes. */
+function optionName(v) {
+  for (const s of state.config.sources ?? []) if (s.names?.[v]) return s.names[v];
+  return String(v).replace(/-/g, " ");
+}
+
 /**
- * A menu of the field's options, plus "add a “to-read” shelf" for each of
+ * A menu of the field's options, plus "new shelf: want to read" for each of
  * the export's own words, and "new shelf…", which add an option to the
  * collection.
  */
@@ -926,10 +936,10 @@ function pickMenu(p, attrs, values = [p.value]) {
   const options = state.collection.fields.find((f) => f.name === p.field)?.options ?? p.options;
   return h("select", attrs,
     h("option", { value: "" }, `choose a ${p.field}…`),
-    options.map((o) => h("option", { value: o }, o)),
+    options.map((o) => h("option", { value: o }, optionName(o))),
     h("hr"),
-    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `add a “${v}” ${p.field}`)),
-    h("option", { value: ADD_NEW }, `new ${p.field}…`));
+    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
+    h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
 }
 
 /**
@@ -947,7 +957,7 @@ async function pickValue(p, sel) {
     const r = await api("POST", `${c.id}/fields/${encodeURIComponent(p.field)}/options`, { option: name });
     const field = c.fields.find((f) => f.name === p.field);
     if (field) field.options = r.options;
-    inboxMessage(`added a “${r.option}” ${p.field}`);
+    inboxMessage(`added ${optionName(r.option)} to your ${p.field}s`);
     // books whose export value is that shelf now fit as they are
     loadInbox();
     return r.option;
@@ -980,7 +990,7 @@ async function skipRest() {
   const rest = unselectedShown().map((e) => e.key);
   if (!rest.length) return;
   if (await setInboxState(rest, "skip")) {
-    inboxMessage(`skipped ${rest.length.toLocaleString()}. they're under “skipped” on the left, and importing again won’t bring them back.`, false,
+    inboxMessage(`skipped ${rest.length.toLocaleString()}. find them under skipped, on the left. importing again won’t bring them back.`, false,
       { label: "undo", run: () => setInboxState(rest, "unskip") });
   }
 }

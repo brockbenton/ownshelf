@@ -20,7 +20,9 @@ export const goodreads = {
   export: "My Books → Import and export → Export library",
   // the inbox's categories: these first, in this order, then the rest under `more`
   groups: ["read", "currently reading", "want to read"],
-  more: "your shelves",
+  more: "your Goodreads shelves",
+  // so the admin calls a "to-read" shelf what Goodreads does
+  names: SHELF_NAMES,
 
   detect(buf) {
     const first = header(buf);

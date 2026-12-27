@@ -11,7 +11,7 @@ import { saveImage, isPrivate } from "../src/images.js";
 
 const root = await mkdtemp(path.join(tmpdir(), "ownshelf-server-"));
 const config = normalize(structuredClone(STARTER), root);
-const { server, url } = await startServer({ config, env: {}, port: 0 });
+const { server, url } = await startServer({ config, env: {}, port: 0, warm: null }); // no cover lookups
 after(() => server.close());
 
 const index = await fetch(url);

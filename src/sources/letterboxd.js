@@ -115,7 +115,7 @@ export const letterboxd = {
   kinds: ["films"],
   export: "Settings → Data → Export your data",
   groups: ["watched", "watchlist", "liked"],
-  more: "your lists",
+  more: "your Letterboxd lists",
 
   detect(buf) {
     if (isZip(buf)) return [...readZip(buf).keys()].some((k) => EXPORT_FILE.test(k));
