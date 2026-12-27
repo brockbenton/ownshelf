@@ -125,6 +125,23 @@ export const STARTER = {
         { name: "milestones", type: "checklist" },
       ],
     },
+    {
+      id: "channels",
+      label: "Channels",
+      catalog: "youtube",
+      format: "json",
+      file: "_data/channels.json",
+      subtitleField: "followed",
+      images: { dir: "assets/img/library/channels" },
+      fields: [
+        { name: "title", from: "title" },
+        { name: "url", type: "hidden", from: "url" },
+        { name: "channel_id", type: "hidden", from: "id" },
+        { name: "followed", type: "date", default: "today" },
+        { name: "rating", type: "rating", max: 5 },
+        { name: "avatar", type: "image", from: "image" },
+      ],
+    },
   ],
 };
 

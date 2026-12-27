@@ -7,7 +7,7 @@
 // that's only on a list comes in too, unticked.
 import path from "node:path";
 import { csvObjects, parseCsv } from "../import/csv.js";
-import { readZip } from "../import/zip.js";
+import { readZip, zipNames } from "../import/zip.js";
 import { htmlToMarkdown } from "../import/html.js";
 import { ImportError } from "../import/errors.js";
 import { isoDate, num, isZip, titleKey } from "./util.js";
@@ -118,7 +118,7 @@ export const letterboxd = {
   more: "your Letterboxd lists",
 
   detect(buf) {
-    if (isZip(buf)) return [...readZip(buf).keys()].some((k) => EXPORT_FILE.test(k));
+    if (isZip(buf)) return zipNames(buf).some((k) => EXPORT_FILE.test(k));
     const first = parseCsv(buf.toString("utf8", 0, 4000))[0] ?? [];
     return LIST.test(first[0] ?? "") || first.includes("Letterboxd URI");
   },

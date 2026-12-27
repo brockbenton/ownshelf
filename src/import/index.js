@@ -159,7 +159,7 @@ export async function fetchCover(collection, rec, env) {
       // gone or broken: search below
     }
   }
-  const candidates = await within(8000, findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "" }, env)).catch(() => []);
+  const candidates = await within(8000, findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "", url: rec.url ?? "" }, env)).catch(() => []);
   const urls = candidates.map((c) => c.image).filter((u) => u !== rec.image);
   if (collection.catalog === "openlibrary" && rec.isbn) urls.push(`https://covers.openlibrary.org/b/isbn/${rec.isbn}-L.jpg?default=false`);
   for (const url of urls.slice(0, 4)) {

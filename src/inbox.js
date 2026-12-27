@@ -11,7 +11,7 @@ import { Store, writeAtomic, serially } from "./store.js";
 import { SOURCES, scoreRecord } from "./sources/index.js";
 import { titleKey } from "./sources/util.js";
 import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor, norm } from "./import/index.js";
-import { findCover } from "./catalogs/covers.js";
+import { findCover, coverAtKeep } from "./catalogs/covers.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
 const SUGGEST = 0.5;
@@ -340,6 +340,7 @@ export async function coversFor({ config, env = {}, collection, keys, find = fin
     if (e.cover !== undefined) return found.set(key, e.cover);
     const r = e.record;
     if (r.image) return found.set(key, { image: r.image, thumb: r.image });
+    if (coverAtKeep(collection.catalog)) return; // looked up when kept
     // the page and the background warm-up may ask for the same row at once
     const id = `${file}\n${key}`;
     if (!lookups.has(id)) {
@@ -374,7 +375,7 @@ const warming = new Set();
  */
 export async function warmCovers({ config, env = {}, collection, find = findCover }) {
   const file = inboxFile(config, collection);
-  if (warming.has(file)) return;
+  if (warming.has(file) || coverAtKeep(collection.catalog)) return;
   warming.add(file);
   try {
     const keys = sortEntries(await read(file))

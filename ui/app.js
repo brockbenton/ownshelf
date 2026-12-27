@@ -176,7 +176,9 @@ function openSearch() {
   $("search-title").textContent = `add to ${c.label.toLowerCase()}`;
   $("search").value = "";
   $("results").replaceChildren();
-  $("source").textContent = c.catalog ? `searching ${c.catalog.name}` : "";
+  $("source").textContent = c.catalog ? c.catalog.hint ?? `searching ${c.catalog.name}` : "";
+  // catalogs that take a link (YouTube, oEmbed) say so in the box
+  $("search").placeholder = c.catalog?.hint ? `${c.catalog.hint}…` : "title, author or both…";
   $("search").disabled = !c.catalog;
   $("search-dialog").showModal();
   if (c.catalog) $("search").focus();
@@ -190,8 +192,12 @@ async function runSearch() {
   if (!q) return $("results").replaceChildren();
   $("source").textContent = `searching ${c.catalog.name}…`;
   try {
-    const { source, results, corrected, tooShort } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { source, results, corrected, tooShort, hint } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
+    if (hint) {
+      $("source").textContent = hint;
+      return $("results").replaceChildren();
+    }
     if (tooShort) {
       $("source").textContent = `keep typing: ${source} needs ${tooShort} letters`;
       return $("results").replaceChildren();

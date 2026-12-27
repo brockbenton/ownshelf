@@ -45,7 +45,7 @@ Add a few things, then commit and push like any other change. Your library is at
 **Pages for your site.** `ownshelf init` adds four rooms under `/library/`:
 
 - **reading:** a timeline where covers grow with how much you've written, plus a page for every book with your notes
-- **watching:** shows you're watching or finished, and films by the year you saw them
+- **watching:** shows you're watching or finished, films by the year you saw them, and the YouTube channels you follow, as round avatars linked to each channel
 - **listening:** podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
 - **playing:** games in progress with milestone progress, and finished games
 
@@ -81,6 +81,7 @@ npx ownshelf import my_spotify_data.zip              # Spotify: Account → Priv
 npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
+npx ownshelf import takeout-20260101T000000Z-001.zip # YouTube: takeout.google.com → YouTube and YouTube Music → subscriptions (and history)
 ```
 
 Or click **import** in the admin and pick the file, or drop it anywhere on the page.
@@ -96,6 +97,30 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Bring your Last.fm history:** in ListenBrainz, open Settings → Import listens and import from Last.fm. It copies your whole scrobble history.
 - **Keep it going:** in Settings → Connect services, connect Spotify, and ListenBrainz records what you play from then on.
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
+
+**YouTube** channels you subscribe to come from [Google Takeout](https://takeout.google.com): deselect everything, select **YouTube and YouTube Music**, and under its content options pick **subscriptions**. Import the zip, or the `subscriptions.csv` inside it. Takeout says nothing about which channels you watch, so every channel starts at even odds and you decide. Pick **history** too and the channels you've watched more than 20 videos from rank first, while ones you never watch rank low. The history can be hundreds of MB; ownshelf counts it as it reads and keeps only the counts. Avatars are downloaded from each channel's page when you keep it, not while you browse the inbox.
+
+New sites get a **channels** collection. To add one to an existing site, add this to `collections` in `ownshelf.config.json` (on Hugo, Astro or Eleventy, use the data and image folders your other collections use):
+
+```json
+{
+  "id": "channels",
+  "label": "Channels",
+  "catalog": "youtube",
+  "format": "json",
+  "file": "_data/channels.json",
+  "subtitleField": "followed",
+  "images": { "dir": "assets/img/library/channels" },
+  "fields": [
+    { "name": "title", "from": "title" },
+    { "name": "url", "type": "hidden", "from": "url" },
+    { "name": "channel_id", "type": "hidden", "from": "id" },
+    { "name": "followed", "type": "date", "default": "today" },
+    { "name": "rating", "type": "rating", "max": 5 },
+    { "name": "avatar", "type": "image", "from": "image" }
+  ]
+}
+```
 
 Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
@@ -138,8 +163,9 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 | `igdb` without keys | games on the Steam store | none |
 | `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
 | `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
+| `youtube` | doesn't search: paste a channel URL (`youtube.com/@handle`, `/channel/UC…`) or a video's, and it reads the channel's name and avatar from its page | none |
 
-The starter config has all six: books, films, TV, albums, podcasts and games. Delete any you don't want from `ownshelf.config.json`. Album and podcast art shows square; set `aspect` to change any collection's shape.
+The starter config has books, films, TV, albums, podcasts, games and YouTube channels. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
 
 Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownshelf never sends it anywhere except the catalog it belongs to.
 
@@ -208,7 +234,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | collection | |
 |---|---|
 | `id`, `label` | URL-safe id and display name |
-| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts` or `none` |
+| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts`, `youtube` or `none` |
 | `format` | `markdown` (one file per item, needs `dir`) or `json` (one array, needs `file`) |
 | `body` | label for the notes editor (default `notes`), or `false` to hide it. Markdown keeps notes in the file body, json in each item's `notes` key |
 | `insert` | json only: `start` (default, newest first) or `end` |
@@ -242,7 +268,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 - **Local only.** The admin listens on `127.0.0.1`, answers only requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it.
 - **Your folder only.** It never reads or writes outside your site folder.
 - **Imports stay private until you keep them.** The import inbox lives in `.ownshelf/`, which `init` adds to `.gitignore`.
-- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them (YouTube avatars wait until you keep a channel). When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
 - **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
 - **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
 
@@ -251,7 +277,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 ownshelf is a Node CLI with one dependency (`yaml`).
 
 - **`ownshelf`** starts a small local web server and opens the admin, a framework-free page that talks to it over a JSON API.
-- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz and Apple Podcasts results into one shape, so a config's `from` fields work the same for every catalog.
+- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz, Apple Podcasts and YouTube results into one shape, so a config's `from` fields work the same for every catalog.
 - **The store** reads and writes markdown front matter and JSON arrays in place: atomic writes, one write at a time per file, and a check that a JSON item hasn't moved since you opened it.
 - **`init`** detects your generator and copies its templates.
 - **Sources** read an export file (with ownshelf's own CSV and zip readers) or an account, turn it into the same record shape, and rank each record for the inbox with a few plain rules.

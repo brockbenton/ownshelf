@@ -2,7 +2,8 @@
 import Layout from "../../layouts/OwnshelfLayout.astro";
 import Nav from "../../components/ownshelf/Nav.astro";
 import Poster from "../../components/ownshelf/Poster.astro";
-import { films, shows, fmt, groupBy } from "../../components/ownshelf/lib";
+import Channel from "../../components/ownshelf/Channel.astro";
+import { films, shows, channels, fmt, groupBy } from "../../components/ownshelf/lib";
 
 const years = groupBy(films, (f) => String(f.watched ?? "").slice(0, 4));
 const withYear = (x) => (x.year ? `${x.title} (${x.year})` : x.title);
@@ -21,6 +22,14 @@ const withYear = (x) => (x.year ? `${x.title} (${x.year})` : x.title);
         </ul>
       </section>
     )}
+    {channels.length > 0 && (
+      <section>
+        <h2>channels <span class="os-count">{channels.length}</span></h2>
+        <ul class="os-posters os-avatars">
+          {channels.map((c) => <Channel src={c.avatar} title={c.title} href={c.url} />)}
+        </ul>
+      </section>
+    )}
     {years.map(([year, items]) => (
       <section class="os-year">
         <h2>{year || "earlier"} <span class="os-count">{items.length}</span></h2>
@@ -29,6 +38,6 @@ const withYear = (x) => (x.year ? `${x.title} (${x.year})` : x.title);
         </ul>
       </section>
     ))}
-    {films.length === 0 && shows.length === 0 && <p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film or a show.</p>}
+    {films.length === 0 && shows.length === 0 && channels.length === 0 && <p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>}
   </div>
 </Layout>

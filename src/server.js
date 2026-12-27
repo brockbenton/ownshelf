@@ -229,7 +229,7 @@ function publicConfig(config, env) {
         subtitleField: c.subtitleField,
         imageField: c.imageField,
         fields: c.fields,
-        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null },
+        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null, hint: chosen.catalog.hint ?? null },
       };
     }),
     // what the import dialog offers: files to drop, and accounts to fetch

@@ -75,6 +75,15 @@
 .os-square { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 .os-square .os-poster { aspect-ratio: 1; }
 
+/* channels: round avatars, each linked to its channel, named under it */
+.os-avatars { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.os-channel { display: flex; flex-direction: column; align-items: center; gap: 6px; color: inherit; text-decoration: none; text-align: center; }
+.os-channel .os-poster { width: 100%; aspect-ratio: 1; border-radius: 50%; transition: transform .15s ease; }
+a.os-channel:hover .os-poster { transform: translateY(-2px); }
+a.os-channel:hover .os-channel-name { color: var(--os-accent); }
+.os-channel .os-blank { align-items: center; justify-content: center; font-size: 28px; }
+.os-channel-name { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+
 /* games in progress */
 .os-game { display: flex; align-items: flex-start; gap: 18px; padding: 16px 0; border-top: 1px solid var(--os-rule); }
 .os-game:last-child { border-bottom: 1px solid var(--os-rule); }

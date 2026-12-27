@@ -9,9 +9,9 @@ export const NOTES_KEY = "notes";
 const FIELD_TYPES = new Set([
   "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden",
 ]);
-const CATALOGS = new Set(["openlibrary", "tmdb", "tmdb-tv", "igdb", "musicbrainz", "applepodcasts", "none"]);
-// cover shape, as a CSS aspect-ratio; album and podcast art is square
-const SQUARE = new Set(["musicbrainz", "applepodcasts"]);
+const CATALOGS = new Set(["openlibrary", "tmdb", "tmdb-tv", "igdb", "musicbrainz", "applepodcasts", "youtube", "none"]);
+// cover shape, as a CSS aspect-ratio; album, podcast and channel art is square
+const SQUARE = new Set(["musicbrainz", "applepodcasts", "youtube"]);
 
 export class ConfigError extends Error {}
 
