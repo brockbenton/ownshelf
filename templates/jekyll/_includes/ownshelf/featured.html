@@ -1,4 +1,4 @@
-{%- comment -%} Featured links: {% include ownshelf/featured.html items=videos %}. Hidden when empty. {%- endcomment -%}
+{%- comment -%} Featured links, given as items=…: 16:9 thumbnails that open the video or track. Hidden when empty. {%- endcomment -%}
 {% assign n_featured = include.items | size %}
 {% if n_featured > 0 %}
 <section>
