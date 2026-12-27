@@ -1268,7 +1268,7 @@ function sourceTiles(collection, { all = false } = {}) {
   const list = all ? fileSources() : fits;
   const wrap = h("div", { class: "sources" });
   const tile = (s) => h("button", {
-    type: "button", class: "source", title: `${s.label}: ${s.export}`,
+    type: "button", class: "source-tile", title: `${s.label}: ${s.export}`,
     onclick: () => {
       // a plain CSV fits any collection, so it goes in this one
       pickInto = (!s.kinds.length && collection?.id) || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
