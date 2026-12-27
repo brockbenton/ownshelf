@@ -8,6 +8,9 @@ import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
 import { KINDS, readFileSource, fetchAccountSource, scoreRecord } from "../sources/index.js";
 import { isBacklog } from "../sources/score.js";
+import { pool } from "../sources/util.js";
+
+export { pool };
 import { fillInbox, boostInbox } from "../inbox.js";
 
 export { ImportError };
@@ -137,18 +140,6 @@ export async function libraryIndex(collection) {
   };
 }
 
-export async function pool(items, size, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i], i);
-    }
-  }));
-  return out;
-}
-
 /** Try the record's own image, then catalog candidates, until one downloads. Returns the site URL or null. */
 export async function fetchCover(collection, rec, env) {
   // a cover the export (or the inbox) already found needs no search
@@ -175,10 +166,10 @@ export async function fetchCover(collection, rec, env) {
 /**
  * Read the input: a file on disk (`file`), bytes (`buf`, with `name`), or an
  * account source (`account`, with `user`; `http` stands in for fetch in
- * tests). Returns { source, kind, records, notes }.
+ * tests; `onFetch(n, total)` follows a slow account). Returns { source, kind, records, notes }.
  */
-export async function readInput({ env = {}, file, buf, name, account, from, user, http }) {
-  if (account) return fetchAccountSource(account, env, { user, ...(http && { http }) });
+export async function readInput({ env = {}, file, buf, name, account, from, user, http, onFetch }) {
+  if (account) return fetchAccountSource(account, env, { user, ...(http && { http }), ...(onFetch && { progress: onFetch }) });
   if (!buf) {
     try {
       buf = await readFile(file);
@@ -197,8 +188,8 @@ export async function readInput({ env = {}, file, buf, name, account, from, user
  * direct: returns { source, collection, added: [titles], duplicates: [titles],
  *   skipped: [{title, why}], missingCovers: [titles] }
  */
-export async function runImport({ config, env = {}, file, buf, name, account, from, user, http, into, direct = false, boost = false, dryRun = false, covers = true, onProgress = () => {} }) {
-  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from, user, http });
+export async function runImport({ config, env = {}, file, buf, name, account, from, user, http, into, direct = false, boost = false, dryRun = false, covers = true, onProgress = () => {}, onFetch }) {
+  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from, user, http, onFetch });
   const split = splitByKind(config, kind, records, into);
   if (boost) {
     // only play counts for what's already waiting; nothing new comes in

@@ -81,6 +81,7 @@ npx ownshelf import my_spotify_data.zip              # Spotify: Account → Priv
 npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
+npx ownshelf import steam                            # the games you own on Steam (STEAM_API_KEY and STEAM_ID in .env)
 ```
 
 Or click **import** in the admin and pick the file, or drop it anywhere on the page.
@@ -96,6 +97,8 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Bring your Last.fm history:** in ListenBrainz, open Settings → Import listens and import from Last.fm. It copies your whole scrobble history.
 - **Keep it going:** in Settings → Connect services, connect Spotify, and ListenBrainz records what you play from then on.
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
+
+**Steam** has an API instead of an export: put `STEAM_API_KEY` (free, from [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)) and `STEAM_ID` (your SteamID64, or your profile's URL, `steamcommunity.com/id/<name>` or `/profiles/<id>`) in `.env`, then run `import steam` or click the Steam tile in the import dialog. Your profile's **Game details** must be public (Profile → Edit Profile → Privacy Settings). Every game you own comes in, ranked by playtime and achievements: finished or over half the achievements ranks highest, then over 10 hours, then 1–10 hours; games you never started rank lowest. Games with 90% of their achievements are marked finished, games played in the past 60 days playing, and the rest get a status picker in triage, since Steam can't tell a game you finished from one you put down. A game with achievements gets an **achievements as milestones** tick in triage: tick it, and keeping the game fills its milestones checklist with the achievement names, ticked where you've earned them.
 
 Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
@@ -147,6 +150,8 @@ Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownsh
 TMDB_TOKEN=your-tmdb-key
 IGDB_CLIENT_ID=your-twitch-client-id
 IGDB_CLIENT_SECRET=your-twitch-client-secret
+STEAM_API_KEY=your-steam-web-api-key     # for `import steam`; only sent to api.steampowered.com
+STEAM_ID=your-steamid64-or-profile-url
 ```
 
 TMDB's short "API Key" and long "Read Access Token" both work. Anything can also be added by hand, and any cover can be replaced by upload or URL.

@@ -22,7 +22,7 @@ usage
                 [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
                                                      Spotify, Apple Music, any CSV) or an account
-                                                     (listenbrainz --user <name>); it lands in the
+                                                     (listenbrainz --user <name>, steam); it lands in the
                                                      admin's inbox to keep or skip. listenbrainz --boost adds
                                                      play counts to albums already in the inbox
                                                      --direct writes straight to the collection instead
@@ -38,6 +38,8 @@ API keys go in <site>/.env:
   IGDB_CLIENT_ID=...        games   (dev.twitch.tv/console/apps; Steam is used without these)
   IGDB_CLIENT_SECRET=...
   LISTENBRAINZ_USER=...     import listenbrainz   (or --user)
+  STEAM_API_KEY=...         import steam   (steamcommunity.com/dev/apikey)
+  STEAM_ID=...              your SteamID64 or profile URL; game details must be public
 `;
 
 const { values: opts, positionals } = parseArgs({
@@ -144,6 +146,11 @@ if (command === "import") {
       onProgress: (n, total) => {
         if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);
         progress = process.stdout.isTTY;
+      },
+      // Steam's achievements, a request a game
+      onFetch: (n, total) => {
+        if (process.stdout.isTTY) process.stdout.write(`\r  achievements ${n}/${total}${n === total ? "\n" : ""}`);
+        progress = process.stdout.isTTY && n < total;
       },
     });
     if (progress) process.stdout.write("\n");

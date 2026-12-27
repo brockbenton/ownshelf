@@ -123,6 +123,7 @@ export const STARTER = {
         { name: "rating", type: "rating", max: 5 },
         { name: "cover", type: "image", from: "image" },
         { name: "milestones", type: "checklist" },
+        { name: "steam_appid", type: "hidden" },
       ],
     },
   ],

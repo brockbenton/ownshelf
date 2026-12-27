@@ -2,7 +2,7 @@
 // Used for games until IGDB keys are set.
 import { getJson } from "./http.js";
 
-const CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
+export const CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
 
 export const steam = {
   ready: () => true,

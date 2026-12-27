@@ -1,0 +1,19 @@
+{
+  "playerstats": {
+    "steamID": "76561190000000001",
+    "gameName": "Lantern Keep",
+    "achievements": [
+      { "apiname": "ACH_FIRST_LIGHT", "achieved": 1, "unlocktime": 1700000000, "name": "First Light", "description": "Light the first lantern." },
+      { "apiname": "ACH_KEEPER", "achieved": 1, "unlocktime": 1701000000, "name": "Keeper", "description": "Finish the story." },
+      { "apiname": "ACH_ALL_ROOMS", "achieved": 1, "unlocktime": 1702000000, "name": "Every Room", "description": "Visit every room." },
+      { "apiname": "ACH_NO_DARK", "achieved": 1, "unlocktime": 1703000000, "name": "Never Dark", "description": "Keep every lantern lit." },
+      { "apiname": "ACH_SPEED", "achieved": 1, "unlocktime": 1704000000, "name": "Quick Keeper", "description": "Finish in under 3 hours." },
+      { "apiname": "ACH_COLLECT", "achieved": 1, "unlocktime": 1705000000, "name": "Moth Collector", "description": "Find all moths." },
+      { "apiname": "ACH_SECRET", "achieved": 1, "unlocktime": 1706000000, "name": "Hidden Wick", "description": "Find the secret wick." },
+      { "apiname": "ACH_TOWER", "achieved": 1, "unlocktime": 1707000000, "name": "Top of the Tower", "description": "Climb the tower." },
+      { "apiname": "ACH_FRIEND", "achieved": 1, "unlocktime": 1708000000, "name": "Old Friend", "description": "Talk to the moth twice." },
+      { "apiname": "ACH_HARD", "achieved": 0, "unlocktime": 0, "name": "Long Night", "description": "Finish on hard." }
+    ],
+    "success": true
+  }
+}

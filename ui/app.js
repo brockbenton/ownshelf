@@ -932,7 +932,7 @@ function inboxRow(e) {
 
   const chosen = ib.picks.get(e.key) ?? {};
   const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
-    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `${optionName(p.value)} in the export` });
+    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: p.value ? `${optionName(p.value)} in the export` : `the export doesn't say` });
     sel.value = chosen[p.field] ?? "";
     sel.classList.toggle("unset", !sel.value);
     sel.addEventListener("change", async () => {
@@ -958,6 +958,21 @@ function inboxRow(e) {
       ib.picks.set(e.key, chosen);
     });
     picks.push(sel);
+  }
+
+  // achievements can fill the milestones checklist, when ticked (off by default)
+  if (!skipped && e.milestones) {
+    const { field, count } = e.milestones;
+    const tick = h("input", { type: "checkbox", "aria-label": `add ${count} achievements as ${field} for ${r.title}` });
+    tick.checked = chosen[field] === "achievements";
+    tick.addEventListener("change", () => {
+      if (tick.checked) chosen[field] = "achievements";
+      else delete chosen[field];
+      if (Object.keys(chosen).length) ib.picks.set(e.key, chosen);
+      else ib.picks.delete(e.key);
+    });
+    picks.unshift(h("label", { class: "milestone-pick", title: `add its ${count} achievements as ${field}, ticked where you've earned them` },
+      tick, `${count} achievements as ${field}`));
   }
 
   const thumb = art(r.image || e.cover?.thumb || "", "");
@@ -1059,7 +1074,7 @@ function pickMenu(p, attrs, values = [p.value]) {
     h("option", { value: "" }, `choose a ${p.field}…`),
     options.map((o) => h("option", { value: o }, optionName(o))),
     h("hr"),
-    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
+    values.filter((v) => v && !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
     h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
 }
 
@@ -1222,18 +1237,9 @@ function inboxKey(ev) {
 const KEY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 6l3 3M14 8l2 2"/></svg>';
 const OUT_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>';
 
-/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
-function renderCatalogNote() {
-  const box = $("catalog-note");
-  const { note, setup } = state.collection.catalog ?? {};
-  if (!setup) {
-    // a catalog without setup details still gets its sentence
-    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
-    return;
-  }
-  const icon = h("span", { class: "callout-icon" });
-  icon.innerHTML = KEY_ICON;
-  const chip = (key) => h("button", {
+/** A key's name that copies `NAME=` for .env when clicked. */
+function keyChip(key) {
+  return h("button", {
     type: "button", class: "key-chip", title: `copy ${key}=`,
     onclick: async (ev) => {
       const b = ev.currentTarget;
@@ -1246,7 +1252,20 @@ function renderCatalogNote() {
       }
     },
   }, key);
-  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", chip(k)] : [chip(k)]));
+}
+
+/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
+function renderCatalogNote() {
+  const box = $("catalog-note");
+  const { note, setup } = state.collection.catalog ?? {};
+  if (!setup) {
+    // a catalog without setup details still gets its sentence
+    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
+    return;
+  }
+  const icon = h("span", { class: "callout-icon" });
+  icon.innerHTML = KEY_ICON;
+  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", keyChip(k)] : [keyChip(k)]));
   const [before, after = ""] = setup.body.split("{keys}");
   const link = h("a", { class: "callout-action", href: setup.link.href, target: "_blank", rel: "noopener" }, setup.link.label);
   link.insertAdjacentHTML("beforeend", OUT_ICON);
@@ -1259,8 +1278,11 @@ function renderCatalogNote() {
 
 // ---------- import: drop an export, or fetch an account ----------
 
-/** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
-const fileSources = () => state.config.sources.filter((s) => !s.account);
+/**
+ * What the admin can take: files, and accounts that need only keys (Steam).
+ * Accounts that need a username (ListenBrainz) are command-line only: `ownshelf import <name> --user …`.
+ */
+const fileSources = () => state.config.sources.filter((s) => !s.account || s.admin);
 
 /** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
 const sourcesFor = (collection) => fileSources().filter((s) =>
@@ -1274,7 +1296,7 @@ function sourceTiles(collection, { all = false } = {}) {
   const fits = sourcesFor(collection);
   const list = all ? fileSources() : fits;
   const wrap = h("div", { class: "sources" });
-  const tile = (s) => h("button", {
+  const tile = (s) => s.account ? accountTile(s, collection) : h("button", {
     type: "button", class: "source-tile", title: `${s.label}: ${s.export}`,
     onclick: () => {
       // a plain CSV fits any collection, so it goes in this one
@@ -1289,6 +1311,24 @@ function sourceTiles(collection, { all = false } = {}) {
       `show all sources (${more} more)`));
   }
   return wrap;
+}
+
+/**
+ * An account (Steam): a tile that fetches it, or, while .env lacks its keys,
+ * one that says which (click to copy) and where to get them.
+ */
+function accountTile(s, collection) {
+  const into = () => collection?.id || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+  if (s.ready) {
+    return h("button", { type: "button", class: "source-tile", title: `${s.label}: ${s.export}`, onclick: () => sendImport({ source: s.id, into: into() }) },
+      h("b", {}, s.label), h("span", {}, `fetch ${s.export}`));
+  }
+  const keys = s.missing.flatMap((k, i) => (i ? [" and ", keyChip(k)] : [keyChip(k)]));
+  const link = s.keysLink ? h("a", { href: s.keysLink.href, target: "_blank", rel: "noopener" }, s.keysLink.label) : null;
+  return h("div", { class: "source-tile account-needs-keys" },
+    h("b", {}, s.label),
+    h("span", {}, s.export),
+    h("span", { class: "account-keys" }, "add ", ...keys, " to .env", link ? ", then restart. " : ", then restart", link));
 }
 
 let pickInto; // the collection a tile's file goes in, if it chose one

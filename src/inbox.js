@@ -61,9 +61,12 @@ export function sortEntries(entries) {
  */
 export function picksFor(collection, rec) {
   const picks = [];
+  const status = statusField(collection);
   for (const f of collection.fields) {
     if (f.type !== "select") continue;
     const raw = rawValue(f, rec);
+    // the source can't tell (Steam: finished, or stopped?), so triage asks
+    if (raw === undefined && rec.askStatus && f === status) picks.push({ field: f.name, value: "", fit: "", options: f.options });
     if (raw === undefined) continue;
     const fit = fitOption(f, raw);
     if (fit && dash(fit) === dash(raw)) continue;
@@ -86,16 +89,33 @@ function fieldOverrides(collection, override = {}) {
 
 /**
  * Entries with what triage needs to show them: picks for statuses that don't
- * fit, and `blocked` ({ reason, hint }) for ones with no place here. Sorted.
+ * fit, `blocked` ({ reason, hint }) for ones with no place here, and
+ * `milestones` ({ field, count }) when its achievements could fill a
+ * checklist. Sorted.
  */
 export async function listInbox(config, collection) {
   const entries = await read(inboxFile(config, collection));
   const status = statusField(collection);
+  const list = checklistField(collection);
   return sortEntries(entries).map((e) => {
     const blocked = blockedFor(collection, e.record);
     const picks = blocked ? [] : picksFor(collection, e.record);
-    return { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)) };
+    const count = list && !blocked && Array.isArray(e.record.achievements) ? e.record.achievements.length : 0;
+    return { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)), ...(count && { milestones: { field: list.name, count } }) };
   });
+}
+
+const checklistField = (collection) => collection.fields.find((f) => f.type === "checklist") ?? null;
+
+/**
+ * Achievements as the checklist's items (names and done), when triage ticked
+ * "add achievements as milestones": override { <checklist field>: "achievements" }.
+ */
+function milestonesFrom(collection, rec, override = {}) {
+  const f = checklistField(collection);
+  if (!f || override?.[f.name] !== "achievements" || !Array.isArray(rec.achievements)) return null;
+  const items = rec.achievements.filter((a) => String(a?.name ?? "").trim()).map((a) => ({ name: String(a.name).trim(), done: Boolean(a.done) }));
+  return items.length ? { [f.name]: items } : null;
 }
 
 /**
@@ -289,6 +309,7 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
       results.set(key, { key, ok: false, title, error: `pick a ${mapped.field} for this one (${mapped.skip} isn't one of the options)` });
       continue;
     }
+    Object.assign(mapped.values, milestonesFrom(collection, entry.record, overrides[key]));
     library.add(entry.record);
     todo.push({ key, entry, ...mapped });
   }

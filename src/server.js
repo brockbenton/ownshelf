@@ -236,6 +236,8 @@ function publicConfig(config, env) {
     sources: SOURCES.map((s) => ({
       id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
+      // accounts the dialog can fetch, and which of their keys .env lacks (names only)
+      admin: Boolean(s.admin), missing: (s.needs ?? []).filter((k) => !env[k]), keysLink: s.keysLink ?? null,
     })),
   };
 }
