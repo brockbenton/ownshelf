@@ -17,10 +17,11 @@ import { letterboxd } from "./letterboxd.js";
 import { opml } from "./opml.js";
 import { spotify } from "./spotify.js";
 import { appleMusic } from "./apple-music.js";
+import { bandcamp } from "./bandcamp.js";
 import { csv } from "./csv.js";
 
 /** In detection order: the first whose detect() says yes reads the file. The catch-all CSV goes last. */
-export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, csv];
+export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, bandcamp, csv];
 
 /** What a kind of record lands in, by catalog (or by collection id when there's no catalog for it). */
 export const KINDS = {
@@ -65,12 +66,20 @@ export async function readFileSource(buf, { name = "", from } = {}) {
   return { source, kind: kindOf(source, records), records, notes };
 }
 
-/** Fetch from an account source. Missing keys are a clear error that names them. */
+/**
+ * Fetch from an account source. Missing keys are a clear error that names
+ * them. `options.user` fills the source's username key (`source.user`).
+ */
 export async function fetchAccountSource(id, env = {}, options = {}) {
   const source = getSource(id);
   if (!source.fetch) throw new ImportError(`${source.label} reads a file: run \`ownshelf import <file>\``);
+  // `--user <name>` stands in for the source's username key
+  if (options.user && source.user) env = { ...env, [source.user]: String(options.user) };
   const missing = (source.needs ?? []).filter((k) => !env[k]);
-  if (missing.length) throw new ImportError(`${source.label} needs ${missing.join(" and ")} in .env`);
+  if (missing.length) {
+    const or = source.user && missing.includes(source.user) ? " (or --user <name>)" : "";
+    throw new ImportError(`${source.label} needs ${missing.join(" and ")} in .env${or}`);
+  }
   const { records, notes } = unwrap(await source.fetch(env, options));
   return { source, kind: kindOf(source, records), records, notes };
 }

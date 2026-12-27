@@ -18,10 +18,11 @@ usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
   ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
                                                      set up a site: config, .gitignore, library pages
-  ownshelf import <file | source> [--into <collection>] [--from goodreads|letterboxd|csv]
+  ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
                 [--direct] [--dry-run] [--no-covers]
-                                                     bring in an export (Goodreads, Letterboxd, any CSV) or an
-                                                     account; it lands in the admin's inbox to keep or skip.
+                                                     bring in an export (Goodreads, Letterboxd, a podcast OPML,
+                                                     Spotify, Apple Music, any CSV) or an account (bandcamp
+                                                     --user <name>); it lands in the admin's inbox to keep or skip.
                                                      --direct writes straight to the collection instead
 
 options
@@ -44,6 +45,7 @@ const { values: opts, positionals } = parseArgs({
     templates: { type: "string" },
     into: { type: "string" },
     from: { type: "string" },
+    user: { type: "string" },
     "dry-run": { type: "boolean", default: false },
     direct: { type: "boolean", default: false },
     "no-covers": { type: "boolean", default: false },
@@ -108,7 +110,7 @@ if (command === "import") {
   let progress = false; // a "covers n/total" line is open on the terminal
   try {
     const r = await runImport({
-      config, env, file: account ? undefined : path.resolve(what), account, from: opts.from, into: opts.into,
+      config, env, file: account ? undefined : path.resolve(what), account, from: opts.from, user: opts.user, into: opts.into,
       direct: opts.direct, dryRun: opts["dry-run"], covers: !opts["no-covers"],
       onProgress: (n, total) => {
         if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);

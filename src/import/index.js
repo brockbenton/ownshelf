@@ -176,8 +176,8 @@ export async function fetchCover(collection, rec, env) {
  * Read the input: a file on disk (`file`), bytes (`buf`, with `name`), or an
  * account source (`account`). Returns { source, kind, records }.
  */
-export async function readInput({ env = {}, file, buf, name, account, from }) {
-  if (account) return fetchAccountSource(account, env);
+export async function readInput({ env = {}, file, buf, name, account, from, user }) {
+  if (account) return fetchAccountSource(account, env, { user });
   if (!buf) {
     try {
       buf = await readFile(file);
@@ -195,8 +195,8 @@ export async function readInput({ env = {}, file, buf, name, account, from }) {
  * direct: returns { source, collection, added: [titles], duplicates: [titles],
  *   skipped: [{title, why}], missingCovers: [titles] }
  */
-export async function runImport({ config, env = {}, file, buf, name, account, from, into, direct = false, dryRun = false, covers = true, onProgress = () => {} }) {
-  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from });
+export async function runImport({ config, env = {}, file, buf, name, account, from, user, into, direct = false, dryRun = false, covers = true, onProgress = () => {} }) {
+  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from, user });
   const split = splitByKind(config, kind, records, into);
   const results = [];
   for (const part of split.parts) {
