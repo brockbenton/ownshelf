@@ -76,12 +76,13 @@ Hugo templates fill your theme's `main` block. Astro pages use a small `Ownshelf
 ```sh
 npx ownshelf import goodreads_library_export.csv     # Goodreads: My Books → Import and export → Export library
 npx ownshelf import letterboxd-export.zip            # Letterboxd: Settings → Data → Export your data
+npx ownshelf import overcast.opml                    # any podcast app: its settings → Export OPML (Overcast: Account → All data)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
 Or click **import** in the admin and pick the file, or drop it anywhere on the page.
 
-ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV), and podcast subscriptions as OPML from Overcast, Pocket Casts, Castro, AntennaPod, Podcast Addict and the rest. Overcast's **All data** export also says which episodes you've played, so shows you actually listen to rank first. Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
 **Everything lands in an inbox first.** An export holds years of history, and not all of it belongs on your site. Import prints something like "42 new in the books inbox (18 suggested), 3 already in your library", and the collection gets an **inbox** tab in the admin:
 
