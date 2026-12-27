@@ -987,7 +987,11 @@ function updateInboxBar() {
   $("keep").disabled = ib.busy || !chosen.length || unpicked.length > 0;
   $("skip-rest").textContent = `skip unselected (${n(rest)})`;
   $("skip-rest").disabled = ib.busy || !rest;
-  for (const id of ["select-all", "select-none", "unskip-all"]) $(id).disabled = ib.busy;
+  // greyed out when pressing them would change nothing (an empty inbox, say)
+  const shown = fresh().filter(filterMatch()).filter((e) => !e.blocked);
+  $("select-all").disabled = ib.busy || shown.every((e) => ib.selected.has(e.key));
+  $("select-none").disabled = ib.busy || !shown.some((e) => ib.selected.has(e.key));
+  $("unskip-all").disabled = ib.busy || !ib.entries.some(filterMatch());
 
   // the note under the bar: a message (maybe with undo), or the one shelf picker for many
   const pick = !ib.busy && !skippedView && unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
