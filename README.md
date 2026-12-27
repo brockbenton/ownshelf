@@ -81,6 +81,7 @@ npx ownshelf import my_spotify_data.zip              # Spotify: Account → Priv
 npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import libation-export.csv              # Audible, through Libation: Export library (or OpenAudible: File → Export to CSV)
+npx ownshelf import ownshelf-kindle.json             # Kindle: the bookmarklet from the admin's import dialog, on read.amazon.com
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
@@ -99,6 +100,8 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
 
 **Audible** has no export of its own, but two desktop apps that download your library write one. [Libation](https://getlibation.com) (free, open source) exports a CSV that says which audiobooks you've finished and how you rated them: finished ones rank first, and ones you own but haven't started rank low, as do Audible Plus titles and podcasts. OpenAudible's CSV comes in too, though it doesn't say what you've finished. Narrators and an "audiobook" format are kept if your books collection has `narrator` or `format` fields.
+
+**Kindle** has no export either, so the admin's import dialog hands out a bookmarklet: drag **ownshelf: Kindle** to your bookmarks bar, open [read.amazon.com/kindle-library](https://read.amazon.com/kindle-library) and click it. It reads your library in your own signed-in browser and saves `ownshelf-kindle.json`; drop that on the admin. Books you've read most of rank first; samples and Kindle Unlimited borrows you never opened rank lowest, and personal documents are left out. Click it on [read.amazon.com/notebook](https://read.amazon.com/notebook) instead and it saves your highlights from the Kindle apps as `ownshelf-kindle-highlights.json`. For a book already in your collection, the inbox offers to **add its highlights to your notes**: they go under a "## Highlights" heading, in reading order with your notes under them, and importing again later replaces that section. The rest of your notes stay as they were. The bookmarklet only runs on read.amazon.com, and it sends nothing anywhere: ownshelf never sees your Amazon sign-in.
 
 Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 

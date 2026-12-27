@@ -107,6 +107,7 @@ function quote(h) {
   const text = String(h.text ?? "").trim().split(/\r?\n/).map((l) => `> ${l}`.trimEnd()).join("\n");
   // a note line starting with "#" would end the section
   const note = String(h.note ?? "").trim().replace(/^#/gm, "\\#");
+  if (!String(h.text ?? "").trim()) return note; // a note on its own
   return note ? `${text}\n\n${note}` : text;
 }
 

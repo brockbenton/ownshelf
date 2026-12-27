@@ -42,6 +42,15 @@ test("server: refuses other Host headers and requests without the token", async 
   assert.equal((await api("GET", "config")).status, 200);
 });
 
+test("server: the config hands Kindle's sources the bookmarklet that makes their files", async () => {
+  const { sources } = await (await api("GET", "config")).json();
+  const kindle = sources.filter((s) => s.bookmarklet);
+  assert.deepEqual(kindle.map((s) => s.id), ["kindle-library", "kindle-highlights"]);
+  assert.match(kindle[0].bookmarklet, /^javascript:/);
+  assert.equal(kindle[0].bookmarklet, kindle[1].bookmarklet);
+  assert.equal(sources.find((s) => s.id === "goodreads").bookmarklet, undefined);
+});
+
 test("server: static files can't escape their folders", async () => {
   assert.equal((await fetch(url + "ui/..%2f..%2fpackage.json")).status, 404);
   assert.equal((await fetch(url + "site/..%2f..%2fetc%2fpasswd.png", { headers: { cookie } })).status, 404);

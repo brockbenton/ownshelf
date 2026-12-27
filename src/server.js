@@ -12,6 +12,7 @@ import { findCovers } from "./catalogs/covers.js";
 import { runImport, ImportError, kindOfCollection } from "./import/index.js";
 import { listInbox, keep, setState, coversFor, warmCovers } from "./inbox.js";
 import { SOURCES } from "./sources/index.js";
+import { bookmarklet } from "./bookmarklet.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
 // for the admin's footer
@@ -68,7 +69,7 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
     // which this server never approves.
     if (req.headers["x-ownshelf-token"] !== token) throw new HttpError(403, "bad token");
 
-    if (req.method === "GET" && parts[1] === "config") return send(res, 200, publicConfig(config, env));
+    if (req.method === "GET" && parts[1] === "config") return send(res, 200, await publicConfig(config, env));
     if (req.method === "POST" && parts[1] === "import" && parts.length === 2) {
       return send(res, 200, await runImport({ config, env, ...importPayload(await readJson(req, MAX_IMPORT)) }));
     }
@@ -211,7 +212,10 @@ async function attachImage(collection, values, image) {
 }
 
 /** What the UI needs: collections and fields, without absolute paths. */
-function publicConfig(config, env) {
+async function publicConfig(config, env) {
+  // sources read from a file a bookmarklet makes (Kindle) hand the bookmarklet out
+  const links = {};
+  for (const s of SOURCES) if (s.bookmarklet && !(s.bookmarklet in links)) links[s.bookmarklet] = await bookmarklet(s.bookmarklet);
   return {
     site: path.basename(config.root),
     version,
@@ -236,6 +240,7 @@ function publicConfig(config, env) {
     sources: SOURCES.map((s) => ({
       id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
+      ...(s.bookmarklet && { bookmarklet: links[s.bookmarklet] }),
     })),
   };
 }

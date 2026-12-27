@@ -1283,12 +1283,30 @@ function sourceTiles(collection, { all = false } = {}) {
     },
   }, h("b", {}, s.label), h("span", {}, s.export));
   wrap.append(h("div", { class: "source-grid" }, list.map(tile)));
+  // Kindle has no export: a bookmarklet makes the file, on read.amazon.com
+  const marked = list.find((s) => s.bookmarklet);
+  if (marked) wrap.append(kindleHelp(marked.bookmarklet));
   const more = fileSources().length - fits.length;
   if (!all && more > 0) {
     wrap.append(h("button", { type: "button", class: "link-btn more-sources", onclick: () => wrap.replaceWith(sourceTiles(collection, { all: true })) },
       `show all sources (${more} more)`));
   }
   return wrap;
+}
+
+/** The Kindle bookmarklet, to drag to the bookmarks bar, and how to use it. */
+function kindleHelp(link) {
+  return h("div", { class: "kindle-help" },
+    h("a", {
+      class: "kindle-bookmarklet", href: link, draggable: "true",
+      title: "drag this to your bookmarks bar",
+      // here it would only say it runs on read.amazon.com
+      onclick: (e) => { e.preventDefault(); importStatus("drag the Kindle link to your bookmarks bar, then click it on read.amazon.com"); },
+    }, "ownshelf: Kindle"),
+    h("p", {},
+      "Kindle has no export. Drag this link to your bookmarks bar, then click it on ",
+      h("span", { class: "kindle-url" }, "read.amazon.com/kindle-library"), " for your books or ",
+      h("span", { class: "kindle-url" }, "read.amazon.com/notebook"), " for your highlights. Drop the file it saves here."));
 }
 
 let pickInto; // the collection a tile's file goes in, if it chose one
