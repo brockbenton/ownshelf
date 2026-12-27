@@ -11,7 +11,8 @@
   --bg: #fafafa;
   --panel: #ffffff;
   --raised: #f1f1f2;
-  --blank: #e9e9eb;
+  --blank: #2a2a2d;
+  --blank-text: #d4d4d8;
   --text: #18181b;
   --text-2: #52525b;
   --muted: #71717a;
@@ -35,7 +36,8 @@
     --bg: #141415;
     --panel: #1b1b1d;
     --raised: #252528;
-    --blank: #252528;
+    --blank: #2c2c30;
+    --blank-text: #b4b4bb;
     --text: #ededef;
     --text-2: #a1a1aa;
     --muted: #85858d;
@@ -58,7 +60,8 @@
     --bg: #141415;
     --panel: #1b1b1d;
     --raised: #252528;
-    --blank: #252528;
+    --blank: #2c2c30;
+    --blank-text: #b4b4bb;
     --text: #ededef;
     --text-2: #a1a1aa;
     --muted: #85858d;
@@ -256,12 +259,12 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* ★ comes from a fallback font with a tall line box, so pin its height */
 .stamp .rated { display: inline-block; height: 16px; margin-left: auto; overflow: hidden; font-size: 11px; line-height: 16px; letter-spacing: 1px; color: var(--accent); }
 
-/* a cover without art: a plain tile with the title on it */
+/* a cover without art: a plain dark sleeve with the title on it, dark in
+   both themes so it sits among real covers instead of looking empty */
 .blank {
   position: relative; display: flex; align-items: flex-end; width: 100%; height: 100%; padding: 12px;
-  background: var(--blank); color: var(--text-2); font-size: 13px; line-height: 17px; font-weight: 500;
-  /* a hairline edge, so a pale tile still stands off a pale page */
-  box-shadow: inset 0 0 0 1px var(--rule-2);
+  border-radius: inherit;
+  background: var(--blank); color: var(--blank-text); font-size: 13px; line-height: 17px; font-weight: 500;
 }
 
 .empty { grid-column: 1 / -1; padding: 64px 0; text-align: center; color: var(--text-2); }

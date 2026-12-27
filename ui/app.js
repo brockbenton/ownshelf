@@ -907,7 +907,7 @@ const begun = (r) => {
 
 function inboxRow(e) {
   if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, notYet()));
-  if (e === "line-low") return h("li", { class: "line", role: "separator" }, h("span", {}, "ranked lower, unticked"));
+  if (e === "line-low") return h("li", { class: "line", role: "separator" }, h("span", {}, "less likely to keep"));
   const ib = state.inbox;
   const r = e.record;
   const skipped = e.state === "skipped";
