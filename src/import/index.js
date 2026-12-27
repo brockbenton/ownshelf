@@ -1,16 +1,16 @@
-// `ownshelf import <file>`: bring a Goodreads, Letterboxd or spreadsheet
-// export into a collection, with covers.
+// `ownshelf import <file | source>`: read an export (or an account) and put
+// what it finds in the collection's inbox, or straight into the collection
+// with --direct.
 import { readFile } from "node:fs/promises";
 import { Store, clean } from "../store.js";
 import { saveImage } from "../images.js";
-import { findCovers } from "../catalogs/covers.js";
-import { readExport } from "./sources.js";
+import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
+import { KINDS, readFileSource, fetchAccountSource, scoreRecord } from "../sources/index.js";
+import { isBacklog } from "../sources/score.js";
+import { fillInbox } from "../inbox.js";
 
 export { ImportError };
-
-// Which catalog a source's records belong with.
-const KIND_CATALOGS = { books: ["openlibrary"], films: ["tmdb"] };
 
 // Field names that mean the same thing as a record key.
 const ALIASES = {
@@ -28,11 +28,12 @@ const SAME = [
   ["abandoned", "dnf", "did-not-finish", "dropped"],
 ];
 
-const norm = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export const norm = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const dash = (s) => String(s ?? "").toLowerCase().trim().replace(/\s+/g, "-");
+const present = (v) => v !== undefined && v !== null && v !== "";
 
 /** Fit a value to a select field's options, or null if nothing matches. */
-function fitOption(field, value) {
+export function fitOption(field, value) {
   const v = dash(value);
   const exact = field.options.find((o) => dash(o) === v);
   if (exact) return exact;
@@ -40,17 +41,50 @@ function fitOption(field, value) {
   return group ? field.options.find((o) => group.includes(dash(o))) ?? null : null;
 }
 
-/** Map a record onto a collection's fields. Returns { values, body } or { skip }. */
-export function toValues(collection, rec) {
+// A text field by one of these names collects a source's lists and shelves.
+const TAG_FIELDS = new Set(["tags", "lists"]);
+const tagsOf = (rec) => [...(rec.extra?.lists ?? []), ...(rec.extra?.shelves ?? [])].join(", ");
+
+/** The record's value for a field: its own key, a hidden value in `extra`, then `from`, then an alias. */
+export function rawValue(field, rec) {
+  return [
+    rec[field.name], rec.extra?.[field.name], field.from && rec[field.from], ALIASES[field.name] && rec[ALIASES[field.name]],
+    field.type !== "select" && TAG_FIELDS.has(field.name) ? tagsOf(rec) : undefined,
+  ].find((v) => present(v) && !Array.isArray(v)); // lists and shelves arrive joined, above
+}
+
+/** The select that holds a status (shelf, status…), if the collection has one. */
+export function statusField(collection) {
+  return collection.fields.find((f) => f.type === "select" && /status|shelf/i.test(f.name)) ?? null;
+}
+
+/**
+ * A watchlist film (or to-read book…) kept into a collection with no status
+ * would look watched, so it has no place there. Returns { reason, hint } or null.
+ */
+export function blockedFor(collection, rec) {
+  const status = String(rec.status || rec.shelf || "").trim();
+  if (!status || !isBacklog(status) || statusField(collection)) return null;
+  return {
+    reason: `no place for ${status} ${collection.label.toLowerCase()} in this collection`,
+    hint: `add a status field with a ${status} option to keep these`,
+  };
+}
+
+/**
+ * Map a record onto a collection's fields. `override` holds field values
+ * chosen by hand (in triage), which win. Returns { values, body } or { skip }.
+ */
+export function toValues(collection, rec, override = {}) {
   const values = {};
   for (const f of collection.fields) {
     if (f.type === "image" || f.type === "checklist") continue;
-    let x = [rec[f.name], f.from && rec[f.from], ALIASES[f.name] && rec[ALIASES[f.name]]].find((v) => v !== undefined && v !== null && v !== "");
-    if (x === undefined && f.default !== undefined && f.default !== "today") x = f.default;
-    if (x === undefined) continue;
+    let x = Object.hasOwn(override, f.name) ? override[f.name] : rawValue(f, rec);
+    if (!present(x) && f.default !== undefined && f.default !== "today") x = f.default;
+    if (!present(x)) continue;
     if (f.type === "select") {
       const fit = fitOption(f, x);
-      if (!fit) return { skip: `${f.name} "${x}"` };
+      if (!fit) return { skip: `${f.name} "${x}"`, field: f.name };
       x = fit;
     }
     if (clean(f, x) !== undefined) values[f.name] = x;
@@ -59,7 +93,7 @@ export function toValues(collection, rec) {
 }
 
 /** Dates that order a record, newest last. */
-const when = (rec) => rec.finished || rec.watched || rec.listened || rec.started || "";
+export const when = (rec) => rec.finished || rec.watched || rec.listened || rec.started || "";
 
 export function chooseCollection(config, kind, into) {
   if (into) {
@@ -67,13 +101,43 @@ export function chooseCollection(config, kind, into) {
     if (!c) throw new ImportError(`no collection "${into}" (have: ${config.collections.map((x) => x.id).join(", ")})`);
     return c;
   }
-  const catalogs = KIND_CATALOGS[kind];
-  const c = catalogs && config.collections.find((x) => catalogs.includes(x.catalog));
+  const k = KINDS[kind];
+  const c = k && config.collections.find((x) => (k.collection ? x.id === k.collection : k.catalogs.includes(x.catalog)));
   if (!c) throw new ImportError(`pick a collection with --into (have: ${config.collections.map((x) => x.id).join(", ")})`);
   return c;
 }
 
-async function pool(items, size, fn) {
+/**
+ * What's already in a collection: by title (and year, when both sides have
+ * one), or by a hidden id field like steam_appid. has(rec) / add(rec).
+ */
+export async function libraryIndex(collection) {
+  const yearField = collection.fields.find((f) => f.from === "year")?.name;
+  const idFields = collection.fields.filter((f) => f.type === "hidden").map((f) => f.name);
+  const titles = new Map();
+  const ids = new Set();
+  const add = (title, year, data) => {
+    const key = norm(title);
+    if (!titles.has(key)) titles.set(key, new Set());
+    titles.get(key).add(String(year ?? ""));
+    for (const name of idFields) if (present(data[name])) ids.add(`${name}=${data[name]}`);
+  };
+  for (const { data } of await new Store(collection).list()) add(data[collection.titleField], yearField && data[yearField], data);
+  return {
+    has(rec) {
+      if (idFields.some((name) => present(rec.extra?.[name] ?? rec[name]) && ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      const years = titles.get(norm(rec.title));
+      return Boolean(years) && (!rec.year || years.has("") || years.has(String(rec.year)));
+    },
+    add(rec) {
+      const data = {};
+      for (const name of idFields) data[name] = rec.extra?.[name] ?? rec[name];
+      add(rec.title, rec.year, data);
+    },
+  };
+}
+
+export async function pool(items, size, fn) {
   const out = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
@@ -85,10 +149,18 @@ async function pool(items, size, fn) {
   return out;
 }
 
-/** Try cover candidates until one downloads. Returns the site URL or null. */
-async function fetchCover(collection, rec, env) {
-  const candidates = await findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "" }, env).catch(() => []);
-  const urls = candidates.map((c) => c.image);
+/** Try the record's own image, then catalog candidates, until one downloads. Returns the site URL or null. */
+export async function fetchCover(collection, rec, env) {
+  // a cover the export (or the inbox) already found needs no search
+  if (rec.image) {
+    try {
+      return await saveImage(collection, rec.image, rec.title);
+    } catch {
+      // gone or broken: search below
+    }
+  }
+  const candidates = await within(8000, findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "" }, env)).catch(() => []);
+  const urls = candidates.map((c) => c.image).filter((u) => u !== rec.image);
   if (collection.catalog === "openlibrary" && rec.isbn) urls.push(`https://covers.openlibrary.org/b/isbn/${rec.isbn}-L.jpg?default=false`);
   for (const url of urls.slice(0, 4)) {
     try {
@@ -101,47 +173,55 @@ async function fetchCover(collection, rec, env) {
 }
 
 /**
- * Returns { source, collection, added: [titles], duplicates: [titles],
- *           skipped: [{title, why}], missingCovers: [titles] }
+ * Read the input: a file on disk (`file`), bytes (`buf`, with `name`), or an
+ * account source (`account`). Returns { source, kind, records }.
  */
-export async function runImport({ config, env, file, from, into, dryRun = false, covers = true, onProgress = () => {} }) {
-  let buf;
-  try {
-    buf = await readFile(file);
-  } catch {
-    throw new ImportError(`can't read ${file}`);
+export async function readInput({ env = {}, file, buf, name, account, from }) {
+  if (account) return fetchAccountSource(account, env);
+  if (!buf) {
+    try {
+      buf = await readFile(file);
+    } catch {
+      throw new ImportError(`can't read ${file}`);
+    }
+    name ??= file;
   }
-  const { source, kind, records } = readExport(buf, { from });
+  return readFileSource(buf, { name: name ? String(name).split(/[\\/]/).pop() : "", from });
+}
+
+/**
+ * Inbox (default): returns { source, collection, inbox: true, added, suggested,
+ *   already, skippedBefore, waiting }, counts of each.
+ * direct: returns { source, collection, added: [titles], duplicates: [titles],
+ *   skipped: [{title, why}], missingCovers: [titles] }
+ */
+export async function runImport({ config, env = {}, file, buf, name, account, from, into, direct = false, dryRun = false, covers = true, onProgress = () => {} }) {
+  const { source, kind, records } = await readInput({ env, file, buf, name, account, from });
   const collection = chooseCollection(config, kind, into);
-  const store = new Store(collection);
-
-  // What's already there, by title (and year, when both sides have one).
-  const yearField = collection.fields.find((f) => f.from === "year")?.name;
-  const have = new Map();
-  for (const { data } of await store.list()) {
-    const key = norm(data[collection.titleField]);
-    if (!have.has(key)) have.set(key, new Set());
-    have.get(key).add(String((yearField && data[yearField]) ?? ""));
+  if (!direct) {
+    const counts = await fillInbox({ config, collection, source, records, dryRun });
+    return { source: source.id, collection: collection.id, label: collection.label, inbox: true, ...counts };
   }
-  const isDuplicate = (title, year) => {
-    const years = have.get(norm(title));
-    return Boolean(years) && (!year || years.has("") || years.has(String(year)));
-  };
 
-  const result = { source, collection: collection.id, added: [], duplicates: [], skipped: [], missingCovers: [] };
+  const library = await libraryIndex(collection);
+  const result = { source: source.id, collection: collection.id, added: [], duplicates: [], skipped: [], missingCovers: [] };
   const todo = [];
   for (const rec of records) {
     if (!rec.title) continue;
-    if (isDuplicate(rec.title, rec.year)) {
+    if (library.has(rec)) {
       result.duplicates.push(rec.title);
       continue;
     }
-    const mapped = toValues(collection, rec);
+    // no status and nothing to say you've seen it (a film only on one of your
+    // lists): the inbox leaves these unticked, so straight in is wrong
+    const onlyListed = !rec.status && !rec.shelf && scoreRecord(source, rec).score < 0.5;
+    const mapped = onlyListed ? { skip: "only on a list" }
+      : blockedFor(collection, rec) ? { skip: `status "${rec.status || rec.shelf}"` } : toValues(collection, rec);
     if (mapped.skip) {
       result.skipped.push({ title: rec.title, why: mapped.skip });
       continue;
     }
-    have.set(norm(rec.title), new Set([String(rec.year ?? "")]));
+    library.add(rec);
     todo.push({ rec, ...mapped });
   }
 
@@ -154,6 +234,7 @@ export async function runImport({ config, env, file, from, into, dryRun = false,
     return result;
   }
 
+  const store = new Store(collection);
   const wantCovers = covers && collection.imageField;
   let done = 0;
   const images = wantCovers

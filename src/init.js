@@ -23,7 +23,7 @@ export const STARTER = {
       fields: [
         { name: "title", from: "title" },
         { name: "author", from: "creator" },
-        { name: "shelf", type: "select", options: ["currently-reading", "read"], default: "currently-reading" },
+        { name: "shelf", type: "select", options: ["currently-reading", "read", "to-read"], default: "currently-reading" },
         { name: "started", type: "date", default: "today" },
         { name: "finished", type: "date" },
         { name: "rating", type: "rating", max: 5 },
@@ -256,12 +256,17 @@ async function writeConfig(root, generator, input) {
   return { created: true, file };
 }
 
-/** Make sure API keys in .env never get committed. */
+/** Make sure API keys in .env, and the inbox's personal data in .ownshelf/, never get committed. */
 async function ignoreEnv(root) {
   const ignore = path.join(root, ".gitignore");
   const current = await readFile(ignore, "utf8").catch(() => "");
-  if (!current.split(/\r?\n/).some((l) => /^\/?\.env\s*$/.test(l.trim()))) {
-    await appendFile(ignore, `${current && !current.endsWith("\n") ? "\n" : ""}.env\n`);
+  const lines = current.split(/\r?\n/).map((l) => l.trim());
+  const missing = [
+    [".env", /^\/?\.env$/],
+    [".ownshelf/", /^\/?\.ownshelf\/?$/],
+  ].filter(([, re]) => !lines.some((l) => re.test(l))).map(([line]) => line);
+  if (missing.length) {
+    await appendFile(ignore, `${current && !current.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
   }
 }
 

@@ -13,7 +13,7 @@
       <h1>{{ .Title }}</h1>
       {{ with .Params.author }}<p class="os-author">{{ . }}</p>{{ end }}
       <dl class="os-meta">
-        {{ if eq .Params.shelf "currently-reading" }}<dt>status</dt><dd>reading now</dd>{{ end }}
+        {{ if eq .Params.shelf "currently-reading" }}<dt>status</dt><dd>reading now</dd>{{ else if eq .Params.shelf "to-read" }}<dt>status</dt><dd>want to read</dd>{{ end }}
         {{ with .Params.started }}<dt>started</dt><dd>{{ time.Format "Jan 2, 2006" . }}</dd>{{ end }}
         {{ with .Params.finished }}<dt>finished</dt><dd>{{ time.Format "Jan 2, 2006" . }}</dd>{{ end }}
         {{ with .Params.rating }}

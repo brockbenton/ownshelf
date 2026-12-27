@@ -3,12 +3,14 @@ import { parseArgs } from "node:util";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { loadConfig, ConfigError } from "../src/config.js";
-import { loadEnv, envNotIgnored } from "../src/env.js";
+import { loadEnv, envNotIgnored, ownshelfNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
 import { createInterface } from "node:readline/promises";
 import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG, eleventyConfig } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
 import { runImport, ImportError } from "../src/import/index.js";
+import { SOURCES } from "../src/sources/index.js";
+import { existsSync } from "node:fs";
 
 const HELP = `ownshelf: a local admin for the books, films and games on your site
 
@@ -16,8 +18,11 @@ usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
   ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
                                                      set up a site: config, .gitignore, library pages
-  ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
-                                                     bring in a Goodreads or Letterboxd export, or any CSV
+  ownshelf import <file | source> [--into <collection>] [--from goodreads|letterboxd|csv]
+                [--direct] [--dry-run] [--no-covers]
+                                                     bring in an export (Goodreads, Letterboxd, any CSV) or an
+                                                     account; it lands in the admin's inbox to keep or skip.
+                                                     --direct writes straight to the collection instead
 
 options
   --dir     the site folder (default: current folder)
@@ -40,6 +45,7 @@ const { values: opts, positionals } = parseArgs({
     into: { type: "string" },
     from: { type: "string" },
     "dry-run": { type: "boolean", default: false },
+    direct: { type: "boolean", default: false },
     "no-covers": { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -90,24 +96,35 @@ if (command === "init") {
 }
 
 if (command === "import") {
-  const file = positionals[1];
-  if (!file) {
-    console.error("usage: ownshelf import <file> [--into <collection>] [--dry-run] [--no-covers]");
+  const what = positionals[1];
+  if (!what) {
+    console.error("usage: ownshelf import <file | source> [--into <collection>] [--direct] [--dry-run] [--no-covers]");
     process.exit(1);
   }
   const config = await loadConfigOrExit(root);
   const env = await loadEnv(root);
+  // a name like `steam` is an account source, unless there's a file by that name
+  const account = SOURCES.some((s) => s.id === what && s.fetch) && !existsSync(what) ? what : undefined;
   let progress = false; // a "covers n/total" line is open on the terminal
   try {
     const r = await runImport({
-      config, env, file: path.resolve(file), from: opts.from, into: opts.into,
-      dryRun: opts["dry-run"], covers: !opts["no-covers"],
+      config, env, file: account ? undefined : path.resolve(what), account, from: opts.from, into: opts.into,
+      direct: opts.direct, dryRun: opts["dry-run"], covers: !opts["no-covers"],
       onProgress: (n, total) => {
         if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);
         progress = process.stdout.isTTY;
       },
     });
     if (progress) process.stdout.write("\n");
+    if (r.inbox) {
+      const parts = [`${r.added} new in the ${r.label.toLowerCase()} inbox (${r.suggested} suggested)`];
+      if (r.already) parts.push(`${r.already} already in your library`);
+      if (r.skippedBefore) parts.push(`${r.skippedBefore} skipped before`);
+      if (r.waiting) parts.push(`${r.waiting} already waiting in the inbox`);
+      console.log(`${opts["dry-run"] ? "would put " : ""}${parts.join(", ")}`);
+      if (!opts["dry-run"] && r.added + r.waiting) console.log("Open the admin to choose: npx ownshelf");
+      process.exit(0);
+    }
     const verb = opts["dry-run"] ? "would add" : "added";
     console.log(`${r.source} → ${r.collection}: ${verb} ${r.added.length}`);
     if (r.duplicates.length) console.log(`  ${r.duplicates.length} already there, left alone`);
@@ -136,6 +153,9 @@ const config = await loadConfigOrExit(root);
 const env = await loadEnv(root);
 if (await envNotIgnored(root)) {
   console.warn("warning: .env isn't in .gitignore, so your API keys could get committed. add a line `.env` to .gitignore.");
+}
+if (await ownshelfNotIgnored(root)) {
+  console.warn("warning: .ownshelf/ isn't in .gitignore, so your import inbox could get committed. add a line `.ownshelf/` to .gitignore.");
 }
 
 let started;

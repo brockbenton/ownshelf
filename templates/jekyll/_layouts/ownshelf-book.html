@@ -15,7 +15,7 @@ layout: default
       <h1>{{ page.title | escape }}</h1>
       {% if page.author %}<p class="os-author">{{ page.author | escape }}</p>{% endif %}
       <dl class="os-meta">
-        {% if page.shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% endif %}
+        {% if page.shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% elsif page.shelf == "to-read" %}<dt>status</dt><dd>want to read</dd>{% endif %}
         {% if page.started %}<dt>started</dt><dd>{{ page.started | date: "%b %-d, %Y" }}</dd>{% endif %}
         {% if page.finished %}<dt>finished</dt><dd>{{ page.finished | date: "%b %-d, %Y" }}</dd>{% endif %}
         {% if page.rating and page.rating > 0 %}

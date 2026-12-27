@@ -18,7 +18,7 @@ async function accessToken(env) {
 
 export const igdb = {
   ready: (env) => Boolean(env.IGDB_CLIENT_ID && env.IGDB_CLIENT_SECRET),
-  missing: "Searching all games needs a free Twitch app. Add IGDB_CLIENT_ID and IGDB_CLIENT_SECRET to .env (dev.twitch.tv/console/apps). Using Steam until then.",
+  missing: "searching all games needs a free Twitch app. add IGDB_CLIENT_ID and IGDB_CLIENT_SECRET to .env (dev.twitch.tv/console/apps). using Steam until then.",
 
   async search(q, env) {
     const query = [

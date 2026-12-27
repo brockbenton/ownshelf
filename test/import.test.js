@@ -11,9 +11,14 @@ import { htmlToMarkdown } from "../src/import/html.js";
 import { readExport, isoDate, ImportError } from "../src/import/sources.js";
 import { runImport, toValues } from "../src/import/index.js";
 
+// These tests use "to-read" as a shelf the site doesn't have, so it's taken
+// out of the starter's options here; new sites have it.
+const NO_TO_READ = structuredClone(STARTER);
+for (const c of NO_TO_READ.collections) for (const f of c.fields) if (f.options) f.options = f.options.filter((o) => o !== "to-read");
+
 async function site() {
   const root = await mkdtemp(path.join(tmpdir(), "ownshelf-import-"));
-  return { root, config: normalize(structuredClone(STARTER), root) };
+  return { root, config: normalize(structuredClone(NO_TO_READ), root) };
 }
 
 test("csv: quotes, doubled quotes, newlines inside fields", () => {
@@ -41,7 +46,7 @@ test("goodreads: fields, shelves, notes, and private notes stay out", async () =
   const { root, config } = await site();
   const file = path.join(root, "export.csv");
   await writeFile(file, GOODREADS);
-  const r = await runImport({ config, env: {}, file, covers: false });
+  const r = await runImport({ config, env: {}, direct: true, file, covers: false });
   assert.equal(r.source, "goodreads");
   assert.deepEqual(r.added, ["Dune", "Emma"]);
   assert.deepEqual(r.skipped, [{ title: "Ulysses", why: 'shelf "to-read"' }]);
@@ -52,7 +57,7 @@ test("goodreads: fields, shelves, notes, and private notes stay out", async () =
   assert.doesNotMatch(dune, /secret/);
   assert.match(await readFile(path.join(root, "_books", "emma.md"), "utf8"), /started: "2026-12-01"/);
 
-  const again = await runImport({ config, env: {}, file, covers: false });
+  const again = await runImport({ config, env: {}, direct: true, file, covers: false });
   assert.equal(again.added.length, 0);
   assert.equal(again.duplicates.length, 2);
 });
@@ -69,9 +74,11 @@ test("letterboxd zip: latest diary date, ratings and one entry per film", async 
 
   const { source, records } = readExport(await readFile(zip));
   assert.equal(source, "letterboxd");
-  assert.deepEqual(records.find((f) => f.title === "Heat"), { title: "Heat", year: "1995", letterboxd: "u1", watched: "2026-06-01", rating: 4.5 });
+  const { title, year, letterboxd, watched, rating, ...shared } = records.find((f) => f.title === "Heat");
+  assert.deepEqual({ title, year, letterboxd, watched, rating }, { title: "Heat", year: "1995", letterboxd: "u1", watched: "2026-06-01", rating: 4.5 });
+  assert.deepEqual(shared, { kind: "films", source: "letterboxd", sourceId: "heat (1995)", url: "u1", signals: { watched: true }, extra: {}, groups: ["watched"] });
 
-  const r = await runImport({ config, env: {}, file: zip, covers: false });
+  const r = await runImport({ config, env: {}, direct: true, file: zip, covers: false });
   assert.equal(r.collection, "films");
   const films = JSON.parse(await readFile(path.join(root, "_data", "films.json"), "utf8"));
   // newest first, undated last
@@ -83,20 +90,20 @@ test("any csv: column names, status words and 10-point ratings", async () => {
   const { root, config } = await site();
   const file = path.join(root, "games.csv");
   await writeFile(file, "Name,Status,Rating,Completed\nHades,Completed,9,2026-05-02\nCeleste,Playing,,\nElden Ring,Backlog,,\n");
-  const r = await runImport({ config, env: {}, file, into: "games", covers: false });
+  const r = await runImport({ config, env: {}, direct: true, file, into: "games", covers: false });
   assert.deepEqual(r.added, ["Celeste", "Hades"]);
   assert.deepEqual(r.skipped, [{ title: "Elden Ring", why: 'status "backlog"' }]);
   const games = JSON.parse(await readFile(path.join(root, "_data", "games.json"), "utf8"));
   assert.deepEqual(games[0], { title: "Hades", status: "finished", finished: "2026-05-02", rating: 5 }); // 9/10 → 4.5 → 5
 
-  await assert.rejects(runImport({ config, env: {}, file, covers: false }), /--into/);
+  await assert.rejects(runImport({ config, env: {}, direct: true, file, covers: false }), /--into/);
 });
 
 test("reviews become notes in json collections too", async () => {
   const { root, config } = await site();
   const file = path.join(root, "reviews.csv");
   await writeFile(file, "Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\nx,Heat,1995,u1,4.5,,The <i>diner</i> scene.,,2026-06-01\n");
-  await runImport({ config, env: {}, file, covers: false });
+  await runImport({ config, env: {}, direct: true, file, covers: false });
   const [heat] = JSON.parse(await readFile(path.join(root, "_data", "films.json"), "utf8"));
   assert.equal(heat.notes, "The *diner* scene.");
 });

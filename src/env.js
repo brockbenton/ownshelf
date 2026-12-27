@@ -1,5 +1,6 @@
 // Reads API keys from <site>/.env, then lets real environment variables win.
 import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import path from "node:path";
 
 export const KEYS = ["TMDB_TOKEN", "TMDB_API_KEY", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET"];
@@ -47,4 +48,12 @@ export async function envNotIgnored(root) {
   } catch {
     return true;
   }
+}
+
+/** True if the site is in a git repo that wouldn't ignore .ownshelf/ (the inbox's personal data). */
+export function ownshelfNotIgnored(root) {
+  return new Promise((resolve) => {
+    // exit 0: ignored; 1: not ignored; anything else (no git, not a repo): nothing to warn about
+    execFile("git", ["check-ignore", "-q", ".ownshelf/inbox/x.json"], { cwd: root }, (err) => resolve(err?.code === 1));
+  });
 }

@@ -5,11 +5,17 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store, NotFound, Conflict, Invalid } from "./store.js";
+import { addOption, ConfigError } from "./config.js";
 import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
 import { findCovers } from "./catalogs/covers.js";
+import { runImport, ImportError } from "./import/index.js";
+import { listInbox, keep, setState, coversFor, warmCovers } from "./inbox.js";
+import { SOURCES } from "./sources/index.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
+// for the admin's footer
+const { version } = JSON.parse(await readFile(path.join(UI, "..", "package.json"), "utf8"));
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
@@ -24,7 +30,7 @@ class HttpError extends Error {
   }
 }
 
-export function startServer({ config, env, port, host = "127.0.0.1" }) {
+export function startServer({ config, env, port, host = "127.0.0.1", warm = warmCovers }) {
   const token = randomBytes(18).toString("base64url");
   // Site images are loaded by <img>, which can't send the token header, so
   // they check a SameSite=Strict cookie instead: other sites can't probe them.
@@ -59,6 +65,9 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
     if (req.headers["x-ownshelf-token"] !== token) throw new HttpError(403, "bad token");
 
     if (req.method === "GET" && parts[1] === "config") return send(res, 200, publicConfig(config, env));
+    if (req.method === "POST" && parts[1] === "import" && parts.length === 2) {
+      return send(res, 200, await runImport({ config, env, ...importPayload(await readJson(req)) }));
+    }
 
     const collection = byId.get(parts[1]);
     if (!collection) throw new HttpError(404, `no collection "${parts[1]}"`);
@@ -70,6 +79,26 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
     if (parts[2] === "covers" && req.method === "GET") {
       const q = Object.fromEntries(["title", "creator", "year", "id"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, 200)]));
       return send(res, 200, await findCovers(collection.catalog, q, env));
+    }
+    // a new option for a select field, e.g. a "to-read" shelf: POST /api/books/fields/shelf/options { option }
+    if (parts[2] === "fields" && parts[4] === "options" && parts.length === 5) {
+      if (req.method !== "POST") throw new HttpError(405, "method not allowed");
+      const json = await readJson(req);
+      if (!isObject(json) || typeof json.option !== "string") throw new HttpError(400, "send { option }");
+      return send(res, 200, await addOption(config, collection.id, parts[3], json.option));
+    }
+    if (parts[2] === "inbox") {
+      if (req.method === "GET" && parts.length === 3) {
+        warm?.({ config, env, collection });
+        return send(res, 200, await listInbox(config, collection));
+      }
+      if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
+      const { keys, overrides, covers } = inboxPayload(await readJson(req));
+      if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24) }));
+      if (parts[3] === "keep") return send(res, 200, await keep({ config, env, collection, keys, overrides, covers }));
+      if (parts[3] === "skip") return send(res, 200, { changed: await setState(config, collection, keys, "skipped") });
+      if (parts[3] === "unskip") return send(res, 200, { changed: await setState(config, collection, keys, "new") });
+      throw new HttpError(404, "not found");
     }
     if (parts[2] !== "items") throw new HttpError(404, "not found");
     const id = parts[3];
@@ -101,7 +130,7 @@ export function startServer({ config, env, port, host = "127.0.0.1" }) {
       const status = e instanceof HttpError ? e.status
         : e instanceof NotFound ? 404
         : e instanceof Conflict ? 409
-        : e instanceof ImageError || e instanceof CatalogError || e instanceof Invalid ? 422
+        : e instanceof ImageError || e instanceof CatalogError || e instanceof Invalid || e instanceof ImportError || e instanceof ConfigError ? 422
         : 500;
       if (status === 500) console.error(e);
       if (!res.headersSent) send(res, status, { error: e.message });
@@ -134,6 +163,34 @@ function itemPayload(json) {
   return { values, body: body ?? undefined, image: image ?? null, expect: expect ?? undefined };
 }
 
+/** { keys: [...], overrides?: { [key]: { field: value } }, covers?: false } */
+function inboxPayload(json) {
+  if (!isObject(json)) throw new HttpError(400, "expected a JSON object");
+  const { keys, overrides = {}, covers = true } = json;
+  if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) throw new HttpError(400, "keys must be a list of text");
+  if (!isObject(overrides) || !Object.values(overrides).every(isObject)) throw new HttpError(400, "overrides must map keys to objects");
+  return { keys, overrides, covers: covers !== false };
+}
+
+/**
+ * An upload, { file: "data:...;base64,...", name, from?, into? }, or an
+ * account, { source: "steam", into? }. Always to the inbox.
+ */
+function importPayload(json) {
+  if (!isObject(json)) throw new HttpError(400, "expected a JSON object");
+  const { file, name, source, from, into } = json;
+  for (const [k, v] of Object.entries({ name, source, from, into })) {
+    if (v !== undefined && v !== null && typeof v !== "string") throw new HttpError(400, `${k} must be text`);
+  }
+  const opts = { from: from || undefined, into: into || undefined };
+  if (source) return { ...opts, account: source };
+  if (typeof file !== "string") throw new HttpError(400, "send a file or a source");
+  const m = file.match(/^data:[^,]*?(;base64)?,(.*)$/s);
+  if (!m) throw new HttpError(400, "file must be a data: URL");
+  const buf = m[1] ? Buffer.from(m[2], "base64") : Buffer.from(decodeURIComponent(m[2]));
+  return { ...opts, buf, name: String(name ?? "").slice(0, 200) };
+}
+
 function readCookie(req, name) {
   for (const part of (req.headers.cookie || "").split(";")) {
     const i = part.indexOf("=");
@@ -153,6 +210,7 @@ async function attachImage(collection, values, image) {
 function publicConfig(config, env) {
   return {
     site: path.basename(config.root),
+    version,
     collections: config.collections.map((c) => {
       const chosen = pick(c.catalog, env);
       return {
@@ -168,6 +226,11 @@ function publicConfig(config, env) {
         catalog: chosen && { name: chosen.name, note: chosen.note },
       };
     }),
+    // what the import dialog offers: files to drop, and accounts to fetch
+    sources: SOURCES.map((s) => ({
+      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
+      account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
+    })),
   };
 }
 

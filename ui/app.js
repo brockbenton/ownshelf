@@ -7,6 +7,8 @@ const state = {
   collection: null, // current collection config
   items: [],
   edit: null, // { id, expect, values, body, image, isNew, dirty }
+  view: "library", // or "inbox"
+  inbox: null, // see emptyInbox()
 };
 
 // ---------- helpers ----------
@@ -96,18 +98,25 @@ function stamp(data, c) {
 
 async function boot() {
   state.config = await api("GET", "config");
+  $("version").textContent = state.config.version ? `v${state.config.version}` : "";
   $("site").textContent = state.config.site;
   const tabs = $("tabs");
   for (const c of state.config.collections) {
     tabs.append(h("a", { href: `#${c.id}`, "data-id": c.id }, c.label.toLowerCase()));
   }
-  const wanted = location.hash.slice(1);
-  select(state.config.collections.some((c) => c.id === wanted) ? wanted : state.config.collections[0].id);
+  const [wanted, view] = location.hash.slice(1).split("/");
+  if (state.config.collections.some((c) => c.id === wanted)) select(wanted, view);
+  else select(state.config.collections[0].id);
 }
 
-async function select(id) {
+/** #books is the library, #books/inbox its inbox. */
+const route = (id, view) => `#${id}${view === "inbox" ? "/inbox" : ""}`;
+
+async function select(id, view = "library") {
   state.collection = state.config.collections.find((c) => c.id === id);
-  if (location.hash !== `#${id}`) history.replaceState(null, "", `#${id}`);
+  state.view = view === "inbox" ? "inbox" : "library";
+  state.inbox = emptyInbox();
+  if (location.hash !== route(id, state.view)) history.replaceState(null, "", route(id, state.view));
   for (const b of $("tabs").children) {
     if (b.dataset.id === id) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -116,10 +125,10 @@ async function select(id) {
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
-  const note = state.collection.catalog?.note;
-  $("catalog-note").hidden = !note;
-  $("catalog-note").textContent = note || "";
-  await loadItems();
+  $("catalog-note").textContent = state.collection.catalog?.note || "";
+  renderViews();
+  if (state.view === "inbox") renderInbox();
+  await Promise.all([loadItems(), loadInbox()]);
 }
 
 let loadSeq = 0;
@@ -142,7 +151,11 @@ function renderGrid() {
     !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q));
   const empty = q
     ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
-    : h("li", { class: "empty" }, h("b", {}, "nothing here yet"), "press a, or click add, to search for your first one");
+    : fresh().length
+      ? h("li", { class: "empty" }, h("b", {}, "nothing kept yet"),
+        `${fresh().length.toLocaleString()} from your import are waiting. `,
+        h("button", { type: "button", class: "link-btn inline", onclick: () => setView("inbox") }, "open the inbox"))
+      : h("li", { class: "empty" }, h("b", {}, "nothing here yet"), "press a, or click add, to search for your first one");
   fill($("grid"),
     ...(shown.length ? shown.map((it) => h("li", {},
       h("button", { class: "card", type: "button", onclick: () => openEditor(it) },
@@ -193,7 +206,7 @@ async function runSearch() {
           h("div", { class: "s" }, r.creator ? h("span", {}, r.creator) : null, r.year ? h("span", { class: "year" }, r.year) : null),
         ),
       ))));
-    if (!results.length) $("results").append(h("li", { class: "empty" }, h("b", {}, `Nothing found for “${q}”`), "Try fewer words, or add it by hand"));
+    if (!results.length) $("results").append(h("li", { class: "empty" }, h("b", {}, `nothing found for “${q}”`), "try fewer words, or add it by hand"));
   } catch (e) {
     if (seq === searchSeq) $("source").textContent = e.message;
   }
@@ -230,6 +243,7 @@ function openEditor(item, result) {
   renderImage();
   renderFields();
   renderNotes();
+  disarmDelete();
   $("edit-dialog").showModal();
   // only start typing in the title when there's no title yet (adding by hand);
   // otherwise focus the dialog, so a stray key doesn't edit anything
@@ -388,7 +402,7 @@ function input(f, value, set, label) {
     case "select": {
       // keep a value the file already has even if it isn't one of the options
       const extra = value && !f.options.includes(value) ? [value] : [];
-      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, o)));
+      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
       el.value = value ?? "";
       el.addEventListener("change", () => set(el.value));
       return el;
@@ -550,10 +564,27 @@ async function save(ev) {
   }
 }
 
+// Delete asks twice in place: the first click arms the button for a few
+// seconds ("delete for good?"), the second deletes.
+let deleteTimer = null;
+
+function disarmDelete() {
+  clearTimeout(deleteTimer);
+  deleteTimer = null;
+  $("delete").textContent = "delete";
+  $("delete").classList.remove("armed");
+}
+
 async function remove() {
   const c = state.collection;
   const e = state.edit;
-  if (!confirm(`Delete “${e.expect}”? This removes it from your site’s files.`)) return;
+  if (!deleteTimer) {
+    $("delete").textContent = "delete for good?";
+    $("delete").classList.add("armed");
+    deleteTimer = setTimeout(disarmDelete, 4000);
+    return;
+  }
+  disarmDelete();
   try {
     await api("DELETE", `${c.id}/items/${encodeURIComponent(e.id)}?expect=${encodeURIComponent(e.expect ?? "")}`);
     e.dirty = false;
@@ -569,16 +600,762 @@ function status(text, error = false) {
   $("status").className = `status${error ? " error" : ""}`;
 }
 
-function closeEditor() {
-  if (state.edit?.dirty && !confirm("Discard your changes?")) return;
+async function closeEditor() {
+  if (state.edit?.dirty) {
+    const sure = await ask({ text: "discard your changes?", note: "what you've changed here won't be saved.", ok: "discard", cancel: "keep editing", danger: true });
+    if (!sure) return;
+  }
   state.edit.dirty = false;
   $("edit-dialog").close();
 }
 
+/**
+ * A small in-app dialog, in place of the browser's confirm() and prompt().
+ * Resolves true (or the typed text, with `input`) when confirmed, and null
+ * when cancelled, by button, esc or a click outside.
+ */
+function ask({ text, note = "", input = null, value = "", ok = "ok", cancel = "cancel", danger = false }) {
+  const d = $("ask-dialog");
+  $("ask-text").textContent = text;
+  $("ask-note").textContent = note;
+  $("ask-note").hidden = !note;
+  $("ask-input").hidden = input === null;
+  $("ask-input").placeholder = input ?? "";
+  $("ask-input").value = value;
+  $("ask-ok").textContent = ok;
+  $("ask-ok").className = danger ? "primary danger-fill" : "primary";
+  $("ask-cancel").textContent = cancel;
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      $("ask-form").onsubmit = $("ask-cancel").onclick = d.oncancel = d.onclick = null;
+      d.close();
+      resolve(answer);
+    };
+    $("ask-form").onsubmit = (ev) => {
+      ev.preventDefault();
+      if (input === null) return done(true);
+      const typed = $("ask-input").value.trim();
+      if (typed) done(typed);
+      else $("ask-input").focus();
+    };
+    $("ask-cancel").onclick = () => done(null);
+    d.oncancel = (ev) => { ev.preventDefault(); done(null); }; // esc
+    d.onclick = (ev) => { if (ev.target === d) done(null); }; // outside
+    d.showModal();
+    // a destructive choice starts on the safe button, so enter doesn't throw anything away
+    (input !== null ? $("ask-input") : danger ? $("ask-cancel") : $("ask-ok")).focus();
+  });
+}
+
+// ---------- inbox: what an import found, to keep or skip ----------
+
+const LINE = 0.5; // a score at or above this is suggested, and starts ticked
+const CHUNK = 150; // rows rendered at a time, so a 5,000-entry inbox doesn't freeze
+
+function emptyInbox() {
+  // picks: key -> { field: value } for statuses that don't fit; errors: key -> message
+  // group: the category shown ({ source, name }, SKIPPED), or null for everything
+  // action: a button next to the message ({ label, run }), like undo
+  // defaults: key -> the picks we filled in, so a reload can tell them from yours
+  return { entries: [], selected: new Set(), picks: new Map(), defaults: new Map(), errors: new Map(), busy: false, message: "", error: false, action: null, group: null };
+}
+
+let inboxSeq = 0;
+
+async function loadInbox() {
+  const c = state.collection;
+  const seq = ++inboxSeq;
+  let entries;
+  try {
+    entries = await api("GET", `${c.id}/inbox`);
+  } catch (err) {
+    if (seq === inboxSeq) inboxMessage(err.message, true);
+    return;
+  }
+  if (seq !== inboxSeq || c !== state.collection) return;
+  const ib = state.inbox;
+  const known = new Set(ib.entries.map((e) => e.key));
+  const now = new Set(entries.map((e) => e.key));
+  for (const e of entries) {
+    // only entries we haven't shown yet get the default tick
+    if (!known.has(e.key) && e.state === "new" && e.score >= LINE && !e.blocked) ib.selected.add(e.key);
+    if (!ib.picks.has(e.key) && e.picks?.length) {
+      const fits = Object.fromEntries(e.picks.map((p) => [p.field, p.fit]));
+      ib.picks.set(e.key, { ...fits });
+      ib.defaults.set(e.key, fits);
+    }
+    // a field that no longer needs a pick (its shelf was just added) drops
+    // the empty or default pick it had, so the book keeps its own shelf
+    const chosen = ib.picks.get(e.key);
+    if (!chosen) continue;
+    const defaults = ib.defaults.get(e.key) ?? {};
+    for (const [field, value] of Object.entries(chosen)) {
+      if (e.picks?.some((p) => p.field === field)) continue;
+      if (value === "" || value === defaults[field]) delete chosen[field];
+    }
+    if (!Object.keys(chosen).length) ib.picks.delete(e.key);
+  }
+  for (const k of ib.selected) if (!now.has(k)) ib.selected.delete(k);
+  ib.entries = entries;
+  renderViews();
+  if (state.view === "inbox") renderInbox();
+  else if (!state.items.length) renderGrid(); // its empty message points at the inbox
+}
+
+const fresh = () => state.inbox.entries.filter((e) => e.state === "new");
+const skippedEntries = () => state.inbox.entries.filter((e) => e.state === "skipped");
+const needsPick = (e) => (e.picks ?? []).some((p) => !state.inbox.picks.get(e.key)?.[p.field]);
+
+const sourceOf = (e) => e.record.source ?? e.key.split(":")[0];
+const SKIPPED = { skipped: true }; // the sidebar's "skipped" category
+const NEEDS_PICK = { needsPick: true }; // the ticked rows that still need a shelf, from the note's "show them"
+const viewingSkipped = () => state.inbox.group === SKIPPED;
+const inGroup = (e, g) => (g === SKIPPED ? e.state === "skipped"
+  : g === NEEDS_PICK ? e.state === "new" && state.inbox.selected.has(e.key) && needsPick(e)
+  : e.state === "new" && (!g || (sourceOf(e) === g.source && (e.record.groups ?? []).includes(g.name))));
+
+/** Entries shown: in the chosen category (or skipped), and matching the filter text. */
+function filterMatch() {
+  const q = $("filter").value.trim().toLowerCase();
+  const g = state.inbox.group;
+  return (e) => inGroup(e, g) && (!q || [e.record.title, e.record.creator].join(" ").toLowerCase().includes(q));
+}
+
+/**
+ * The categories sidebar: everything, then each source's categories. A
+ * source's own (read, watchlist…) come first in its order, then the rest
+ * (your shelves, your lists) by name.
+ */
+function renderGroups() {
+  const ib = state.inbox;
+  const waiting = fresh();
+  const bySource = new Map();
+  for (const e of waiting) {
+    const id = sourceOf(e);
+    if (!bySource.has(id)) bySource.set(id, new Map());
+    const counts = bySource.get(id);
+    for (const g of e.record.groups ?? []) counts.set(g, (counts.get(g) ?? 0) + 1);
+  }
+  const item = (label, n, group) => {
+    const on = group === SKIPPED ? viewingSkipped() : group ? ib.group?.source === group.source && ib.group?.name === group.name : !ib.group;
+    return h("button", {
+      type: "button", class: "group", "aria-current": on ? "true" : null,
+      onclick: () => { ib.group = group; renderInbox(); },
+    }, h("span", { class: "name" }, label), h("span", { class: "n" }, n.toLocaleString()));
+  };
+  const sections = [...bySource].filter(([, counts]) => counts.size).map(([id, counts]) => {
+    const src = state.config.sources.find((x) => x.id === id) ?? { label: id, groups: [], more: "" };
+    const own = src.groups.filter((g) => counts.has(g));
+    const rest = [...counts.keys()].filter((g) => !src.groups.includes(g)).sort((a, b) => a.localeCompare(b));
+    return h("div", { class: "group-set" },
+      h("span", { class: "group-head" }, `from ${src.label}`),
+      own.map((g) => item(g, counts.get(g), { source: id, name: g })),
+      rest.length && own.length && src.more ? h("span", { class: "group-sub" }, src.more) : null,
+      rest.map((g) => item(g, counts.get(g), { source: id, name: g })));
+  });
+  const skipped = skippedEntries().length;
+  // a category that emptied out (everything in it kept or skipped) falls back to everything
+  const gone = viewingSkipped() ? !skipped
+    : ib.group === NEEDS_PICK ? !fresh().some((e) => inGroup(e, NEEDS_PICK))
+    : ib.group && !bySource.get(ib.group.source)?.has(ib.group.name);
+  if (gone) ib.group = null;
+  fill($("inbox-groups"), item("everything", waiting.length, null), sections,
+    skipped ? h("div", { class: "group-set skipped-set" }, item("skipped", skipped, SKIPPED)) : null);
+  $("inbox-groups").hidden = !sections.length && !skipped;
+}
+
+/** The library/inbox switch: shown while the inbox has something, or while you're in it. */
+function renderViews() {
+  const n = fresh().length;
+  const inbox = state.view === "inbox";
+  $("views").hidden = !n && !inbox;
+  $("inbox-count").textContent = n ? `(${n.toLocaleString()})` : "";
+  for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
+  $("grid").hidden = inbox;
+  $("inbox-view").hidden = !inbox;
+  $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
+  $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
+  $("filter").setAttribute("aria-label", inbox ? "filter the inbox" : "filter by title");
+}
+
+function setView(view) {
+  state.view = view === "inbox" ? "inbox" : "library";
+  const hash = route(state.collection.id, state.view);
+  if (location.hash !== hash) history.pushState(null, "", hash);
+  $("filter").value = "";
+  renderViews();
+  if (state.view === "inbox") renderInbox();
+  else renderGrid();
+}
+
+let rowObserver;
+
+// ----- covers for rows, found as they scroll into view -----
+// Exports like Goodreads' carry no covers, so the server asks the catalog
+// (and remembers the answer). A few at a time, only for rows you can see.
+
+const coverWanted = new Set();
+let coverObserver = null;
+let coverWorkers = 0;
+
+function wantCover(el, key) {
+  coverObserver ??= new IntersectionObserver((seen) => {
+    for (const x of seen) {
+      if (!x.isIntersecting) continue;
+      coverObserver.unobserve(x.target);
+      coverWanted.add(x.target.dataset.key);
+    }
+    loadCovers();
+  }, { rootMargin: "300px" });
+  el.dataset.key = key;
+  coverObserver.observe(el);
+}
+
+function resetCovers() {
+  coverObserver?.disconnect();
+  coverObserver = null;
+  coverWanted.clear();
+}
+
+// two small requests at a time, so covers appear as they're found
+async function loadCovers() {
+  while (coverWorkers < 2 && coverWanted.size) coverWorker();
+}
+
+async function coverWorker() {
+  coverWorkers++;
+  const c = state.collection;
+  try {
+    while (coverWanted.size && c === state.collection) {
+      const keys = [...coverWanted].slice(0, 4);
+      for (const k of keys) coverWanted.delete(k);
+      const got = await api("POST", `${c.id}/inbox/covers`, { keys });
+      if (c !== state.collection) break;
+      for (const [key, thumb] of Object.entries(got)) {
+        const e = state.inbox.entries.find((x) => x.key === key);
+        if (e) e.cover = thumb ? { thumb } : null;
+        const old = thumb && $("inbox-list").querySelector(`li[data-key="${CSS.escape(key)}"] .art`);
+        if (old) old.replaceWith(art(thumb, ""));
+      }
+    }
+  } catch {
+    // no covers is fine; the blank tiles stay
+  } finally {
+    coverWorkers--;
+  }
+}
+
+function renderInbox() {
+  const ib = state.inbox;
+  resetCovers();
+  renderGroups();
+  const match = filterMatch();
+  // rows in order, with a marker where the not-yet-watched (or read…) ones start
+  const rows = [];
+  let lined = viewingSkipped();
+  for (const e of ib.entries.filter(match)) {
+    if (!lined && e.score < LINE) {
+      rows.push("line");
+      lined = true;
+    }
+    rows.push(e);
+  }
+
+  const list = $("inbox-list");
+  rowObserver?.disconnect();
+  if (!rows.length) {
+    const c = state.collection.label.toLowerCase();
+    fill(list, $("filter").value.trim() || ib.group
+      ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), ib.group ? "nothing else waiting in this category" : "try fewer letters")
+      : h("li", { class: "empty" },
+        h("b", {}, `the ${c} inbox is empty`),
+        "click import and pick an export. what it finds waits here, sorted into its shelves and lists.",
+        exportHelp()));
+    updateInboxBar();
+    return;
+  }
+  // render a chunk, and the next one when the end comes near
+  const sentinel = h("li", { class: "more", "aria-hidden": "true" });
+  list.replaceChildren(sentinel);
+  let shown = 0;
+  const more = () => {
+    const part = rows.slice(shown, shown + CHUNK);
+    shown += part.length;
+    sentinel.before(...part.map(inboxRow));
+    if (shown >= rows.length) {
+      rowObserver.disconnect();
+      sentinel.remove();
+    }
+  };
+  rowObserver = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) more(); }, { rootMargin: "800px" });
+  more();
+  if (sentinel.isConnected) rowObserver.observe(sentinel);
+  updateInboxBar();
+}
+
+// what's under the line: no rating, review, like or finish, only a watchlist or a list
+const NOT_YET = { books: "not read yet", films: "not watched yet", tv: "not watched yet", albums: "not listened to yet", podcasts: "not listened to yet", games: "not played yet" };
+const notYet = () => NOT_YET[state.collection.id] ?? "not finished yet";
+
+function inboxRow(e) {
+  if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, notYet()));
+  const ib = state.inbox;
+  const r = e.record;
+  const skipped = e.state === "skipped";
+  const box = h("input", { type: "checkbox", "aria-label": `keep ${r.title}`, disabled: skipped || Boolean(e.blocked) });
+  box.checked = !skipped && ib.selected.has(e.key);
+  box.addEventListener("change", () => {
+    if (box.checked) ib.selected.add(e.key);
+    else ib.selected.delete(e.key);
+    updateInboxBar();
+  });
+  const sub = [r.creator, r.year].filter(Boolean).join(" · ");
+  const why = e.blocked ? `${e.blocked.reason}. ${e.blocked.hint}` : (e.reasons ?? []).join(" · ");
+  const error = ib.errors.get(e.key);
+
+  const chosen = ib.picks.get(e.key) ?? {};
+  const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
+    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `${optionName(p.value)} in the export` });
+    sel.value = chosen[p.field] ?? "";
+    sel.classList.toggle("unset", !sel.value);
+    sel.addEventListener("change", async () => {
+      const value = await pickValue(p, sel);
+      if (value === null) return;
+      chosen[p.field] = value;
+      ib.picks.set(e.key, chosen);
+      sel.classList.toggle("unset", !sel.value);
+      updateInboxBar();
+    });
+    return sel;
+  });
+  // the shelf it's going on, when it already fits one, so it can be changed
+  if (!skipped && !e.blocked && e.shelf) {
+    const p = { field: e.shelf.field, value: e.shelf.value, options: e.shelf.options };
+    const sel = pickMenu(p, { class: "quiet", "aria-label": `${p.field} for ${r.title}` }, []);
+    sel.firstChild.remove(); // no "choose a shelf…": it has one
+    sel.value = chosen[p.field] ?? p.value;
+    sel.addEventListener("change", async () => {
+      const value = await pickValue(p, sel);
+      if (value === null) { sel.value = chosen[p.field] ?? p.value; return; }
+      chosen[p.field] = value;
+      ib.picks.set(e.key, chosen);
+    });
+    picks.push(sel);
+  }
+
+  const thumb = art(r.image || e.cover?.thumb || "", "");
+  if (!r.image && e.cover === undefined) wantCover(thumb, e.key);
+  return h("li", { class: `entry${skipped ? " skipped" : ""}${e.blocked ? " blocked" : ""}`, "data-key": e.key },
+    h("label", { class: "entry-main" },
+      box,
+      thumb,
+      h("span", { class: "who" },
+        h("span", { class: "t" }, r.title),
+        sub ? h("span", { class: "s" }, sub) : null,
+        why ? h("span", { class: "why" }, why) : null,
+        error ? h("span", { class: "why error" }, error) : null,
+      ),
+    ),
+    picks.length ? h("span", { class: "picks" }, picks) : null,
+    skipped ? h("button", { type: "button", class: "ghost", onclick: () => setInboxState([e.key], "unskip") }, "unskip") : null,
+  );
+}
+
+/** What skip would hide: everything shown that isn't ticked. */
+const unselectedShown = () => fresh().filter(filterMatch()).filter((e) => !state.inbox.selected.has(e.key));
+
+function updateInboxBar() {
+  const ib = state.inbox;
+  const skippedView = viewingSkipped();
+  const chosen = fresh().filter((e) => ib.selected.has(e.key));
+  const unpicked = chosen.filter(needsPick);
+  const rest = unselectedShown().length;
+  const n = (x) => x.toLocaleString();
+  for (const id of ["select-all", "select-none", "skip-rest", "keep"]) $(id).hidden = skippedView;
+  $("unskip-all").hidden = !skippedView;
+  $("unskip-all").textContent = `unskip all (${n(ib.entries.filter(filterMatch()).length)})`;
+  $("keep").textContent = `keep selected (${n(chosen.length)})`;
+  $("keep").disabled = ib.busy || !chosen.length || unpicked.length > 0;
+  $("skip-rest").textContent = `skip unselected (${n(rest)})`;
+  $("skip-rest").disabled = ib.busy || !rest;
+  for (const id of ["select-all", "select-none", "unskip-all"]) $(id).disabled = ib.busy;
+
+  // the note under the bar: a message (maybe with undo), or the one shelf picker for many
+  const pick = !ib.busy && !skippedView && unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
+  const field = pick?.field;
+  // the export's own shelves for them ("to-read"…) become "add" items in the menu
+  const values = [...new Set(unpicked.flatMap((e) => e.picks.filter((p) => p.field === field).map((p) => p.value)))];
+  const text = pick ? `${n(unpicked.length)} selected need${unpicked.length === 1 ? "s" : ""} a ${field}` : ib.message;
+  $("inbox-status").textContent = text;
+  $("inbox-status").className = `status${ib.error && !pick ? " error" : ""}`;
+  const showing = ib.group === NEEDS_PICK;
+  const action = pick
+    ? { label: showing ? "show everything" : "show them", run: () => { ib.group = showing ? null : NEEDS_PICK; renderInbox(); } }
+    : ib.action;
+  fill($("inbox-action"),
+    action ? h("button", { type: "button", class: "link-btn", onclick: action.run }, action.label) : null,
+    !pick && text && !ib.busy ? h("button", { type: "button", class: "close-note", "aria-label": "close", onclick: () => inboxMessage("") }, "×") : null);
+  $("inbox-note").hidden = !text;
+  // one picker for all of them, so a whole category can go on one shelf
+  fill($("bulk-pick"), pick ? (() => {
+    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
+    sel.addEventListener("change", async () => {
+      // adding the export's own shelf fixes just the books on it, when the inbox reloads
+      const ownShelf = sel.value.startsWith(ADD_IT);
+      const value = await pickValue(pick, sel);
+      if (!value || ownShelf) return;
+      for (const e of unpicked) {
+        if (!e.picks.some((p) => p.field === field)) continue;
+        ib.picks.set(e.key, { ...(ib.picks.get(e.key) ?? {}), [field]: value });
+      }
+      renderInbox();
+    });
+    return sel;
+  })() : null);
+}
+
+const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
+
+/** shelf → shelves, status → statuses, list → lists */
+const plural = (w) => (/f$/.test(w) ? w.slice(0, -1) + "ves" : /(s|x|ch|sh)$/.test(w) ? w + "es" : w + "s");
+
+/** How an option reads in the admin: "want to read" for "to-read", spaces for dashes. */
+const OPTION_NAMES = { "to-read": "want to read" };
+function optionName(v) {
+  if (OPTION_NAMES[v]) return OPTION_NAMES[v];
+  for (const s of state.config.sources ?? []) if (s.names?.[v]) return s.names[v];
+  return String(v).replace(/-/g, " ");
+}
+
+/**
+ * A menu of the field's options, plus "new shelf: want to read" for each of
+ * the export's own words, and "new shelf…", which add an option to the
+ * collection.
+ */
+function pickMenu(p, attrs, values = [p.value]) {
+  const options = state.collection.fields.find((f) => f.name === p.field)?.options ?? p.options;
+  return h("select", attrs,
+    h("option", { value: "" }, `choose a ${p.field}…`),
+    options.map((o) => h("option", { value: o }, optionName(o))),
+    h("hr"),
+    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
+    h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
+}
+
+/**
+ * The value a pick menu chose. For the add items, adds the option to the
+ * collection first (saved in ownshelf.config.json), so it's there from now
+ * on. null when nothing was chosen.
+ */
+async function pickValue(p, sel) {
+  if (!sel.value.startsWith(ADD_IT) && sel.value !== ADD_NEW) return sel.value;
+  const own = sel.value.startsWith(ADD_IT) ? sel.value.slice(ADD_IT.length) : null;
+  sel.value = "";
+  const name = own ?? await ask({
+    text: `new ${p.field}`,
+    note: `it's added to your ${state.collection.label.toLowerCase()} for good, like the others.`,
+    input: `name the ${p.field}`,
+    ok: `add ${p.field}`,
+  });
+  if (!name) return null;
+  const c = state.collection;
+  try {
+    const r = await api("POST", `${c.id}/fields/${encodeURIComponent(p.field)}/options`, { option: name });
+    const field = c.fields.find((f) => f.name === p.field);
+    if (field) field.options = r.options;
+    inboxMessage(`added ${optionName(r.option)} to your ${plural(p.field)}`);
+    // books whose export value is that shelf now fit as they are
+    loadInbox();
+    return r.option;
+  } catch (err) {
+    inboxMessage(err.message, true);
+    return null;
+  }
+}
+
+// Messages close with ×, and on their own after a while, unless they're
+// errors or progress. One with undo stays longer.
+let messageTimer = null;
+
+function inboxMessage(text, error = false, action = null) {
+  clearTimeout(messageTimer);
+  state.inbox.message = text;
+  state.inbox.error = error;
+  state.inbox.action = action;
+  if (text && !error && !state.inbox.busy) messageTimer = setTimeout(() => inboxMessage(""), action ? 12000 : 5000);
+  updateInboxBar();
+}
+
+/** Tick (or untick) everything shown: the chosen category, filtered. */
+function selectShown(on) {
+  const ib = state.inbox;
+  for (const e of fresh().filter(filterMatch())) {
+    if (e.blocked) continue;
+    if (on) ib.selected.add(e.key);
+    else ib.selected.delete(e.key);
+  }
+  renderInbox();
+}
+
+/** Skip what's shown and not ticked. No confirm: the message offers undo, and "skipped" in the sidebar has them all. */
+async function skipRest() {
+  const rest = unselectedShown().map((e) => e.key);
+  if (!rest.length) return;
+  if (await setInboxState(rest, "skip")) {
+    inboxMessage(`skipped ${rest.length.toLocaleString()}. find them under skipped, on the left. importing again won’t bring them back.`, false,
+      { label: "undo", run: () => setInboxState(rest, "unskip") });
+  }
+}
+
+async function unskipAll() {
+  const keys = state.inbox.entries.filter(filterMatch()).map((e) => e.key);
+  if (keys.length) await setInboxState(keys, "unskip");
+}
+
+async function setInboxState(keys, action) {
+  const c = state.collection;
+  const ib = state.inbox;
+  try {
+    await api("POST", `${c.id}/inbox/${action}`, { keys });
+  } catch (err) {
+    inboxMessage(err.message, true);
+    return false;
+  }
+  if (c !== state.collection) return false;
+  const wanted = new Set(keys);
+  for (const e of ib.entries) {
+    if (!wanted.has(e.key)) continue;
+    e.state = action === "skip" ? "skipped" : "new";
+    ib.selected.delete(e.key);
+  }
+  // keep the server's order: new first, then by score
+  ib.entries.sort((a, b) => (a.state === "new" ? 0 : 1) - (b.state === "new" ? 0 : 1) || b.score - a.score);
+  inboxMessage(`${action === "skip" ? "skipped" : "brought back"} ${keys.length.toLocaleString()}`);
+  renderViews();
+  renderInbox();
+  return true;
+}
+
+async function keepSelected() {
+  const c = state.collection;
+  const ib = state.inbox;
+  const keys = fresh().filter((e) => ib.selected.has(e.key)).map((e) => e.key);
+  if (!keys.length || ib.busy || $("keep").disabled) return;
+  ib.busy = true;
+  ib.errors.clear();
+  let kept = 0;
+  const STEP = 4; // small batches, so progress shows while covers download
+  try {
+    for (let i = 0; i < keys.length && c === state.collection; i += STEP) {
+      inboxMessage(`keeping ${keys.length.toLocaleString()}… ${i ? `${i.toLocaleString()} done` : ""}`.trim());
+      const part = keys.slice(i, i + STEP);
+      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, ib.picks.get(k)]));
+      const results = await api("POST", `${c.id}/inbox/keep`, { keys: part, overrides });
+      const ok = new Set(results.filter((r) => r.ok).map((r) => r.key));
+      for (const r of results) if (!r.ok) ib.errors.set(r.key, r.error);
+      kept += ok.size;
+      ib.entries = ib.entries.filter((e) => !ok.has(e.key));
+      for (const k of ok) ib.selected.delete(k);
+      renderInbox(); // kept rows leave as each batch lands
+    }
+    const failed = ib.errors.size;
+    ib.busy = false;
+    inboxMessage(failed ? `kept ${kept.toLocaleString()}; ${failed} couldn't be kept (see below)` : `kept ${kept.toLocaleString()}`, failed > 0);
+  } catch (err) {
+    ib.busy = false;
+    inboxMessage(`kept ${kept.toLocaleString()}, then: ${err.message}`, true);
+  }
+  if (c !== state.collection) return;
+  renderViews();
+  renderInbox();
+  await Promise.all([loadItems(), loadInbox()]);
+}
+
+/** j/k move between rows, x toggles, enter keeps. True when the key was ours. */
+function inboxKey(ev) {
+  const boxes = [...$("inbox-list").querySelectorAll('.entry input[type="checkbox"]:not(:disabled)')];
+  const at = boxes.indexOf(document.activeElement);
+  if (ev.key === "j" || ev.key === "k") {
+    ev.preventDefault();
+    const next = boxes[Math.max(0, Math.min(boxes.length - 1, at < 0 ? 0 : at + (ev.key === "j" ? 1 : -1)))];
+    next?.focus();
+    next?.closest("li").scrollIntoView({ block: "nearest" });
+    return true;
+  }
+  if (ev.key === "x" && at >= 0) {
+    ev.preventDefault();
+    boxes[at].click();
+    return true;
+  }
+  const onRowOrPage = at >= 0 || document.activeElement === document.body;
+  if (ev.key === "Enter" && onRowOrPage) {
+    ev.preventDefault();
+    keepSelected();
+    return true;
+  }
+  return false;
+}
+
+// ---------- import: drop an export, or fetch an account ----------
+
+/** Where to get each export, as the README says it. */
+function exportHelp() {
+  return h("ul", { class: "import-help" }, state.config.sources.filter((s) => !s.account).map((s) => h("li", {}, h("b", {}, s.label), s.export)));
+}
+
+/** The import button: pick a file straight away, unless there are accounts to offer too. */
+function startImport() {
+  if (state.config.sources.some((s) => s.account)) openImport();
+  else $("pick-file").click();
+}
+
+let pendingImport = null; // a file that needs a collection picked before it can go in
+
+function openImport() {
+  const { collections, sources } = state.config;
+  const into = $("import-into");
+  fill(into, h("option", { value: "" }, "whichever collection fits the file"),
+    collections.map((c) => h("option", { value: c.id }, c.label.toLowerCase())));
+  $("import-help").replaceWith(Object.assign(exportHelp(), { id: "import-help" }));
+  const accounts = sources.filter((s) => s.account);
+  fill($("import-accounts"), accounts.length ? h("div", { class: "accounts" },
+    h("span", { class: "label" }, "or bring in an account"),
+    accounts.map((s) => h("button", {
+      type: "button", class: "ghost", disabled: !s.ready,
+      title: s.ready ? `import from ${s.label}` : `needs ${s.needs.join(" and ")} in .env`,
+      onclick: () => sendImport({ source: s.id, into: into.value || undefined }),
+    }, s.label))) : null);
+  importStatus("");
+  $("import-dialog").showModal();
+}
+
+function importStatus(text, error = false) {
+  $("import-status").textContent = text;
+  $("import-status").className = `status${error ? " error" : ""}`;
+}
+
+async function importFile(file) {
+  if (!file) return;
+  pendingImport = null;
+  let data;
+  try {
+    data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  } catch {
+    return importProblem(`couldn't read ${file.name}`);
+  }
+  const into = $("import-dialog").open ? $("import-into").value || undefined : undefined;
+  await sendImport({ file: data, name: file.name, into });
+}
+
+/** Show a problem in the import dialog, opening it if it isn't. */
+function importProblem(text) {
+  if (!$("import-dialog").open) openImport();
+  importStatus(text, true);
+}
+
+async function sendImport(body) {
+  if ($("import-dialog").open) importStatus(body.source ? "fetching…" : "importing…");
+  else if (state.view === "inbox") inboxMessage(body.source ? "fetching…" : `importing ${body.name}…`);
+  let r;
+  try {
+    r = await api("POST", "import", body);
+  } catch (err) {
+    // a plain CSV could be anything, so ask where it goes, and send it again once picked
+    if (/--into/.test(err.message) && body.file) {
+      pendingImport = body;
+      return importProblem(`${body.name} could belong anywhere: pick a collection to put it in`);
+    }
+    return importProblem(err.message);
+  }
+  pendingImport = null;
+  const parts = [`${r.added.toLocaleString()} new in the ${r.label.toLowerCase()} inbox (${r.suggested.toLocaleString()} suggested)`];
+  if (r.already) parts.push(`${r.already.toLocaleString()} already in your library`);
+  if (r.skippedBefore) parts.push(`${r.skippedBefore.toLocaleString()} skipped before`);
+  if (r.waiting) parts.push(`${r.waiting.toLocaleString()} already waiting`);
+  const summary = parts.join(", ");
+  if (!r.added && !r.waiting) {
+    if (!$("import-dialog").open) openImport();
+    return importStatus(summary);
+  }
+  if ($("import-dialog").open) $("import-dialog").close();
+  await select(r.collection, "inbox");
+  inboxMessage(summary);
+}
+
+// ---------- light and dark ----------
+// No choice saved follows the system; the button saves the other one.
+
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+const currentTheme = () => document.documentElement.dataset.theme || (darkSystem.matches ? "dark" : "light");
+
+function renderThemeButton() {
+  const dark = currentTheme() === "dark";
+  // sun in dark mode (go light), moon in light mode (go dark); markup, since h() makes HTML elements, not SVG
+  $("theme").innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${dark
+    ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+    : '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'}</svg>`;
+  const label = dark ? "switch to light mode" : "switch to dark mode";
+  $("theme").setAttribute("aria-label", label);
+  $("theme").title = label;
+}
+
+/**
+ * Switch every color at once. Buttons and inputs ease their colors, so
+ * without this they'd trail the background and the page would change in
+ * pieces; with view transitions, the whole page crossfades instead.
+ */
+function setTheme(next) {
+  const root = document.documentElement;
+  const apply = () => {
+    root.classList.add("theme-switching");
+    root.dataset.theme = next;
+    renderThemeButton();
+    void root.offsetHeight; // apply the new colors with transitions off
+    requestAnimationFrame(() => root.classList.remove("theme-switching"));
+  };
+  try { localStorage.setItem("ownshelf-theme", next); } catch { /* not saved, still switched */ }
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (document.startViewTransition && !still) document.startViewTransition(apply);
+  else apply();
+}
+
+$("theme").addEventListener("click", () => setTheme(currentTheme() === "dark" ? "light" : "dark"));
+darkSystem.addEventListener("change", renderThemeButton);
+renderThemeButton();
+
 // ---------- wiring ----------
 
-$("filter").addEventListener("input", renderGrid);
+$("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
 $("add").addEventListener("click", openSearch);
+$("import").addEventListener("click", startImport);
+$("pick-file").addEventListener("change", (ev) => { importFile(ev.target.files[0]); ev.target.value = ""; });
+$("import-into").addEventListener("change", () => { if (pendingImport && $("import-into").value) sendImport({ ...pendingImport, into: $("import-into").value }); });
+for (const b of $("views").children) b.addEventListener("click", () => setView(b.dataset.view));
+$("select-all").addEventListener("click", () => selectShown(true));
+$("select-none").addEventListener("click", () => selectShown(false));
+$("skip-rest").addEventListener("click", skipRest);
+$("keep").addEventListener("click", keepSelected);
+$("unskip-all").addEventListener("click", unskipAll);
+$("import-file").addEventListener("change", (ev) => { importFile(ev.target.files[0]); ev.target.value = ""; });
+// drop an export anywhere on the page, or on the dialog's drop zone
+const dragging = (ev) => [...(ev.dataTransfer?.types ?? [])].includes("Files");
+window.addEventListener("dragover", (ev) => {
+  if (!dragging(ev) || $("edit-dialog").open) return;
+  ev.preventDefault();
+  $("drop").classList.add("over");
+});
+window.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) $("drop").classList.remove("over"); });
+window.addEventListener("drop", (ev) => {
+  if (!dragging(ev) || $("edit-dialog").open) return;
+  ev.preventDefault();
+  $("drop").classList.remove("over");
+  importFile(ev.dataTransfer.files[0]);
+});
 $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 300); });
 $("manual").addEventListener("click", () => { $("search-dialog").close(); openEditor(null, null); });
 $("edit-form").addEventListener("submit", save);
@@ -594,19 +1371,24 @@ function onBackdrop(dialog, close) {
 onBackdrop($("edit-dialog"), closeEditor);
 onBackdrop($("search-dialog"), () => $("search-dialog").close());
 onBackdrop($("cover-dialog"), () => $("cover-dialog").close());
+onBackdrop($("import-dialog"), () => $("import-dialog").close());
 
 document.addEventListener("keydown", (ev) => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  const active = document.activeElement;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(active?.tagName) && active.type !== "checkbox";
   if ((ev.metaKey || ev.ctrlKey) && ev.key === "s" && $("edit-dialog").open) { ev.preventDefault(); save(); return; }
-  if (typing || document.querySelector("dialog[open]")) return;
+  if (typing || document.querySelector("dialog[open]") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (state.view === "inbox" && inboxKey(ev)) return;
   if (ev.key === "/") { ev.preventDefault(); $("filter").focus(); }
   if (ev.key === "a" || ev.key === "n") { ev.preventDefault(); openSearch(); }
 });
 window.addEventListener("beforeunload", (ev) => { if (state.edit?.dirty) ev.preventDefault(); });
 // tabs are links (#books, #films…), so the back button and ⌘-click work too
 window.addEventListener("hashchange", () => {
-  const id = location.hash.slice(1);
-  if (state.config?.collections.some((c) => c.id === id) && id !== state.collection?.id) select(id);
+  const [id, view = "library"] = location.hash.slice(1).split("/");
+  if (!state.config?.collections.some((c) => c.id === id)) return;
+  if (id !== state.collection?.id) select(id, view);
+  else if (view !== state.view) setView(view);
 });
 
 boot().catch((e) => {

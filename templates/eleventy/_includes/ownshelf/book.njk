@@ -15,7 +15,7 @@ layout: ownshelf/base.njk
       <h1>{{ title }}</h1>
       {% if author %}<p class="os-author">{{ author }}</p>{% endif %}
       <dl class="os-meta">
-        {% if shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% endif %}
+        {% if shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% elif shelf == "to-read" %}<dt>status</dt><dd>want to read</dd>{% endif %}
         {% if started %}<dt>started</dt><dd>{{ os.date(started, "long") }}</dd>{% endif %}
         {% if finished %}<dt>finished</dt><dd>{{ os.date(finished, "long") }}</dd>{% endif %}
         {% if rating > 0 %}

@@ -74,18 +74,42 @@ Hugo templates fill your theme's `main` block. Astro pages use a small `Ownshelf
 ## Bring your history
 
 ```sh
-npx ownshelf import goodreads_library_export.csv     # My Books → Import and export
-npx ownshelf import letterboxd-export.zip            # Settings → Data → Export your data
+npx ownshelf import goodreads_library_export.csv     # Goodreads: My Books → Import and export → Export library
+npx ownshelf import letterboxd-export.zip            # Letterboxd: Settings → Data → Export your data
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
-ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+Or click **import** in the admin and pick the file, or drop it anywhere on the page.
 
-- Anything already in the collection is left alone, so importing twice is safe.
-- Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`. Rows that don't fit, like Goodreads' to-read shelf, are skipped and counted.
+ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+
+**Everything lands in an inbox first.** An export holds years of history, and not all of it belongs on your site. Import prints something like "42 new in the books inbox (18 suggested), 3 already in your library", and the collection gets an **inbox** tab in the admin:
+
+- Down the side are the export's own categories, with counts: Goodreads' read, currently reading and want to read shelves plus your own shelves, or Letterboxd's watched, watchlist and liked films plus each of your lists. Click one to see just those, then **select all** to take the whole category.
+- Rows are ranked by a simple score, and the reasons are shown under each title: reviewed, rated, finished, on your watchlist. Rows start ticked unless there's no sign you've finished them: those sit under a "not read yet" (or "not watched yet") line, like your watchlist or a film that's only on a list.
+- **keep selected** writes the ticked rows into your collection, with covers. Kept rows leave the inbox.
+- **skip unselected** hides what's shown and unticked. Skipped rows stay out when you import again. Undo right after, or bring them back any time from **skipped** in the sidebar.
+- Every row shows the shelf it's going on, and you can change it before keeping: move a want-to-read book to read, say.
+- A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped, plus one picker that sets it for everything selected. The picker can also add the export's own shelf (**new shelf: want to read**) or one you name, which is saved to `ownshelf.config.json`. New sites come with a `to-read` shelf (shown as "want to read"), so Goodreads' want-to-read books need no picker. The library pages only show `read` and `currently-reading` books, so to-read books stay off your reading timeline, and each one's own page says "want to read".
+- In the inbox, `j`/`k` move between rows, `x` ticks, and `enter` keeps.
+
+**Watchlists need a status field.** The starter films collection has no status, so a watchlist film kept there would look watched. Those rows say "no place for watchlist films in this collection" and can't be ticked. To keep them, add a status field with a `watchlist` option to the collection in `ownshelf.config.json`:
+
+```json
+{ "name": "status", "type": "select", "options": ["watched", "watchlist"], "default": "watched" }
+```
+
+The inbox lives in `.ownshelf/` in your site folder. It holds history you haven't chosen to publish, so `init` adds it to `.gitignore`, and the admin warns you if git would commit it.
+
+- Anything already in the collection is left out, so importing twice is safe. Importing again refreshes what's waiting in the inbox.
+- Status words are matched to your options: "Completed" fits a games collection's `finished`, and "read" fits a books collection's `read`.
 - Reviews become your notes, for films as well as books.
-- Covers are downloaded for everything imported. Pass `--no-covers` to skip them, or `--dry-run` to see what would change first.
+- Your Letterboxd watchlist and Goodreads to-read shelf come in too, ranked low and unticked. Films that are only on one of your lists come in unticked too. Liked films rank high.
+- Letterboxd list names and Goodreads custom shelves are kept in a field named `tags` or `lists`, if your collection has one.
+- Covers show in the inbox as you scroll, found the same way as when you add a book by hand, and are downloaded into your site when you keep something.
 - Goodreads' private notes are never imported.
+- `--dry-run` shows what an import would do without writing anything.
+- `--direct` skips the inbox and writes everything that fits straight into the collection, as earlier versions did. Rows that don't fit are skipped and counted, and `--no-covers` skips the cover downloads.
 
 ## Catalogs
 
@@ -150,7 +174,7 @@ Editing only touches the fields ownshelf manages. Keys you've added by hand, key
       "fields": [
         { "name": "title", "from": "title" },
         { "name": "author", "from": "creator" },
-        { "name": "shelf", "type": "select", "options": ["currently-reading", "read"] },
+        { "name": "shelf", "type": "select", "options": ["currently-reading", "read", "to-read"] },
         { "name": "started", "type": "date", "default": "today" },
         { "name": "rating", "type": "rating", "max": 5 },
         { "name": "cover", "type": "image", "from": "image" }
@@ -192,16 +216,17 @@ Top level: `language` (default `en`) picks which edition's title and cover Open 
 ```text
 ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
 ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
-ownshelf import <file> [--into <collection>] [--from goodreads|letterboxd|csv] [--dry-run] [--no-covers]
+ownshelf import <file | source> [--into <collection>] [--from goodreads|letterboxd|csv] [--direct] [--dry-run] [--no-covers]
 ```
 
-In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close.
+In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button at the top right switches between light and dark (it follows your system until you pick one).
 
 ## Privacy and safety
 
 - **Local only.** The admin listens on `127.0.0.1`, answers only requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it.
 - **Your folder only.** It never reads or writes outside your site folder.
-- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **Imports stay private until you keep them.** The import inbox lives in `.ownshelf/`, which `init` adds to `.gitignore`.
+- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
 - **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
 - **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
 
@@ -212,7 +237,8 @@ ownshelf is a Node CLI with one dependency (`yaml`).
 - **`ownshelf`** starts a small local web server and opens the admin, a framework-free page that talks to it over a JSON API.
 - **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz and Apple Podcasts results into one shape, so a config's `from` fields work the same for every catalog.
 - **The store** reads and writes markdown front matter and JSON arrays in place: atomic writes, one write at a time per file, and a check that a JSON item hasn't moved since you opened it.
-- **`init`** detects your generator and copies its templates; **`import`** reads export CSVs and zips with its own CSV and zip readers.
+- **`init`** detects your generator and copies its templates.
+- **Sources** read an export file (with ownshelf's own CSV and zip readers) or an account, turn it into the same record shape, and rank each record for the inbox with a few plain rules.
 
 ## Contributing
 

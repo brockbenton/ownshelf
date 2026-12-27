@@ -16,7 +16,7 @@ function catalog(kind) {
   const tv = kind === "tv";
   return {
     ready: (env) => Boolean(env.TMDB_TOKEN || env.TMDB_API_KEY),
-    missing: `${tv ? "TV" : "Film"} search needs a free TMDB key. Add TMDB_TOKEN to .env (themoviedb.org → settings → API).`,
+    missing: `${tv ? "TV" : "film"} search needs a free TMDB key. add TMDB_TOKEN to .env (themoviedb.org → settings → API).`,
 
     async search(q, env) {
       const auth = tmdbAuth(env);

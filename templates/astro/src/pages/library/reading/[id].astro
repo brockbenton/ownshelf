@@ -24,6 +24,7 @@ const long = { month: "short", day: "numeric", year: "numeric" } as const;
         {d.author && <p class="os-author">{d.author}</p>}
         <dl class="os-meta">
           {d.shelf === "currently-reading" && <><dt>status</dt><dd>reading now</dd></>}
+          {d.shelf === "to-read" && <><dt>status</dt><dd>want to read</dd></>}
           {d.started && <><dt>started</dt><dd>{fmt(d.started, long)}</dd></>}
           {d.finished && <><dt>finished</dt><dd>{fmt(d.finished, long)}</dd></>}
           {d.rating > 0 && <>
