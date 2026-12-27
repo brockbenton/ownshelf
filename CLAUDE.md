@@ -5,7 +5,7 @@ A local admin (`bin/ownshelf.js`, `src/`) that edits the books, films, music and
 ## Working on it
 
 - `npm test` runs everything (`node --test`). Fixtures are synthetic: never commit anyone's real export.
-- `npm run dev -- --dir <site>` runs the admin and restarts it when `src/` or `bin/` change. The UI (`ui/`) is served no-cache, so a browser reload picks it up; server changes need the restart.
+- `node ~/ownshelf/bin/ownshelf.js --watch`, run in a site folder, restarts the admin when `src/` or `bin/` change (the browser opens once). The UI (`ui/`) is served no-cache, so a browser reload picks it up; server changes need the restart.
 - Don't add dependencies without asking.
 
 ## Checking UI changes

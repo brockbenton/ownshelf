@@ -31,6 +31,7 @@ options
   --dir     the site folder (default: current folder)
   --port    port to listen on (default: 4321, or the next free one)
   --no-open don't open a browser
+  --watch   restart the admin when ownshelf's own code changes (for working on ownshelf)
 
 API keys go in <site>/.env:
   TMDB_TOKEN=...            films and TV   (themoviedb.org → settings → API)
@@ -48,6 +49,7 @@ const { values: opts, positionals } = parseArgs({
     dir: { type: "string", default: "." },
     port: { type: "string", default: "4321" },
     "no-open": { type: "boolean", default: false },
+    watch: { type: "boolean", default: false },
     templates: { type: "string" },
     into: { type: "string" },
     from: { type: "string" },
@@ -68,6 +70,29 @@ if (opts.help || command === "help") {
   process.exit(0);
 }
 
+// --watch: run the admin under node --watch, restarting it when ownshelf's
+// code changes. This process stays as the parent: it opens the browser once,
+// on the first start, so restarts don't open a new tab each time.
+if (opts.watch && command === "serve") {
+  const home = path.resolve(import.meta.dirname, "..");
+  const args = process.argv.slice(2).filter((a) => a !== "--watch");
+  const child = spawn(process.execPath, [
+    `--watch-path=${path.join(home, "src")}`, `--watch-path=${path.join(home, "bin")}`,
+    path.join(home, "bin/ownshelf.js"), ...args, "--no-open",
+  ], { stdio: ["inherit", "pipe", "inherit"] });
+  let opened = opts["no-open"];
+  child.stdout.on("data", (d) => {
+    process.stdout.write(d);
+    const url = !opened && String(d).match(/→ (http\S+)/)?.[1];
+    if (url) { opened = true; openBrowser(url); }
+  });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+  child.on("exit", (code) => process.exit(code ?? 0));
+} else {
+await main();
+}
+
+async function main() {
 if (command === "init") {
   const choices = [...GENERATORS, "none"];
   let templates = opts.templates ?? null;
@@ -200,9 +225,12 @@ for (const c of config.collections) {
   if (note) console.log(`  ${c.label}: ${note}`);
 }
 
-if (!opts["no-open"]) {
+if (!opts["no-open"]) openBrowser(started.url);
+}
+
+function openBrowser(url) {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", started.url] : [started.url];
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
 }
 

@@ -14,7 +14,6 @@
   ],
   "scripts": {
     "start": "node bin/ownshelf.js",
-    "dev": "node --watch-path=src --watch-path=bin bin/ownshelf.js --no-open",
     "test": "node --test"
   },
   "engines": {
