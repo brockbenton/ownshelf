@@ -15,7 +15,7 @@
 </head>
 <body>
   <header class="top">
-    <span class="brand" translate="no"><img src="/ui/icon.svg" alt="" width="18" height="18"><span>ownshelf</span></span>
+    <span class="brand" translate="no"><svg class="logo" viewBox="0 0 32 32" width="18" height="18" aria-hidden="true"><rect x="5" y="5" width="5" height="20" rx="1.2"/><rect x="11.5" y="8" width="5" height="17" rx="1.2" opacity=".55"/><rect x="19.2" y="6.4" width="5" height="19" rx="1.2" transform="rotate(14 21.7 25)"/><rect x="3" y="26" width="26" height="2.6" rx="1.3"/></svg><span>ownshelf</span></span>
     <nav class="tabs" id="tabs" aria-label="Collections"></nav>
     <span class="site" id="site"></span>
     <button class="ghost theme" id="theme" type="button"></button>
@@ -46,7 +46,7 @@
         </button>
       </div>
     </div>
-    <p class="note" id="catalog-note" hidden></p>
+    <div class="callout" id="catalog-note" role="note" hidden></div>
     <ul class="grid" id="grid"></ul>
 
     <!-- inbox: what an import found, to keep or skip -->
@@ -93,8 +93,7 @@
         <span class="label">put it in</span>
         <select id="import-into"></select>
       </label>
-      <div id="import-accounts"></div>
-      <ul class="import-help" id="import-help"></ul>
+      <div id="import-sources"></div>
     </div>
     <div class="sheet-foot">
       <span class="status" id="import-status" role="status"></span>
@@ -147,11 +146,13 @@
         <h2 id="edit-title"></h2>
         <button class="ghost close" type="button" data-close aria-label="Close"><kbd>esc</kbd></button>
       </div>
-      <div class="editor-body">
-        <div class="editor-image" id="editor-image"></div>
-        <div class="editor-fields" id="editor-fields"></div>
+      <div class="editor-scroll">
+        <div class="editor-body">
+          <div class="editor-image" id="editor-image"></div>
+          <div class="editor-fields" id="editor-fields"></div>
+        </div>
+        <div class="editor-notes" id="editor-notes"></div>
       </div>
-      <div class="editor-notes" id="editor-notes"></div>
       <div class="sheet-foot">
         <button class="danger ghost" type="button" id="delete">delete</button>
         <span class="status" id="status" role="status"></span>

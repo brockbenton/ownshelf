@@ -17,6 +17,14 @@ function catalog(kind) {
   return {
     ready: (env) => Boolean(env.TMDB_TOKEN || env.TMDB_API_KEY),
     missing: `${tv ? "TV" : "film"} search needs a free TMDB key. add TMDB_TOKEN to .env (themoviedb.org → settings → API).`,
+    // the same, for the admin to show as a callout
+    setup: {
+      title: `${tv ? "TV" : "film"} search needs a TMDB key`,
+      // {keys} is where the key names go
+      body: "it's free. add {keys} to .env in your site folder, then restart ownshelf.",
+      keys: ["TMDB_TOKEN"],
+      link: { href: "https://www.themoviedb.org/settings/api", label: "get a key" },
+    },
 
     async search(q, env) {
       const auth = tmdbAuth(env);

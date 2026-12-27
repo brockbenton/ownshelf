@@ -1,0 +1,87 @@
+{
+  "payload": {
+    "count": 4,
+    "from_ts": 1009843200,
+    "last_updated": 1790519746,
+    "offset": 0,
+    "range": "all_time",
+    "release_groups": [
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0001"
+        ],
+        "artist_name": "The Paper Wolves",
+        "artists": [
+          {
+            "artist_credit_name": "The Paper Wolves",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0001",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": 1001,
+        "caa_release_mbid": "00000000-0000-4000-8000-0000000c0001",
+        "listen_count": 412,
+        "release_group_mbid": "00000000-0000-4000-8000-0000000b0001",
+        "release_group_name": "Harbor Lights"
+      },
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0002"
+        ],
+        "artist_name": "Mira Solano",
+        "artists": [
+          {
+            "artist_credit_name": "Mira Solano",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0002",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": 1002,
+        "caa_release_mbid": "00000000-0000-4000-8000-0000000c0002",
+        "listen_count": 120,
+        "release_group_mbid": "00000000-0000-4000-8000-0000000b0002",
+        "release_group_name": "Glass Season"
+      },
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0003"
+        ],
+        "artist_name": "Unknown Collective",
+        "artists": [
+          {
+            "artist_credit_name": "Unknown Collective",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0003",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": null,
+        "caa_release_mbid": null,
+        "listen_count": 60,
+        "release_group_mbid": null,
+        "release_group_name": "Stations"
+      },
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0004"
+        ],
+        "artist_name": "Halcyon Drift",
+        "artists": [
+          {
+            "artist_credit_name": "Halcyon Drift",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0004",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": 1004,
+        "caa_release_mbid": "00000000-0000-4000-8000-0000000c0004",
+        "listen_count": 33,
+        "release_group_mbid": "00000000-0000-4000-8000-0000000b0004",
+        "release_group_name": "Northbound (Deluxe Edition)"
+      }
+    ],
+    "source": "spark",
+    "to_ts": 1790468020,
+    "total_release_group_count": 7,
+    "user_id": "tidylistener"
+  }
+}

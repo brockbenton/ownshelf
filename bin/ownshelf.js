@@ -18,21 +18,26 @@ usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
   ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
                                                      set up a site: config, .gitignore, library pages
-  ownshelf import <file | source> [--into <collection>] [--from goodreads|letterboxd|csv]
+  ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
                 [--direct] [--dry-run] [--no-covers]
-                                                     bring in an export (Goodreads, Letterboxd, any CSV) or an
-                                                     account; it lands in the admin's inbox to keep or skip.
+                                                     bring in an export (Goodreads, Letterboxd, a podcast OPML,
+                                                     Spotify, Apple Music, any CSV) or an account
+                                                     (listenbrainz --user <name>); it lands in the
+                                                     admin's inbox to keep or skip. listenbrainz --boost adds
+                                                     play counts to albums already in the inbox
                                                      --direct writes straight to the collection instead
 
 options
   --dir     the site folder (default: current folder)
   --port    port to listen on (default: 4321, or the next free one)
   --no-open don't open a browser
+  --watch   restart the admin when ownshelf's own code changes (for working on ownshelf)
 
 API keys go in <site>/.env:
   TMDB_TOKEN=...            films and TV   (themoviedb.org → settings → API)
   IGDB_CLIENT_ID=...        games   (dev.twitch.tv/console/apps; Steam is used without these)
   IGDB_CLIENT_SECRET=...
+  LISTENBRAINZ_USER=...     import listenbrainz   (or --user)
 `;
 
 const { values: opts, positionals } = parseArgs({
@@ -41,11 +46,14 @@ const { values: opts, positionals } = parseArgs({
     dir: { type: "string", default: "." },
     port: { type: "string", default: "4321" },
     "no-open": { type: "boolean", default: false },
+    watch: { type: "boolean", default: false },
     templates: { type: "string" },
     into: { type: "string" },
     from: { type: "string" },
+    user: { type: "string" },
     "dry-run": { type: "boolean", default: false },
     direct: { type: "boolean", default: false },
+    boost: { type: "boolean", default: false },
     "no-covers": { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -59,6 +67,29 @@ if (opts.help || command === "help") {
   process.exit(0);
 }
 
+// --watch: run the admin under node --watch, restarting it when ownshelf's
+// code changes. This process stays as the parent: it opens the browser once,
+// on the first start, so restarts don't open a new tab each time.
+if (opts.watch && command === "serve") {
+  const home = path.resolve(import.meta.dirname, "..");
+  const args = process.argv.slice(2).filter((a) => a !== "--watch");
+  const child = spawn(process.execPath, [
+    `--watch-path=${path.join(home, "src")}`, `--watch-path=${path.join(home, "bin")}`,
+    path.join(home, "bin/ownshelf.js"), ...args, "--no-open",
+  ], { stdio: ["inherit", "pipe", "inherit"] });
+  let opened = opts["no-open"];
+  child.stdout.on("data", (d) => {
+    process.stdout.write(d);
+    const url = !opened && String(d).match(/→ (http\S+)/)?.[1];
+    if (url) { opened = true; openBrowser(url); }
+  });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+  child.on("exit", (code) => process.exit(code ?? 0));
+} else {
+await main();
+}
+
+async function main() {
 if (command === "init") {
   const choices = [...GENERATORS, "none"];
   let templates = opts.templates ?? null;
@@ -108,32 +139,44 @@ if (command === "import") {
   let progress = false; // a "covers n/total" line is open on the terminal
   try {
     const r = await runImport({
-      config, env, file: account ? undefined : path.resolve(what), account, from: opts.from, into: opts.into,
-      direct: opts.direct, dryRun: opts["dry-run"], covers: !opts["no-covers"],
+      config, env, file: account ? undefined : path.resolve(what), account, from: opts.from, user: opts.user, into: opts.into,
+      direct: opts.direct, boost: opts.boost, dryRun: opts["dry-run"], covers: !opts["no-covers"],
       onProgress: (n, total) => {
         if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);
         progress = process.stdout.isTTY;
       },
     });
     if (progress) process.stdout.write("\n");
+    if (r.boost) {
+      console.log(`${r.label}: play counts for ${r.matched} in the ${r.collectionLabel.toLowerCase()} inbox${r.raised ? ` (${r.raised} ranked higher)` : ""}`);
+      process.exit(0);
+    }
+    // an export can fill more than one collection (albums and podcasts)
+    const all = [r, ...(r.also ?? [])];
     if (r.inbox) {
-      const parts = [`${r.added} new in the ${r.label.toLowerCase()} inbox (${r.suggested} suggested)`];
-      if (r.already) parts.push(`${r.already} already in your library`);
-      if (r.skippedBefore) parts.push(`${r.skippedBefore} skipped before`);
-      if (r.waiting) parts.push(`${r.waiting} already waiting in the inbox`);
-      console.log(`${opts["dry-run"] ? "would put " : ""}${parts.join(", ")}`);
-      if (!opts["dry-run"] && r.added + r.waiting) console.log("Open the admin to choose: npx ownshelf");
+      for (const x of all) {
+        const parts = [`${x.added} new in the ${x.label.toLowerCase()} inbox (${x.suggested} suggested)`];
+        if (x.already) parts.push(`${x.already} already in your library`);
+        if (x.skippedBefore) parts.push(`${x.skippedBefore} skipped before`);
+        if (x.waiting) parts.push(`${x.waiting} already waiting in the inbox`);
+        console.log(`${opts["dry-run"] ? "would put " : ""}${parts.join(", ")}`);
+      }
+      for (const note of r.notes ?? []) console.log(`  ${note}`);
+      if (!opts["dry-run"] && all.some((x) => x.added + x.waiting)) console.log("Open the admin to choose: npx ownshelf");
       process.exit(0);
     }
     const verb = opts["dry-run"] ? "would add" : "added";
-    console.log(`${r.source} → ${r.collection}: ${verb} ${r.added.length}`);
-    if (r.duplicates.length) console.log(`  ${r.duplicates.length} already there, left alone`);
-    const reasons = new Map();
-    for (const s of r.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
-    for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);
-    if (r.missingCovers.length) console.log(`  no cover found for: ${r.missingCovers.join("; ")}`);
-    if (opts["dry-run"]) for (const t of r.added) console.log(`    + ${t}`);
-    if (r.collection && !opts["dry-run"] && r.added.length) console.log("\nreview them with `ownshelf`, then commit.");
+    for (const x of all) {
+      console.log(`${x.source} → ${x.collection}: ${verb} ${x.added.length}`);
+      if (x.duplicates.length) console.log(`  ${x.duplicates.length} already there, left alone`);
+      const reasons = new Map();
+      for (const s of x.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
+      for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);
+      if (x.missingCovers.length) console.log(`  no cover found for: ${x.missingCovers.join("; ")}`);
+      if (opts["dry-run"]) for (const t of x.added) console.log(`    + ${t}`);
+    }
+    for (const note of r.notes ?? []) console.log(`  ${note}`);
+    if (!opts["dry-run"] && all.some((x) => x.added.length)) console.log("\nreview them with `ownshelf`, then commit.");
   } catch (e) {
     if (progress) process.stdout.write("\n");
     if (!(e instanceof ImportError)) throw e;
@@ -179,9 +222,12 @@ for (const c of config.collections) {
   if (note) console.log(`  ${c.label}: ${note}`);
 }
 
-if (!opts["no-open"]) {
+if (!opts["no-open"]) openBrowser(started.url);
+}
+
+function openBrowser(url) {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", started.url] : [started.url];
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
 }
 

@@ -14,6 +14,8 @@ const NON_LATIN = new Set(["ru", "uk", "be", "bg", "sr", "mk", "el", "zh", "ja",
 export const openlibrary = {
   ready: () => true,
   missing: null,
+  // Open Library turns down shorter searches (HTTP 422, "Query too short")
+  minLength: 3,
 
   async search(q, env, { language = "en" } = {}) {
     const params = new URLSearchParams({ q, fields: FIELDS, limit: "20", lang: language });

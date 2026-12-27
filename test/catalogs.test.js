@@ -89,3 +89,98 @@ test("search: if the spelling check fails, it's just no results", async (t) => {
     : Response.json({ docs: [] }));
   assert.deepEqual(await search("openlibrary", "zzqx", {}), { source: "openlibrary", results: [] });
 });
+
+test("musicbrainz: a search goes ahead of background cover lookups waiting their turn", async (t) => {
+  const { mbJson } = await import("../src/catalogs/musicbrainz.js");
+  const order = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    order.push(new URL(url).searchParams.get("query"));
+    return Response.json({ "release-groups": [] });
+  });
+  await new Promise((r) => setTimeout(r, 10)); // let earlier tests' turns finish
+  const covers = ["a", "b", "c"].map((q) => mbJson(`https://musicbrainz.org/ws/2/release-group?query=${q}`));
+  const search = musicbrainz.search("wanted");
+  await Promise.all([...covers, search]);
+  // the first lookup was already on its way; the search went next
+  assert.deepEqual(order, ["a", "wanted", "b", "c"]);
+});
+
+test("musicbrainz: a lookup that's given up leaves the line without a request", async (t) => {
+  const { mbJson } = await import("../src/catalogs/musicbrainz.js");
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return Response.json({});
+  });
+  assert.equal(await mbJson("https://musicbrainz.org/ws/2/x", { stale: () => true }), null);
+  assert.equal(calls, 0);
+});
+
+test("musicbrainz: lookups that gave up while waiting don't hold up the ones behind them", async (t) => {
+  const { mbJson, timing } = await import("../src/catalogs/musicbrainz.js");
+  const gap = timing.gap;
+  timing.gap = 60;
+  t.after(() => { timing.gap = gap; });
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    asked.push([new URL(url).searchParams.get("query"), Date.now()]);
+    return Response.json({});
+  });
+  await new Promise((r) => setTimeout(r, 1200)); // let earlier tests' turns finish
+  const live = (q) => mbJson(`https://musicbrainz.org/ws/2/x?query=${q}`);
+  const gaveUp = (q) => mbJson(`https://musicbrainz.org/ws/2/x?query=${q}`, { stale: () => true });
+  await Promise.all([live("first"), gaveUp("b"), gaveUp("c"), gaveUp("d"), live("last")]);
+  assert.deepEqual(asked.map(([q]) => q), ["first", "last"]);
+  // one gap between them, not four
+  assert.ok(asked[1][1] - asked[0][1] < 3 * timing.gap, `${asked[1][1] - asked[0][1]} ms apart`);
+});
+
+test("covers: the cover picker waits its turn at MusicBrainz instead of giving up", async (t) => {
+  const { findCovers } = await import("../src/catalogs/covers.js");
+  const { timing } = await import("../src/catalogs/musicbrainz.js");
+  const gap = timing.gap;
+  timing.gap = 0;
+  t.after(() => { timing.gap = gap; });
+  // every look at the clock is 10 s later, as if the line were long: a
+  // lookup with a 6 s deadline would give up before its turn
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => (clock += 10_000);
+  t.after(() => { Date.now = realNow; });
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "musicbrainz.org") return Response.json({ "release-groups": [{ id: "g" }] });
+    if (u.hostname === "coverartarchive.org") return Response.json({ images: [{ front: true, image: "https://img/cover.jpg" }] });
+    return Response.json({ results: [] });
+  });
+  const covers = await findCovers("musicbrainz", { title: "Some Album", creator: "Someone" }, {});
+  assert.deepEqual(covers.map((c) => c.source), ["cover art archive"]);
+});
+
+test("search: a repeat search is answered from memory; an empty one isn't remembered", async (t) => {
+  const { searchCache } = await import("../src/catalogs/index.js");
+  searchCache.clear();
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls++;
+    const term = new URL(url).searchParams.get("term");
+    return Response.json({ results: term === "nothing here" ? [] : [{ collectionId: 1, collectionName: "Tidepool Radio", artistName: "Tidepool Media" }] });
+  });
+  const first = await search("applepodcasts", "Tidepool", {});
+  const again = await search("applepodcasts", "  tidepool ", {});
+  assert.equal(first.results[0].title, "Tidepool Radio");
+  assert.deepEqual(again, first);
+  assert.equal(calls, 1);
+  await search("applepodcasts", "nothing here", {}).catch(() => {});
+  const before = calls;
+  await search("applepodcasts", "nothing here", {}).catch(() => {});
+  assert.ok(calls > before, "an empty answer is asked again");
+  searchCache.clear();
+});
+
+test("search: a query shorter than the catalog takes isn't sent", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({ docs: [] }); });
+  assert.deepEqual(await search("openlibrary", "ab", {}), { source: "openlibrary", results: [], tooShort: 3 });
+  assert.equal(calls, 0);
+});

@@ -28,3 +28,39 @@ export function scoreMedia(r, words = {}) {
   if (!rules.length) return { ...NEUTRAL };
   return { score: Math.max(...rules.map(([n]) => n)), reasons: rules.map(([, why]) => why) };
 }
+
+/**
+ * Where a value sits among the user's own: 0 for the least, 1 for the most,
+ * evenly between. Zero and missing values have no place (undefined).
+ */
+export function spread(values) {
+  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  return (v) => {
+    if (!(v > 0)) return undefined;
+    if (sorted.length < 2) return 1;
+    return Math.round((sorted.findIndex((x) => x >= v) / (sorted.length - 1)) * 100) / 100;
+  };
+}
+
+// albums you've played fewer times than this are passing listens, not yours
+export const MIN_PLAYS = 5;
+
+/**
+ * Plays within the user's own spread: top 10% → 0.95, top quarter → 0.8,
+ * more than 10 plays → 0.5. `where` names the service, for the reasons.
+ */
+export function playsScore(plays, rank, where = "") {
+  const said = `${plays.toLocaleString("en-US")} play${plays === 1 ? "" : "s"}${where ? ` on ${where}` : ""}`;
+  if (rank >= 0.9) return { score: 0.95, reasons: ["among your most played", said] };
+  if (rank >= 0.75) return { score: 0.8, reasons: [said] };
+  if (plays > 10) return { score: 0.5, reasons: [said] };
+  return { score: 0.3, reasons: [said] };
+}
+
+/** Ranks each record's plays among all of them, in place. */
+export function rankPlays(records) {
+  const at = spread(records.map((r) => r.signals.plays));
+  for (const r of records) r.signals.rank = at(r.signals.plays) ?? 0;
+  return records;
+}
+

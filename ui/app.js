@@ -125,7 +125,7 @@ async function select(id, view = "library") {
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
-  $("catalog-note").textContent = state.collection.catalog?.note || "";
+  renderCatalogNote();
   renderViews();
   if (state.view === "inbox") renderInbox();
   await Promise.all([loadItems(), loadInbox()]);
@@ -190,8 +190,12 @@ async function runSearch() {
   if (!q) return $("results").replaceChildren();
   $("source").textContent = `searching ${c.catalog.name}…`;
   try {
-    const { source, results, corrected } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { source, results, corrected, tooShort } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
+    if (tooShort) {
+      $("source").textContent = `keep typing: ${source} needs ${tooShort} letters`;
+      return $("results").replaceChildren();
+    }
     // a misspelling that found nothing gets searched as Wikipedia would spell it
     $("source").textContent = corrected ? `${results.length} from ${source} for “${corrected}”, nothing for “${q}”` : `${results.length} from ${source}`;
     $("results").replaceChildren(...results.map((r) => h("li", {},
@@ -432,7 +436,7 @@ function stars(max, value, set, label) {
   const show = clearLink(label, () => { value = 0; set(""); draw(); });
   const draw = () => {
     fill(wrap, ...Array.from({ length: max }, (_, i) => h("button", {
-      type: "button", class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
+      type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
       onclick: () => { value = i + 1; set(value); draw(); },
     }, "★")));
     show(value > 0);
@@ -764,11 +768,12 @@ function renderGroups() {
   $("inbox-groups").hidden = !sections.length && !skipped;
 }
 
-/** The library/inbox switch: shown while the inbox has something, or while you're in it. */
+/** The library/inbox switch, with how many wait in the inbox. */
 function renderViews() {
   const n = fresh().length;
   const inbox = state.view === "inbox";
-  $("views").hidden = !n && !inbox;
+  // always there, so the inbox (and how to fill it) is one click away even when it's empty
+  $("views").hidden = false;
   $("inbox-count").textContent = n ? `(${n.toLocaleString()})` : "";
   for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
   $("grid").hidden = inbox;
@@ -853,9 +858,11 @@ function renderInbox() {
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
   let lined = viewingSkipped();
-  for (const e of ib.entries.filter(match)) {
+  const matching = ib.entries.filter(match);
+  for (const e of matching) {
     if (!lined && e.score < LINE) {
-      rows.push("line");
+      // "not listened to yet" only when it's true of every row below; low scores have other reasons too
+      rows.push(matching.some((x) => x.score < LINE && begun(x.record)) ? "line-low" : "line");
       lined = true;
     }
     rows.push(e);
@@ -863,14 +870,17 @@ function renderInbox() {
 
   const list = $("inbox-list");
   rowObserver?.disconnect();
+  // nothing waiting at all: no select or keep buttons, just the how-to
+  const empty = !ib.entries.length && !$("filter").value.trim() && !ib.group;
+  document.querySelector(".inbox-bar").hidden = empty;
   if (!rows.length) {
     const c = state.collection.label.toLowerCase();
     fill(list, $("filter").value.trim() || ib.group
       ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), ib.group ? "nothing else waiting in this category" : "try fewer letters")
       : h("li", { class: "empty" },
         h("b", {}, `the ${c} inbox is empty`),
-        "click import and pick an export. what it finds waits here, sorted into its shelves and lists.",
-        exportHelp()));
+        "pick where it's from. what it finds waits here, sorted into its shelves and lists, for you to keep or skip.",
+        sourceTiles(state.collection)));
     updateInboxBar();
     return;
   }
@@ -897,8 +907,15 @@ function renderInbox() {
 const NOT_YET = { books: "not read yet", films: "not watched yet", tv: "not watched yet", albums: "not listened to yet", podcasts: "not listened to yet", games: "not played yet" };
 const notYet = () => NOT_YET[state.collection.id] ?? "not finished yet";
 
+/** Any sign you've read, watched, played or listened to it. (A start date alone isn't: Apple's is the date added.) */
+const begun = (r) => {
+  const s = r.signals ?? {};
+  return Boolean(r.finished || r.watched || r.listened || r.rating || s.watched || s.liked || s.plays > 0 || s.minutes > 0 || s.scrobbles > 0 || s.playtimeHours > 0);
+};
+
 function inboxRow(e) {
   if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, notYet()));
+  if (e === "line-low") return h("li", { class: "line", role: "separator" }, h("span", {}, "less likely to keep"));
   const ib = state.inbox;
   const r = e.record;
   const skipped = e.state === "skipped";
@@ -978,7 +995,11 @@ function updateInboxBar() {
   $("keep").disabled = ib.busy || !chosen.length || unpicked.length > 0;
   $("skip-rest").textContent = `skip unselected (${n(rest)})`;
   $("skip-rest").disabled = ib.busy || !rest;
-  for (const id of ["select-all", "select-none", "unskip-all"]) $(id).disabled = ib.busy;
+  // greyed out when pressing them would change nothing (an empty inbox, say)
+  const shown = fresh().filter(filterMatch()).filter((e) => !e.blocked);
+  $("select-all").disabled = ib.busy || shown.every((e) => ib.selected.has(e.key));
+  $("select-none").disabled = ib.busy || !shown.some((e) => ib.selected.has(e.key));
+  $("unskip-all").disabled = ib.busy || !ib.entries.some(filterMatch());
 
   // the note under the bar: a message (maybe with undo), or the one shelf picker for many
   const pick = !ib.busy && !skippedView && unpicked[0]?.picks.find((p) => !ib.picks.get(unpicked[0].key)?.[p.field]);
@@ -1196,35 +1217,102 @@ function inboxKey(ev) {
   return false;
 }
 
-// ---------- import: drop an export, or fetch an account ----------
+// ---------- a catalog that needs a key ----------
 
-/** Where to get each export, as the README says it. */
-function exportHelp() {
-  return h("ul", { class: "import-help" }, state.config.sources.filter((s) => !s.account).map((s) => h("li", {}, h("b", {}, s.label), s.export)));
+const KEY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 6l3 3M14 8l2 2"/></svg>';
+const OUT_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>';
+
+/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
+function renderCatalogNote() {
+  const box = $("catalog-note");
+  const { note, setup } = state.collection.catalog ?? {};
+  if (!setup) {
+    // a catalog without setup details still gets its sentence
+    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
+    return;
+  }
+  const icon = h("span", { class: "callout-icon" });
+  icon.innerHTML = KEY_ICON;
+  const chip = (key) => h("button", {
+    type: "button", class: "key-chip", title: `copy ${key}=`,
+    onclick: async (ev) => {
+      const b = ev.currentTarget;
+      try {
+        await navigator.clipboard.writeText(`${key}=`);
+        b.classList.add("copied");
+        setTimeout(() => b.classList.remove("copied"), 1200);
+      } catch {
+        // no clipboard (not a secure page): the name is right there to type
+      }
+    },
+  }, key);
+  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", chip(k)] : [chip(k)]));
+  const [before, after = ""] = setup.body.split("{keys}");
+  const link = h("a", { class: "callout-action", href: setup.link.href, target: "_blank", rel: "noopener" }, setup.link.label);
+  link.insertAdjacentHTML("beforeend", OUT_ICON);
+  fill(box, icon,
+    h("div", { class: "callout-text" },
+      h("b", {}, setup.title),
+      h("p", {}, before, ...(setup.body.includes("{keys}") ? keys : []), after)),
+    link);
 }
 
-/** The import button: pick a file straight away, unless there are accounts to offer too. */
+// ---------- import: drop an export, or fetch an account ----------
+
+/** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
+const fileSources = () => state.config.sources.filter((s) => !s.account);
+
+/** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
+const sourcesFor = (collection) => fileSources().filter((s) =>
+  !collection || !collection.kind || !s.kinds.length || s.kinds.includes(collection.kind));
+
+/**
+ * Where an import can come from, as a grid of tiles that each open the file
+ * picker. Only the sources that fit `collection`, with a link to show the rest.
+ */
+function sourceTiles(collection, { all = false } = {}) {
+  const fits = sourcesFor(collection);
+  const list = all ? fileSources() : fits;
+  const wrap = h("div", { class: "sources" });
+  const tile = (s) => h("button", {
+    type: "button", class: "source-tile", title: `${s.label}: ${s.export}`,
+    onclick: () => {
+      // a plain CSV fits any collection, so it goes in this one
+      pickInto = (!s.kinds.length && collection?.id) || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+      $("pick-file").click();
+    },
+  }, h("b", {}, s.label), h("span", {}, s.export));
+  wrap.append(h("div", { class: "source-grid" }, list.map(tile)));
+  const more = fileSources().length - fits.length;
+  if (!all && more > 0) {
+    wrap.append(h("button", { type: "button", class: "link-btn more-sources", onclick: () => wrap.replaceWith(sourceTiles(collection, { all: true })) },
+      `show all sources (${more} more)`));
+  }
+  return wrap;
+}
+
+let pickInto; // the collection a tile's file goes in, if it chose one
+// The server takes imports up to 400 MB; a file goes as base64, a third bigger.
+// (A large Apple Music library or Spotify history runs to tens of MB.)
+const MAX_UPLOAD = 300 * 2 ** 20;
+
+/** The import button: the dialog, with where to get each export and a place to drop it. */
 function startImport() {
-  if (state.config.sources.some((s) => s.account)) openImport();
-  else $("pick-file").click();
+  openImport();
 }
 
 let pendingImport = null; // a file that needs a collection picked before it can go in
 
 function openImport() {
-  const { collections, sources } = state.config;
+  const { collections } = state.config;
+  pickInto = undefined; // from a tile whose file picker was cancelled
   const into = $("import-into");
   fill(into, h("option", { value: "" }, "whichever collection fits the file"),
     collections.map((c) => h("option", { value: c.id }, c.label.toLowerCase())));
-  $("import-help").replaceWith(Object.assign(exportHelp(), { id: "import-help" }));
-  const accounts = sources.filter((s) => s.account);
-  fill($("import-accounts"), accounts.length ? h("div", { class: "accounts" },
-    h("span", { class: "label" }, "or bring in an account"),
-    accounts.map((s) => h("button", {
-      type: "button", class: "ghost", disabled: !s.ready,
-      title: s.ready ? `import from ${s.label}` : `needs ${s.needs.join(" and ")} in .env`,
-      onclick: () => sendImport({ source: s.id, into: into.value || undefined }),
-    }, s.label))) : null);
+  // the tiles follow "put it in": only what fits that collection
+  const tiles = () => fill($("import-sources"), sourceTiles(collections.find((c) => c.id === into.value)));
+  into.onchange = tiles;
+  tiles();
   importStatus("");
   $("import-dialog").showModal();
 }
@@ -1234,8 +1322,12 @@ function importStatus(text, error = false) {
   $("import-status").className = `status${error ? " error" : ""}`;
 }
 
-async function importFile(file) {
+/** `chosen`: the collection a tile picked the file for; otherwise the dialog's "put it in". */
+async function importFile(file, chosen) {
   if (!file) return;
+  if (file.size > MAX_UPLOAD) {
+    return importProblem(`${file.name} is ${Math.round(file.size / 2 ** 20)} MB, too big to send through the admin. import it from the terminal instead: ownshelf import "${file.name}"`);
+  }
   pendingImport = null;
   let data;
   try {
@@ -1248,7 +1340,7 @@ async function importFile(file) {
   } catch {
     return importProblem(`couldn't read ${file.name}`);
   }
-  const into = $("import-dialog").open ? $("import-into").value || undefined : undefined;
+  const into = chosen ?? ($("import-dialog").open ? $("import-into").value || undefined : undefined);
   await sendImport({ file: data, name: file.name, into });
 }
 
@@ -1273,12 +1365,16 @@ async function sendImport(body) {
     return importProblem(err.message);
   }
   pendingImport = null;
-  const parts = [`${r.added.toLocaleString()} new in the ${r.label.toLowerCase()} inbox (${r.suggested.toLocaleString()} suggested)`];
-  if (r.already) parts.push(`${r.already.toLocaleString()} already in your library`);
-  if (r.skippedBefore) parts.push(`${r.skippedBefore.toLocaleString()} skipped before`);
-  if (r.waiting) parts.push(`${r.waiting.toLocaleString()} already waiting`);
-  const summary = parts.join(", ");
-  if (!r.added && !r.waiting) {
+  // an export can fill more than one collection (albums and podcasts); the biggest comes first
+  const all = [r, ...(r.also ?? [])];
+  const summary = [...all.map((x) => {
+    const parts = [`${x.added.toLocaleString()} new in the ${x.label.toLowerCase()} inbox (${x.suggested.toLocaleString()} suggested)`];
+    if (x.already) parts.push(`${x.already.toLocaleString()} already in your library`);
+    if (x.skippedBefore) parts.push(`${x.skippedBefore.toLocaleString()} skipped before`);
+    if (x.waiting) parts.push(`${x.waiting.toLocaleString()} already waiting`);
+    return parts.join(", ");
+  }), ...(r.notes ?? [])].join(". ");
+  if (!all.some((x) => x.added || x.waiting)) {
     if (!$("import-dialog").open) openImport();
     return importStatus(summary);
   }
@@ -1333,7 +1429,15 @@ renderThemeButton();
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
 $("add").addEventListener("click", openSearch);
 $("import").addEventListener("click", startImport);
-$("pick-file").addEventListener("change", (ev) => { importFile(ev.target.files[0]); ev.target.value = ""; });
+// only the file a tile asked for goes where that tile said; a cancelled
+// picker forgets it, so a later drop goes where the page says
+$("pick-file").addEventListener("change", (ev) => {
+  const into = pickInto;
+  pickInto = undefined;
+  importFile(ev.target.files[0], into);
+  ev.target.value = "";
+});
+$("pick-file").addEventListener("cancel", () => { pickInto = undefined; });
 $("import-into").addEventListener("change", () => { if (pendingImport && $("import-into").value) sendImport({ ...pendingImport, into: $("import-into").value }); });
 for (const b of $("views").children) b.addEventListener("click", () => setView(b.dataset.view));
 $("select-all").addEventListener("click", () => selectShown(true));
@@ -1362,6 +1466,23 @@ $("edit-form").addEventListener("submit", save);
 $("delete").addEventListener("click", remove);
 for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", closeEditor);
 $("edit-dialog").addEventListener("cancel", (ev) => { ev.preventDefault(); closeEditor(); }); // esc
+
+// The editor's header and footer lines show only while there's more to
+// scroll to on that side, so content passing under them never meets a hard
+// line, and at either end there's no line at all.
+{
+  const scroller = document.querySelector(".editor-scroll");
+  const form = $("edit-form");
+  const edges = () => {
+    const { scrollTop, scrollHeight, clientHeight } = scroller;
+    form.classList.toggle("more-above", scrollTop > 1);
+    form.classList.toggle("more-below", scrollTop + clientHeight < scrollHeight - 1);
+  };
+  scroller.addEventListener("scroll", edges, { passive: true });
+  new ResizeObserver(edges).observe(scroller);
+  // the content changes size as fields and notes render
+  new MutationObserver(() => requestAnimationFrame(edges)).observe(scroller, { childList: true, subtree: true });
+}
 /** Close on a backdrop click, but not when a drag (like selecting text) started inside and ended outside. */
 function onBackdrop(dialog, close) {
   let downOnBackdrop = false;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Podcast subscriptions</title></head>
+  <body>
+    <outline type="rss" text="Quiet Harbor" title="Quiet Harbor" xmlUrl="https://feeds.example.com/quiet-harbor.xml" htmlUrl="https://quietharbor.example.com/"/>
+    <outline type="rss" text="Field Notes &amp; Fables" xmlUrl="https://feeds.example.com/field-notes?format=rss&amp;v=2"/>
+    <outline text="The &quot;Lantern&quot; Hour" type="rss" xmlUrl='https://feeds.example.com/lantern.rss' />
+  </body>
+</opml>

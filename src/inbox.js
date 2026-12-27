@@ -8,9 +8,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Store, writeAtomic, serially } from "./store.js";
-import { scoreRecord } from "./sources/index.js";
+import { SOURCES, scoreRecord } from "./sources/index.js";
 import { titleKey } from "./sources/util.js";
-import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor } from "./import/index.js";
+import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor, norm } from "./import/index.js";
 import { findCover } from "./catalogs/covers.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
@@ -110,6 +110,54 @@ function shelfOf(field, rec, picks) {
   return value ? { shelf: { field: field.name, value, options: field.options } } : null;
 }
 
+const filled = (v) => v !== undefined && v !== null && v !== "";
+
+// Groups that say the same thing different ways: a record is in one of each.
+// The bare "played" is what a file that can't tell says, so it never
+// replaces one of the others.
+const EXCLUSIVE = [
+  ["saved albums", "played, not saved", "played"],
+  ["followed shows", "played, not followed", "played"],
+];
+
+/**
+ * A record read again from a different file of the same export (Spotify's
+ * library, then its streaming history weeks later): what the new file says
+ * wins, and what only the old one said stays. Counts (minutes, plays) keep
+ * the larger, since one file can cover less time than another: a year of
+ * history against all of it.
+ */
+export function mergeRecords(old, rec) {
+  const out = { ...old };
+  for (const [k, v] of Object.entries(rec)) if (filled(v)) out[k] = v;
+  out.signals = { ...old.signals, ...rec.signals };
+  for (const [k, v] of Object.entries(old.signals ?? {})) {
+    if (typeof v === "number" && typeof out.signals[k] === "number") out.signals[k] = Math.max(v, out.signals[k]);
+  }
+  out.extra = { ...old.extra, ...rec.extra };
+  const fresh = rec.groups ?? [];
+  const kept = (old.groups ?? []).filter((g) => !EXCLUSIVE.some((family) => family.includes(g)
+    && fresh.some((n) => family.includes(n) && (n !== "played" || g === "played"))));
+  out.groups = [...new Set([...fresh, ...kept])];
+  // a specific one makes the bare "played" redundant
+  if (out.groups.includes("played") && EXCLUSIVE.some((f) => out.groups.some((g) => g !== "played" && f.includes(g)))) {
+    out.groups = out.groups.filter((g) => g !== "played");
+  }
+  return out;
+}
+
+// What `import … --boost` added to an entry, which a re-import of the entry's
+// own source doesn't know about and mustn't drop.
+const BOOSTED = ["scrobbles", "scrobbleRank", "scrobbledOn"];
+function keepBoost(old, rec) {
+  if (!BOOSTED.some((k) => old.signals?.[k] !== undefined)) return rec;
+  const signals = { ...rec.signals };
+  for (const k of BOOSTED) if (old.signals[k] !== undefined && signals[k] === undefined) signals[k] = old.signals[k];
+  const id = old.extra?.musicbrainz_id;
+  const extra = id && !rec.extra?.musicbrainz_id ? { ...rec.extra, musicbrainz_id: id } : rec.extra;
+  return { ...rec, signals, extra };
+}
+
 /**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
@@ -120,7 +168,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
   const work = (entries) => {
     const byKey = new Map(entries.map((e) => [e.key, e]));
     const counts = { added: 0, suggested: 0, already: 0, skippedBefore: 0, waiting: 0 };
-    for (const rec of records) {
+    for (let rec of records) {
       if (!rec.title) continue;
       const key = entryKey(rec, source.id);
       const known = byKey.get(key);
@@ -129,6 +177,8 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
         if (known?.state === "new") byKey.delete(key); // added by hand since
         continue;
       }
+      if (known && source.merge) rec = mergeRecords(known.record, rec);
+      else if (known) rec = keepBoost(known.record, rec);
       const { score, reasons } = scoreRecord(source, rec);
       if (known) {
         Object.assign(known, { record: rec, score, reasons });
@@ -141,6 +191,43 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
       if (score >= SUGGEST) counts.suggested++;
     }
     return { entries: [...byKey.values()], result: counts };
+  };
+  if (dryRun) return work(await read(inboxFile(config, collection))).result;
+  return change(config, collection, work);
+}
+
+// "(Deluxe Edition)", "[2011 Remaster]", " - EP": the same album, as far as matching goes
+const EDITION = /\s*[([][^)\]]*\b(deluxe|remaster(ed)?|expanded|anniversary|bonus|special|edition|version)\b[^)\]]*[)\]]/gi;
+const albumKey = (rec) => `${norm(rec.creator)}|${norm(String(rec.title ?? "").replace(EDITION, "").replace(/\s+-\s+(single|ep)$/i, ""))}`;
+
+/**
+ * Plays from a listening service (ListenBrainz) on entries already
+ * in the inbox from other sources, matched by MusicBrainz id, then by artist
+ * and album. Adds nothing new. Returns { matched, raised } counts.
+ */
+export async function boostInbox({ config, collection, source, records, dryRun = false }) {
+  const byId = new Map();
+  const byName = new Map();
+  for (const r of records) {
+    if (r.extra?.musicbrainz_id) byId.set(r.extra.musicbrainz_id, r);
+    if (!byName.has(albumKey(r))) byName.set(albumKey(r), r);
+  }
+  const work = (entries) => {
+    let matched = 0;
+    let raised = 0;
+    for (const e of entries) {
+      if (e.record.source === source.id) continue;
+      const id = e.record.extra?.musicbrainz_id;
+      const hit = (id && byId.get(id)) || byName.get(albumKey(e.record));
+      if (!hit) continue;
+      matched++;
+      e.record.signals = { ...e.record.signals, scrobbles: hit.signals.plays, scrobbleRank: hit.signals.rank, scrobbledOn: source.label.replace(/\s*\(.*\)$/, "") };
+      if (!id && hit.extra?.musicbrainz_id) e.record.extra = { ...e.record.extra, musicbrainz_id: hit.extra.musicbrainz_id };
+      const { score, reasons } = scoreRecord(SOURCES.find((x) => x.id === e.record.source), e.record);
+      if (score > e.score) raised++;
+      Object.assign(e, { score, reasons });
+    }
+    return { entries, result: { matched, raised } };
   };
   if (dryRun) return work(await read(inboxFile(config, collection))).result;
   return change(config, collection, work);

@@ -76,12 +76,28 @@ Hugo templates fill your theme's `main` block. Astro pages use a small `Ownshelf
 ```sh
 npx ownshelf import goodreads_library_export.csv     # Goodreads: My Books → Import and export → Export library
 npx ownshelf import letterboxd-export.zip            # Letterboxd: Settings → Data → Export your data
+npx ownshelf import overcast.opml                    # any podcast app: its settings → Export OPML (Overcast: Account → All data)
+npx ownshelf import my_spotify_data.zip              # Spotify: Account → Privacy settings → Download your data
+npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
+npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 ```
 
 Or click **import** in the admin and pick the file, or drop it anywhere on the page.
 
-ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV). Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
+ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single diary, watched, watchlist, ratings, reviews or list CSV), and podcast subscriptions as OPML from Overcast, Pocket Casts, Castro, AntennaPod, Podcast Addict and the rest. Overcast's **All data** export also says which episodes you've played, so shows you actually listen to rank first.
+
+**Spotify** sends two zips: your account data within a few days, and your extended streaming history within 30 days. Import each when it arrives (or any JSON file from them). Saved albums go to your albums inbox and followed shows to your podcasts inbox, ranked by how much you played them. Albums you played through several times without saving come in too. Importing the second zip adds to what the first said. The account-data music history doesn't say which album a song is on, so it's left out, and the import says so: the extended history has albums.
+
+**Apple Music** (or iTunes on Windows) exports your library as `Library.xml`. Songs are grouped into albums, ranked by how often you've played them, with your ratings counted too. An album with only one song in your library ranks low. Podcast episodes go to your podcasts inbox; films, TV, music videos and voice memos are left out. Without a Mac, you can request your Apple Media Services data at privacy.apple.com, but ownshelf doesn't read that yet.
+
+**ListenBrainz** is a free, open record of what you listen to, run by MetaBrainz (the nonprofit behind MusicBrainz). Its stats are public, so `import listenbrainz --user <name>` needs no key. You get your most played albums of all time, ranked against each other: your top tenth ranks highest, and albums you've played fewer than 5 times are left out. ListenBrainz keeps stats for your top 1,000 albums, and it recalculates them now and then, so a new account may need to wait a day.
+
+- **Bring your Last.fm history:** in ListenBrainz, open Settings → Import listens and import from Last.fm. It copies your whole scrobble history.
+- **Keep it going:** in Settings → Connect services, connect Spotify, and ListenBrainz records what you play from then on.
+- **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
+
+Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
 **Everything lands in an inbox first.** An export holds years of history, and not all of it belongs on your site. Import prints something like "42 new in the books inbox (18 suggested), 3 already in your library", and the collection gets an **inbox** tab in the admin:
 

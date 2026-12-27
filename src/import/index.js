@@ -8,7 +8,7 @@ import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
 import { KINDS, readFileSource, fetchAccountSource, scoreRecord } from "../sources/index.js";
 import { isBacklog } from "../sources/score.js";
-import { fillInbox } from "../inbox.js";
+import { fillInbox, boostInbox } from "../inbox.js";
 
 export { ImportError };
 
@@ -174,10 +174,11 @@ export async function fetchCover(collection, rec, env) {
 
 /**
  * Read the input: a file on disk (`file`), bytes (`buf`, with `name`), or an
- * account source (`account`). Returns { source, kind, records }.
+ * account source (`account`, with `user`; `http` stands in for fetch in
+ * tests). Returns { source, kind, records, notes }.
  */
-export async function readInput({ env = {}, file, buf, name, account, from }) {
-  if (account) return fetchAccountSource(account, env);
+export async function readInput({ env = {}, file, buf, name, account, from, user, http }) {
+  if (account) return fetchAccountSource(account, env, { user, ...(http && { http }) });
   if (!buf) {
     try {
       buf = await readFile(file);
@@ -190,14 +191,74 @@ export async function readInput({ env = {}, file, buf, name, account, from }) {
 }
 
 /**
+ * boost: play counts onto what's waiting in the inbox: { boost: true, matched, raised }.
  * Inbox (default): returns { source, collection, inbox: true, added, suggested,
  *   already, skippedBefore, waiting }, counts of each.
  * direct: returns { source, collection, added: [titles], duplicates: [titles],
  *   skipped: [{title, why}], missingCovers: [titles] }
  */
-export async function runImport({ config, env = {}, file, buf, name, account, from, into, direct = false, dryRun = false, covers = true, onProgress = () => {} }) {
-  const { source, kind, records } = await readInput({ env, file, buf, name, account, from });
-  const collection = chooseCollection(config, kind, into);
+export async function runImport({ config, env = {}, file, buf, name, account, from, user, http, into, direct = false, boost = false, dryRun = false, covers = true, onProgress = () => {} }) {
+  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from, user, http });
+  const split = splitByKind(config, kind, records, into);
+  if (boost) {
+    // only play counts for what's already waiting; nothing new comes in
+    const [part] = split.parts;
+    const counts = await boostInbox({ config, collection: part.collection, source, records: part.records, dryRun });
+    return { boost: true, source: source.id, label: source.label, collection: part.collection.id, collectionLabel: part.collection.label, ...counts };
+  }
+  const results = [];
+  for (const part of split.parts) {
+    results.push(await importInto({ config, env, source, ...part, direct, dryRun, covers, onProgress }));
+  }
+  const [first, ...also] = results;
+  const out = { ...first };
+  if (also.length) out.also = also;
+  if (notes.length || split.notes.length) out.notes = [...notes, ...split.notes];
+  return out;
+}
+
+/** The kind a collection holds, if it's one of KINDS'. */
+export const kindOfCollection = (collection) =>
+  Object.keys(KINDS).find((k) => (KINDS[k].collection ? KINDS[k].collection === collection.id : KINDS[k].catalogs.includes(collection.catalog)));
+
+/**
+ * Where each record goes. Most exports are one kind; some (Spotify, Apple
+ * Music) hold albums and podcasts, which go to their own collections.
+ * Returns { parts: [{ collection, records }], biggest first, notes }.
+ */
+export function splitByKind(config, kind, records, into) {
+  const kinds = [...new Set(records.map((r) => r.kind).filter(Boolean))];
+  if (kinds.length <= 1) return { parts: [{ collection: chooseCollection(config, kinds[0] ?? kind, into), records }], notes: [] };
+  if (into) {
+    // a mixed export into one collection: just the records of its kind, when it has one
+    const collection = chooseCollection(config, kind, into);
+    const own = kindOfCollection(collection);
+    if (!own || !kinds.includes(own)) return { parts: [{ collection, records }], notes: [] };
+    const rest = records.filter((r) => r.kind !== own);
+    return { parts: [{ collection, records: records.filter((r) => r.kind === own) }], notes: rest.length ? [`${rest.length} ${plural(rest.length, "item")} of other kinds left out (${kinds.filter((k) => k !== own).join(", ")})`] : [] };
+  }
+  const parts = [];
+  const notes = [];
+  let firstError;
+  for (const k of kinds) {
+    const mine = records.filter((r) => r.kind === k);
+    try {
+      parts.push({ collection: chooseCollection(config, k), records: mine });
+    } catch (e) {
+      if (!(e instanceof ImportError)) throw e;
+      firstError ??= e;
+      notes.push(`${mine.length} ${k} left out: no collection for ${k} (add one, or import again with --into)`);
+    }
+  }
+  if (!parts.length) throw firstError;
+  parts.sort((a, b) => b.records.length - a.records.length);
+  return { parts, notes };
+}
+
+const plural = (n, word) => (n === 1 ? word : `${word}s`);
+
+/** Import records into one collection: its inbox, or straight in with `direct`. */
+async function importInto({ config, env, source, collection, records, direct, dryRun, covers, onProgress }) {
   if (!direct) {
     const counts = await fillInbox({ config, collection, source, records, dryRun });
     return { source: source.id, collection: collection.id, label: collection.label, inbox: true, ...counts };

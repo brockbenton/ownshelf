@@ -1,0 +1,21 @@
+{
+  "tracks": [
+    { "artist": "The Paper Wolves", "album": "Harbor Lights", "track": "Lamplighter", "uri": "spotify:track:0aaaaaaaaaaaaaaaaaaaa1" },
+    { "artist": "The Paper Wolves", "album": "Harbor Lights", "track": "Low Tide", "uri": "spotify:track:0aaaaaaaaaaaaaaaaaaaa2" },
+    { "artist": "Mira Solano", "album": "Glass Season", "track": "Frost Line", "uri": "spotify:track:0aaaaaaaaaaaaaaaaaaaa3" }
+  ],
+  "albums": [
+    { "artist": "The Paper Wolves", "album": "Harbor Lights", "uri": "spotify:album:1bbbbbbbbbbbbbbbbbbbb1" },
+    { "artist": "Mira Solano", "album": "Glass Season", "uri": "spotify:album:1bbbbbbbbbbbbbbbbbbbb2" },
+    { "artist": "Quill & Ember", "album": "Untouched Shelf", "uri": "spotify:album:1bbbbbbbbbbbbbbbbbbbb3" }
+  ],
+  "shows": [
+    { "name": "Tidepool Radio", "publisher": "Tidepool Media", "uri": "spotify:show:2cccccccccccccccccccc1" },
+    { "name": "Small Engines", "publisher": "Garage Hours", "uri": "spotify:show:2cccccccccccccccccccc2" }
+  ],
+  "episodes": [],
+  "bannedTracks": [],
+  "artists": [{ "name": "Mira Solano", "uri": "spotify:artist:3dddddddddddddddddddd1" }],
+  "bannedArtists": [],
+  "other": []
+}

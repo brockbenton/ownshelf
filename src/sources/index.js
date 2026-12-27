@@ -11,13 +11,17 @@
 // groups are the source's own categories (shelves, lists, playlists), most
 // important first; the inbox lets you browse and pick by them.
 import { ImportError } from "../import/errors.js";
-import { NEUTRAL } from "./score.js";
+import { NEUTRAL, playsScore } from "./score.js";
 import { goodreads } from "./goodreads.js";
 import { letterboxd } from "./letterboxd.js";
+import { opml } from "./opml.js";
+import { spotify } from "./spotify.js";
+import { appleMusic } from "./apple-music.js";
+import { listenbrainz } from "./listenbrainz.js";
 import { csv } from "./csv.js";
 
 /** In detection order: the first whose detect() says yes reads the file. The catch-all CSV goes last. */
-export const SOURCES = [goodreads, letterboxd, csv];
+export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, listenbrainz, csv];
 
 /** What a kind of record lands in, by catalog (or by collection id when there's no catalog for it). */
 export const KINDS = {
@@ -47,28 +51,52 @@ export function detectSource(buf, name = "") {
 
 const kindOf = (source, records) => (source.kinds.length === 1 ? source.kinds[0] : records[0]?.kind ?? "any");
 
-/** Read an export file. `from` names the source instead of detecting it. Returns { source, kind, records }. */
+/**
+ * A reader returns its records, or { records, notes } when there's something
+ * to tell the user about the file (what it left out, and why).
+ */
+const unwrap = (out) => (Array.isArray(out) ? { records: out, notes: [] } : { records: out?.records ?? [], notes: out?.notes ?? [] });
+
+/** Read an export file. `from` names the source instead of detecting it. Returns { source, kind, records, notes }. */
 export async function readFileSource(buf, { name = "", from } = {}) {
   if (buf.length === 0) throw new ImportError("the file is empty");
   const source = from ? getSource(from) : detectSource(buf, name);
   if (!source.read) throw new ImportError(`${source.label} is an account, not a file: run \`ownshelf import ${source.id}\``);
-  const records = await source.read(buf, name);
-  return { source, kind: kindOf(source, records), records };
+  const { records, notes } = unwrap(await source.read(buf, name));
+  return { source, kind: kindOf(source, records), records, notes };
 }
 
-/** Fetch from an account source. Missing keys are a clear error that names them. */
+/**
+ * Fetch from an account source. Missing keys are a clear error that names
+ * them. `options.user` fills the source's username key (`source.user`).
+ */
 export async function fetchAccountSource(id, env = {}, options = {}) {
   const source = getSource(id);
   if (!source.fetch) throw new ImportError(`${source.label} reads a file: run \`ownshelf import <file>\``);
+  // `--user <name>` stands in for the source's username key
+  if (options.user && source.user) env = { ...env, [source.user]: String(options.user) };
   const missing = (source.needs ?? []).filter((k) => !env[k]);
-  if (missing.length) throw new ImportError(`${source.label} needs ${missing.join(" and ")} in .env`);
-  const records = await source.fetch(env, options);
-  return { source, kind: kindOf(source, records), records };
+  if (missing.length) {
+    const or = source.user && missing.includes(source.user) ? " (or --user <name>)" : "";
+    throw new ImportError(`${source.label} needs ${missing.join(" and ")} in .env${or}`);
+  }
+  const { records, notes } = unwrap(await source.fetch(env, options));
+  return { source, kind: kindOf(source, records), records, notes };
 }
 
-/** A source's score for a record, clamped, with a neutral fallback. */
+/**
+ * A source's score for a record, clamped, with a neutral fallback. Plays
+ * counted elsewhere (`import listenbrainz --boost`) can raise it.
+ */
 export function scoreRecord(source, rec) {
   const r = source?.score?.(rec) ?? NEUTRAL;
-  const score = Math.max(0, Math.min(1, Number(r.score) || 0));
-  return { score, reasons: Array.isArray(r.reasons) ? r.reasons.map(String) : [] };
+  let score = Math.max(0, Math.min(1, Number(r.score) || 0));
+  const reasons = Array.isArray(r.reasons) ? r.reasons.map(String) : [];
+  const s = rec?.signals ?? {};
+  if (s.scrobbles > 0) {
+    const boost = playsScore(s.scrobbles, s.scrobbleRank, s.scrobbledOn);
+    score = Math.max(score, boost.score);
+    for (const why of boost.reasons) if (!reasons.includes(why)) reasons.push(why);
+  }
+  return { score, reasons };
 }

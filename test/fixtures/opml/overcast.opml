@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<opml version="1.0">
+  <head><title>Overcast Podcast Subscriptions</title></head>
+  <body>
+    <outline text="playlists">
+      <outline type="podcast-playlist" title="All Episodes" smart="1" sorting="chronological" includePodcastIds="1,2,3">
+        <outline type="podcast-episode" overcastId="901" />
+      </outline>
+    </outline>
+    <outline text="feeds">
+      <outline type="rss" overcastId="1" title="Copper Kettle Talks" text="Copper Kettle Talks" xmlUrl="https://feeds.example.com/copper-kettle" htmlUrl="https://copperkettle.example.com" subscribed="1" overcastAddedDate="2021-04-02T10:00:00-04:00">
+        <outline type="podcast-episode" overcastId="901" pubDate="2021-04-01T08:00:00-04:00" title="Ep 1" url="https://copperkettle.example.com/1" enclosureUrl="https://cdn.example.com/ck1.mp3" userUpdatedDate="2021-04-03T21:15:00-04:00" played="1" userDeleted="1" />
+        <outline type="podcast-episode" overcastId="902" pubDate="2021-05-01T08:00:00-04:00" title="Ep 2" userUpdatedDate="2021-05-02T07:00:00-04:00" played="1" />
+        <outline type="podcast-episode" overcastId="903" pubDate="2021-06-01T08:00:00-04:00" title="Ep 3" userUpdatedDate="2021-06-03T07:00:00-04:00" progress="812" />
+        <outline type="podcast-episode" overcastId="904" pubDate="2021-07-01T08:00:00-04:00" title="Ep 4" />
+      </outline>
+      <outline type="rss" overcastId="2" title="Long Way Round" text="Long Way Round" xmlUrl="https://feeds.example.com/long-way" subscribed="1">
+        <outline type="podcast-episode" overcastId="1001" pubDate="2020-01-06T08:00:00Z" title="1" userUpdatedDate="2020-01-07T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1002" pubDate="2020-01-13T08:00:00Z" title="2" userUpdatedDate="2020-01-14T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1003" pubDate="2020-01-20T08:00:00Z" title="3" userUpdatedDate="2020-01-21T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1004" pubDate="2020-01-27T08:00:00Z" title="4" userUpdatedDate="2020-01-28T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1005" pubDate="2020-02-03T08:00:00Z" title="5" userUpdatedDate="2020-02-04T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1006" pubDate="2020-02-10T08:00:00Z" title="6" userUpdatedDate="2020-02-11T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1007" pubDate="2020-02-17T08:00:00Z" title="7" userUpdatedDate="2020-02-18T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1008" pubDate="2020-02-24T08:00:00Z" title="8" userUpdatedDate="2020-02-25T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1009" pubDate="2020-03-02T08:00:00Z" title="9" userUpdatedDate="2020-03-03T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1010" pubDate="2020-03-09T08:00:00Z" title="10" userUpdatedDate="2020-03-10T08:00:00Z" played="1" />
+        <outline type="podcast-episode" overcastId="1011" pubDate="2020-03-16T08:00:00Z" title="11" userUpdatedDate="2020-03-17T08:00:00Z" played="1" />
+      </outline>
+      <outline type="rss" overcastId="3" title="Unheard Signals" text="Unheard Signals" xmlUrl="https://feeds.example.com/unheard" subscribed="1" />
+      <outline type="rss" overcastId="4" title="Old Flame FM" text="Old Flame FM" xmlUrl="https://feeds.example.com/old-flame">
+        <outline type="podcast-episode" overcastId="1101" pubDate="2019-02-01T08:00:00Z" title="Pilot" userUpdatedDate="2019-02-02T08:00:00Z" played="1" />
+      </outline>
+    </outline>
+  </body>
+</opml>

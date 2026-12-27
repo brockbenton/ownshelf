@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<opml version="1.0">
+  <head>
+    <title>Pocket Casts Feeds</title>
+  </head>
+  <body>
+    <outline text="feeds">
+      <outline text="Science">
+        <outline type="rss" text="Tidepool Radio" xmlUrl="https://feeds.example.com/tidepool" />
+        <outline type="rss" text="Small Engines" xmlUrl="https://feeds.example.com/small-engines" htmlUrl="https://smallengines.example.org" />
+      </outline>
+      <outline text="Stories">
+        <outline type="rss" text="Night Market Tales &#8212; Weekly" xmlUrl="https://feeds.example.com/night-market" />
+      </outline>
+      <!-- <outline type="rss" text="Commented Out" xmlUrl="https://feeds.example.com/nope" /> -->
+      <outline type="rss" text="Tidepool Radio" xmlUrl="https://feeds.example.com/tidepool" />
+    </outline>
+  </body>
+</opml>
