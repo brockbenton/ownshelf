@@ -9,7 +9,7 @@ import { addOption, ConfigError } from "./config.js";
 import { saveImage, ImageError } from "./images.js";
 import { pick, search, CatalogError } from "./catalogs/index.js";
 import { findCovers } from "./catalogs/covers.js";
-import { runImport, ImportError } from "./import/index.js";
+import { runImport, ImportError, kindOfCollection } from "./import/index.js";
 import { listInbox, keep, setState, coversFor, warmCovers } from "./inbox.js";
 import { SOURCES } from "./sources/index.js";
 
@@ -216,6 +216,8 @@ function publicConfig(config, env) {
       return {
         id: c.id,
         label: c.label,
+        // which sources fit it (books, albums…), for the import dialog
+        kind: kindOfCollection(c) ?? null,
         format: c.format,
         body: c.body,
         aspect: c.aspect,

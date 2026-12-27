@@ -218,7 +218,7 @@ export async function runImport({ config, env = {}, file, buf, name, account, fr
 }
 
 /** The kind a collection holds, if it's one of KINDS'. */
-const kindOfCollection = (collection) =>
+export const kindOfCollection = (collection) =>
   Object.keys(KINDS).find((k) => (KINDS[k].collection ? KINDS[k].collection === collection.id : KINDS[k].catalogs.includes(collection.catalog)));
 
 /**

@@ -871,8 +871,8 @@ function renderInbox() {
       ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), ib.group ? "nothing else waiting in this category" : "try fewer letters")
       : h("li", { class: "empty" },
         h("b", {}, `the ${c} inbox is empty`),
-        "click import and pick an export. what it finds waits here, sorted into its shelves and lists.",
-        exportHelp()));
+        "pick where it's from. what it finds waits here, sorted into its shelves and lists, for you to keep or skip.",
+        sourceTiles(state.collection)));
     updateInboxBar();
     return;
   }
@@ -1251,10 +1251,48 @@ function renderCatalogNote() {
 
 // ---------- import: drop an export, or fetch an account ----------
 
-/** Where to get each export, as the README says it. */
-function exportHelp() {
-  return h("ul", { class: "import-help" }, state.config.sources.filter((s) => !s.account).map((s) => h("li", {}, h("b", {}, s.label), s.export)));
+/** Sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
+const sourcesFor = (collection) => state.config.sources.filter((s) =>
+  !collection || !collection.kind || !s.kinds.length || s.kinds.includes(collection.kind));
+
+/**
+ * Where an import can come from, as a grid of tiles: a file source opens the
+ * file picker, an account fetches. Only the sources that fit `collection`,
+ * with a link to show the rest.
+ */
+function sourceTiles(collection, { all = false } = {}) {
+  const fits = sourcesFor(collection);
+  const list = all ? state.config.sources : fits;
+  const wrap = h("div", { class: "sources" });
+  const tile = (s) => {
+    const waiting = s.account && !s.ready;
+    const line = s.account
+      ? (waiting ? `add ${s.needs.join(" and ")} to .env` : "fetch from your account")
+      : s.export;
+    return h("button", {
+      type: "button", class: `source${waiting ? " waiting" : ""}`,
+      title: s.account ? (waiting ? `${s.label} needs ${s.needs.join(" and ")} in .env, or --user on the command line` : `import from ${s.label}`) : `${s.label}: ${s.export}`,
+      "aria-disabled": waiting ? "true" : null,
+      onclick: () => {
+        if (waiting) return;
+        // a plain CSV fits any collection, so it goes in this one
+        const into = (!s.kinds.length && collection?.id) || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+        if (s.account) return sendImport({ source: s.id, into });
+        pickInto = into;
+        $("pick-file").click();
+      },
+    }, h("b", {}, s.label), h("span", {}, line));
+  };
+  wrap.append(h("div", { class: "source-grid" }, list.map(tile)));
+  const more = state.config.sources.length - fits.length;
+  if (!all && more > 0) {
+    wrap.append(h("button", { type: "button", class: "link-btn more-sources", onclick: () => wrap.replaceWith(sourceTiles(collection, { all: true })) },
+      `show all sources (${more} more)`));
+  }
+  return wrap;
 }
+
+let pickInto; // the collection a tile's file goes in, if it chose one
 
 /** The import button: pick a file straight away, unless there are accounts to offer too. */
 function startImport() {
@@ -1265,19 +1303,15 @@ function startImport() {
 let pendingImport = null; // a file that needs a collection picked before it can go in
 
 function openImport() {
-  const { collections, sources } = state.config;
+  const { collections } = state.config;
+  pickInto = undefined; // from a tile whose file picker was cancelled
   const into = $("import-into");
   fill(into, h("option", { value: "" }, "whichever collection fits the file"),
     collections.map((c) => h("option", { value: c.id }, c.label.toLowerCase())));
-  $("import-help").replaceWith(Object.assign(exportHelp(), { id: "import-help" }));
-  const accounts = sources.filter((s) => s.account);
-  fill($("import-accounts"), accounts.length ? h("div", { class: "accounts" },
-    h("span", { class: "label" }, "or bring in an account"),
-    accounts.map((s) => h("button", {
-      type: "button", class: "ghost", disabled: !s.ready,
-      title: s.ready ? `import from ${s.label}` : `needs ${s.needs.join(" and ")} in .env`,
-      onclick: () => sendImport({ source: s.id, into: into.value || undefined }),
-    }, s.label))) : null);
+  // the tiles follow "put it in": only what fits that collection
+  const tiles = () => fill($("import-sources"), sourceTiles(collections.find((c) => c.id === into.value)));
+  into.onchange = tiles;
+  tiles();
   importStatus("");
   $("import-dialog").showModal();
 }
@@ -1301,7 +1335,8 @@ async function importFile(file) {
   } catch {
     return importProblem(`couldn't read ${file.name}`);
   }
-  const into = $("import-dialog").open ? $("import-into").value || undefined : undefined;
+  const into = pickInto ?? ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+  pickInto = undefined;
   await sendImport({ file: data, name: file.name, into });
 }
 

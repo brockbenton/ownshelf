@@ -414,7 +414,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .group .name { min-width: 0; overflow-wrap: anywhere; }
 .group .n { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .group[aria-current="true"] .n { color: var(--accent); }
-.inbox .empty .import-help { max-width: 520px; margin: 24px auto 0; text-align: left; }
+.inbox .empty .sources { max-width: 640px; margin: 24px auto 0; }
 
 .inbox-bar {
   position: sticky; top: 56px; z-index: 4;
@@ -493,12 +493,23 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
 .drop b { font-size: 15px; font-weight: 600; }
 .drop span { font-size: 13px; color: var(--text-2); }
-.accounts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.accounts .label { margin-right: 4px; font-size: 13px; font-weight: 500; color: var(--text-2); }
-.accounts .ghost { background: var(--raised); }
-.accounts .ghost:disabled { opacity: 0.5; cursor: default; }
-.import-help { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; line-height: 18px; color: var(--text-2); }
-.import-help b { margin-right: 8px; font-weight: 600; color: var(--text); }
+/* where an import comes from: a tile per source that fits the collection */
+.source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.source {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--panel); text-align: left;
+  transition: border-color 120ms var(--ease), background 120ms var(--ease);
+}
+.source:hover { border-color: var(--rule-2); background: var(--raised); }
+.source:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.source b { font-size: 13px; font-weight: 600; color: var(--text); }
+.source span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; color: var(--muted); }
+.source.waiting { cursor: default; }
+.source.waiting b { color: var(--text-2); }
+.source.waiting:hover { border-color: var(--rule); background: var(--panel); }
+.more-sources { display: block; margin: 12px auto 0; font-size: 12px; color: var(--muted); }
+.more-sources:hover { color: var(--text); }
 
 @media (max-width: 720px) {
   .top { gap: 16px; padding: 0 16px; }
