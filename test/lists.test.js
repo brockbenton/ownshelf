@@ -104,6 +104,15 @@ test("letterboxd: the starter films collection has no place for watchlist films"
   assert.match(refused.error, /no place for watchlist films/);
 });
 
+test("letterboxd zip --direct: films only on a list stay out, like watchlist films", async () => {
+  const { root, config } = await site();
+  const file = await zip(root, EXPORT);
+  const r = await runImport({ config, file, direct: true, covers: false });
+  assert.ok(!r.added.includes("Not In The Export"));
+  assert.ok(r.skipped.some((s) => s.title === "Not In The Export" && s.why === "only on a list"));
+  assert.ok(r.added.includes("Low Tide")); // watched, liked and listed: in
+});
+
 test("letterboxd: with a status field that has watchlist, they keep without a watched date", async () => {
   const { root, config } = await site((c) => {
     const films = c.collections.find((x) => x.id === "films");

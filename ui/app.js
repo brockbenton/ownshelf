@@ -656,7 +656,8 @@ function emptyInbox() {
   // picks: key -> { field: value } for statuses that don't fit; errors: key -> message
   // group: the category shown ({ source, name }, SKIPPED), or null for everything
   // action: a button next to the message ({ label, run }), like undo
-  return { entries: [], selected: new Set(), picks: new Map(), errors: new Map(), busy: false, message: "", error: false, action: null, group: null };
+  // defaults: key -> the picks we filled in, so a reload can tell them from yours
+  return { entries: [], selected: new Set(), picks: new Map(), defaults: new Map(), errors: new Map(), busy: false, message: "", error: false, action: null, group: null };
 }
 
 let inboxSeq = 0;
@@ -678,7 +679,21 @@ async function loadInbox() {
   for (const e of entries) {
     // only entries we haven't shown yet get the default tick
     if (!known.has(e.key) && e.state === "new" && e.score >= LINE && !e.blocked) ib.selected.add(e.key);
-    if (!ib.picks.has(e.key) && e.picks?.length) ib.picks.set(e.key, Object.fromEntries(e.picks.map((p) => [p.field, p.fit])));
+    if (!ib.picks.has(e.key) && e.picks?.length) {
+      const fits = Object.fromEntries(e.picks.map((p) => [p.field, p.fit]));
+      ib.picks.set(e.key, { ...fits });
+      ib.defaults.set(e.key, fits);
+    }
+    // a field that no longer needs a pick (its shelf was just added) drops
+    // the empty or default pick it had, so the book keeps its own shelf
+    const chosen = ib.picks.get(e.key);
+    if (!chosen) continue;
+    const defaults = ib.defaults.get(e.key) ?? {};
+    for (const [field, value] of Object.entries(chosen)) {
+      if (e.picks?.some((p) => p.field === field)) continue;
+      if (value === "" || value === defaults[field]) delete chosen[field];
+    }
+    if (!Object.keys(chosen).length) ib.picks.delete(e.key);
   }
   for (const k of ib.selected) if (!now.has(k)) ib.selected.delete(k);
   ib.entries = entries;

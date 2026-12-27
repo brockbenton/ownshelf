@@ -76,7 +76,8 @@ export function picksFor(collection, rec) {
 function fieldOverrides(collection, override = {}) {
   const out = {};
   for (const [k, v] of Object.entries(override ?? {})) {
-    if (typeof v !== "string") continue;
+    // "" is "nothing picked": the record's own value stands, not the default
+    if (typeof v !== "string" || !v) continue;
     const name = collection.fields.some((f) => f.name === k) ? k : k === "status" ? statusField(collection)?.name : null;
     if (name) out[name] = v;
   }

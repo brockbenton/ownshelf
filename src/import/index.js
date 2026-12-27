@@ -6,7 +6,7 @@ import { Store, clean } from "../store.js";
 import { saveImage } from "../images.js";
 import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
-import { KINDS, readFileSource, fetchAccountSource } from "../sources/index.js";
+import { KINDS, readFileSource, fetchAccountSource, scoreRecord } from "../sources/index.js";
 import { isBacklog } from "../sources/score.js";
 import { fillInbox } from "../inbox.js";
 
@@ -212,7 +212,11 @@ export async function runImport({ config, env = {}, file, buf, name, account, fr
       result.duplicates.push(rec.title);
       continue;
     }
-    const mapped = blockedFor(collection, rec) ? { skip: `status "${rec.status || rec.shelf}"` } : toValues(collection, rec);
+    // no status and nothing to say you've seen it (a film only on one of your
+    // lists): the inbox leaves these unticked, so straight in is wrong
+    const onlyListed = !rec.status && !rec.shelf && scoreRecord(source, rec).score < 0.5;
+    const mapped = onlyListed ? { skip: "only on a list" }
+      : blockedFor(collection, rec) ? { skip: `status "${rec.status || rec.shelf}"` } : toValues(collection, rec);
     if (mapped.skip) {
       result.skipped.push({ title: rec.title, why: mapped.skip });
       continue;

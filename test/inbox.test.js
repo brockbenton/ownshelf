@@ -260,3 +260,13 @@ test("inbox: a book that fits a shelf says which, and keeping can move it", asyn
   const [r] = await keep({ config, collection: books, keys: [read.key], overrides: { [read.key]: { shelf: "currently-reading" } }, covers: false });
   assert.equal((await new Store(books).get(r.id)).data.shelf, "currently-reading");
 });
+
+test("inbox: an empty pick left over after adding the shelf keeps the book's own shelf", async () => {
+  const { config, file, books } = await site();
+  await runImport({ config, file });
+  books.fields.find((f) => f.name === "shelf").options.push("to-read"); // as adding the shelf in triage does
+  const toRead = (await listInbox(config, books)).find((e) => e.record.status === "to-read");
+  const [r] = await keep({ config, collection: books, keys: [toRead.key], overrides: { [toRead.key]: { shelf: "" } }, covers: false });
+  assert.equal(r.ok, true);
+  assert.equal((await new Store(books).get(r.id)).data.shelf, "to-read"); // not the default, currently-reading
+});
