@@ -1,7 +1,8 @@
 /* ownshelf admin. Neutral grey chrome so the covers carry the color, one
    sans family (Schibsted Grotesk; its tabular setting also widens commas and
    periods, so it's only used where numbers line up),
-   and one green accent for the selection and the primary action. */
+   and no hue of its own: the primary action is near-black (near-white in
+   dark mode), so the covers are the only color on the page. */
 
 @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 
@@ -14,12 +15,12 @@
   --muted: #71717a;
   --rule: rgb(24 24 27 / 0.08);
   --rule-2: rgb(24 24 27 / 0.16);
-  --accent: #1f4d3a;
-  --accent-soft: rgb(31 77 58 / 0.08);
+  --accent: #18181b;
+  --accent-soft: rgb(24 24 27 / 0.06);
   --on-accent: #ffffff;
   --danger: #b42318;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-  --ring: rgb(31 77 58 / 0.35);
+  --ring: rgb(24 24 27 / 0.25);
   --cover-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 4px 12px -4px rgb(0 0 0 / 0.16);
   --sheet-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.25);
   --font: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -35,12 +36,12 @@
     --muted: #85858d;
     --rule: rgb(237 237 239 / 0.08);
     --rule-2: rgb(237 237 239 / 0.16);
-    --accent: #8fc7a2;
-    --accent-soft: rgb(143 199 162 / 0.10);
-    --on-accent: #0f1a14;
+    --accent: #ededef;
+    --accent-soft: rgb(237 237 239 / 0.08);
+    --on-accent: #141415;
     --danger: #f0846f;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2385858d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-    --ring: rgb(143 199 162 / 0.40);
+    --ring: rgb(237 237 239 / 0.35);
     --cover-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 16px -6px rgb(0 0 0 / 0.6);
     --sheet-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.7);
     color-scheme: dark;
@@ -55,12 +56,12 @@
     --muted: #85858d;
     --rule: rgb(237 237 239 / 0.08);
     --rule-2: rgb(237 237 239 / 0.16);
-    --accent: #8fc7a2;
-    --accent-soft: rgb(143 199 162 / 0.10);
-    --on-accent: #0f1a14;
+    --accent: #ededef;
+    --accent-soft: rgb(237 237 239 / 0.08);
+    --on-accent: #141415;
     --danger: #f0846f;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2385858d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-    --ring: rgb(143 199 162 / 0.40);
+    --ring: rgb(237 237 239 / 0.35);
     --cover-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 16px -6px rgb(0 0 0 / 0.6);
     --sheet-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.7);
     color-scheme: dark;
@@ -126,11 +127,11 @@ main {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 36px; padding: 0 16px; border: 0; border-radius: 8px;
   background: var(--accent); color: var(--on-accent); font-weight: 600;
-  transition: filter 150ms var(--ease), transform 150ms var(--ease);
+  transition: opacity 150ms var(--ease), transform 150ms var(--ease);
 }
-.primary:hover { filter: brightness(1.08); }
+.primary:hover { opacity: 0.88; }
 .primary:active { transform: scale(0.98); }
-.primary:disabled { background: var(--raised); color: var(--muted); filter: none; transform: none; cursor: default; }
+.primary:disabled { background: var(--raised); color: var(--muted); opacity: 1; transform: none; cursor: default; }
 .primary .icon { margin-left: -4px; }
 
 .ghost {
