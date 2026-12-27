@@ -870,6 +870,9 @@ function renderInbox() {
 
   const list = $("inbox-list");
   rowObserver?.disconnect();
+  // nothing waiting at all: no select or keep buttons, just the how-to
+  const empty = !ib.entries.length && !$("filter").value.trim() && !ib.group;
+  document.querySelector(".inbox-bar").hidden = empty;
   if (!rows.length) {
     const c = state.collection.label.toLowerCase();
     fill(list, $("filter").value.trim() || ib.group

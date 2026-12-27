@@ -486,6 +486,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   margin: -16px 0 8px; padding: 12px 0;
   background: var(--bg); border-bottom: 1px solid var(--rule);
 }
+.inbox-bar[hidden] { display: none; }
 .inbox-bar button { white-space: nowrap; }
 .inbox-bar .ghost:disabled { opacity: 0.45; cursor: default; }
 .inbox-bar .ghost:disabled:hover { background: none; color: var(--text-2); }
@@ -560,7 +561,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .drop span { font-size: 13px; color: var(--text-2); }
 /* where an import comes from: a tile per source that fits the collection */
 /* columns of a set width, centered, so two tiles sit in the middle instead of at the left */
-.source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 260px)); justify-content: center; gap: 8px; }
+/* rows wrap and stay centered, the last one too */
+.source-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.source-grid > .source-tile { flex: 0 1 260px; min-width: 240px; height: auto; }
 .source-tile {
   display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; height: 100%;
   padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px;
@@ -572,6 +575,11 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .source-tile b { font-size: 13px; font-weight: 600; color: var(--text); }
 /* the whole how-to, wrapped: it's what you need to read */
 .source-tile span { font-size: 12px; line-height: 17px; color: var(--muted); overflow-wrap: anywhere; }
+/* in the import dialog the tiles fill its width, lined up with the drop zone */
+#import-sources .source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+#import-sources .source-grid > .source-tile { min-width: 0; }
+/* the footer only holds the import's result: no empty strip before there is one */
+#import-dialog .sheet-foot:has(.status:empty) { display: none; }
 .sources .more-sources { display: block; margin: 24px auto 0; font-size: 12px; color: var(--muted); }
 .sources .more-sources:hover { color: var(--text); }
 
