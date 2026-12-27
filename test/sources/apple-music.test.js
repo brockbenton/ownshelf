@@ -30,7 +30,8 @@ test("apple music: tracks become albums and shows; films and voice memos are lef
   ]);
   const [lantern, coast, north] = records;
   assert.equal(lantern.source, "apple-music");
-  assert.equal(lantern.sourceId, "A1B2C3D4E5F62001:Lantern Season");
+  // from the album itself, not a track's id, so it's the same in every export
+  assert.equal(lantern.sourceId, "albums:the paper wolves|lantern season");
   assert.equal(lantern.year, "2019");
   assert.deepEqual(lantern.signals, { plays: 71, tracks: 3, rank: 1 });
   assert.equal(lantern.listened, "2024-06-11");

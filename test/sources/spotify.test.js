@@ -9,7 +9,7 @@ import { detectSource, getSource, readFileSource, scoreRecord } from "../../src/
 import { normalize } from "../../src/config.js";
 import { STARTER } from "../../src/init.js";
 import { runImport } from "../../src/import/index.js";
-import { listInbox, mergeRecords } from "../../src/inbox.js";
+import { listInbox, mergeRecords, boostInbox } from "../../src/inbox.js";
 
 const DIR = fileURLToPath(new URL("../fixtures/spotify/", import.meta.url));
 const LIBRARY = "YourLibrary.json";
@@ -147,5 +147,39 @@ test("spotify: the history imported after the library keeps what the library sai
 test("inbox: merging keeps old values the new record leaves empty", () => {
   const old = { title: "A", url: "u", signals: { saved: true }, extra: { x: 1 }, groups: ["saved albums"] };
   const rec = { title: "A", url: "", started: "2020-01-01", signals: { minutes: 5 }, extra: {}, groups: ["played"] };
-  assert.deepEqual(mergeRecords(old, rec), { title: "A", url: "u", started: "2020-01-01", signals: { saved: true, minutes: 5 }, extra: { x: 1 }, groups: ["played", "saved albums"] });
+  // "saved albums" says more than the history's bare "played"
+  assert.deepEqual(mergeRecords(old, rec), { title: "A", url: "u", started: "2020-01-01", signals: { saved: true, minutes: 5 }, extra: { x: 1 }, groups: ["saved albums"] });
+});
+
+test("inbox: a year of history merged after all of it keeps the bigger counts", () => {
+  // extended history first: 12 h, most played, not saved at the time
+  const old = { title: "A", signals: { saved: false, minutes: 720, plays: 300 }, groups: ["played, not saved", "most played"] };
+  // then the account data: saved now, and its year of history has nothing for albums
+  const rec = { title: "A", signals: { saved: true, minutes: 0, plays: 0 }, groups: ["saved albums"] };
+  const out = mergeRecords(old, rec);
+  assert.deepEqual(out.signals, { saved: true, minutes: 720, plays: 300 });
+  assert.deepEqual(out.groups, ["saved albums", "most played"]);
+});
+
+test("inbox: re-importing a source keeps the play counts --boost added", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-boost-"));
+  try {
+    const config = normalize(structuredClone(STARTER), root);
+    const albums = config.collections.find((c) => c.id === "albums");
+    const xml = fileURLToPath(new URL("../fixtures/apple-music/Library.xml", import.meta.url));
+    const find = async () => (await listInbox(config, albums)).find((e) => e.record.title === "Lantern Season");
+    await runImport({ config, file: xml });
+    const before = await find();
+    await boostInbox({ config, collection: albums, source: getSource("listenbrainz"),
+      records: [{ title: "Lantern Season", creator: before.record.creator, signals: { plays: 900, rank: 1 }, extra: { musicbrainz_id: "mbid-1" } }] });
+    const boosted = await find();
+    assert.ok(boosted.score > before.score);
+    await runImport({ config, file: xml });
+    const after = await find();
+    assert.equal(after.record.signals.scrobbles, 900);
+    assert.equal(after.record.extra.musicbrainz_id, "mbid-1");
+    assert.equal(after.score, boosted.score);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

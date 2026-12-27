@@ -27,7 +27,7 @@ function group(tracks) {
     const kind = isPodcast(t) ? "podcasts" : "albums";
     const artist = (kind === "albums" && t["Album Artist"]) || t.Artist || "";
     const k = `${kind}:${key(artist, t.Album)}`;
-    if (!groups.has(k)) groups.set(k, { kind, artist, album: t.Album, tracks: [] });
+    if (!groups.has(k)) groups.set(k, { k, kind, artist, album: t.Album, tracks: [] });
     groups.get(k).tracks.push(t);
   }
   return [...groups.values()];
@@ -46,11 +46,13 @@ function toRecord(g) {
   const played = tracks.map((t) => day(t["Play Date UTC"])).filter(Boolean).sort();
   const added = tracks.map((t) => day(t["Date Added"])).filter(Boolean).sort();
   const year = tracks.map((t) => t.Year).find((y) => y > 0);
-  const first = tracks[0];
   return {
     kind: g.kind,
     source: "apple-music",
-    sourceId: `${first["Persistent ID"] ?? first["Track ID"]}:${g.album}`,
+    // from what makes it an album (kind, artist, title), not from a track's
+    // id: tracks get deleted and Track IDs change between exports, and a new
+    // id would bring a skipped album back as new
+    sourceId: g.k,
     title: g.album,
     creator: g.artist,
     year: year ? String(year) : "",

@@ -112,18 +112,50 @@ function shelfOf(field, rec, picks) {
 
 const filled = (v) => v !== undefined && v !== null && v !== "";
 
+// Groups that say the same thing different ways: a record is in one of each.
+// The bare "played" is what a file that can't tell says, so it never
+// replaces one of the others.
+const EXCLUSIVE = [
+  ["saved albums", "played, not saved", "played"],
+  ["followed shows", "played, not followed", "played"],
+];
+
 /**
  * A record read again from a different file of the same export (Spotify's
  * library, then its streaming history weeks later): what the new file says
- * wins, and what only the old one said stays.
+ * wins, and what only the old one said stays. Counts (minutes, plays) keep
+ * the larger, since one file can cover less time than another: a year of
+ * history against all of it.
  */
 export function mergeRecords(old, rec) {
   const out = { ...old };
   for (const [k, v] of Object.entries(rec)) if (filled(v)) out[k] = v;
   out.signals = { ...old.signals, ...rec.signals };
+  for (const [k, v] of Object.entries(old.signals ?? {})) {
+    if (typeof v === "number" && typeof out.signals[k] === "number") out.signals[k] = Math.max(v, out.signals[k]);
+  }
   out.extra = { ...old.extra, ...rec.extra };
-  out.groups = [...new Set([...(rec.groups ?? []), ...(old.groups ?? [])])];
+  const fresh = rec.groups ?? [];
+  const kept = (old.groups ?? []).filter((g) => !EXCLUSIVE.some((family) => family.includes(g)
+    && fresh.some((n) => family.includes(n) && (n !== "played" || g === "played"))));
+  out.groups = [...new Set([...fresh, ...kept])];
+  // a specific one makes the bare "played" redundant
+  if (out.groups.includes("played") && EXCLUSIVE.some((f) => out.groups.some((g) => g !== "played" && f.includes(g)))) {
+    out.groups = out.groups.filter((g) => g !== "played");
+  }
   return out;
+}
+
+// What `import … --boost` added to an entry, which a re-import of the entry's
+// own source doesn't know about and mustn't drop.
+const BOOSTED = ["scrobbles", "scrobbleRank", "scrobbledOn"];
+function keepBoost(old, rec) {
+  if (!BOOSTED.some((k) => old.signals?.[k] !== undefined)) return rec;
+  const signals = { ...rec.signals };
+  for (const k of BOOSTED) if (old.signals[k] !== undefined && signals[k] === undefined) signals[k] = old.signals[k];
+  const id = old.extra?.musicbrainz_id;
+  const extra = id && !rec.extra?.musicbrainz_id ? { ...rec.extra, musicbrainz_id: id } : rec.extra;
+  return { ...rec, signals, extra };
 }
 
 /**
@@ -146,6 +178,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
         continue;
       }
       if (known && source.merge) rec = mergeRecords(known.record, rec);
+      else if (known) rec = keepBoost(known.record, rec);
       const { score, reasons } = scoreRecord(source, rec);
       if (known) {
         Object.assign(known, { record: rec, score, reasons });
