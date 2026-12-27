@@ -764,11 +764,12 @@ function renderGroups() {
   $("inbox-groups").hidden = !sections.length && !skipped;
 }
 
-/** The library/inbox switch: shown while the inbox has something, or while you're in it. */
+/** The library/inbox switch, with how many wait in the inbox. */
 function renderViews() {
   const n = fresh().length;
   const inbox = state.view === "inbox";
-  $("views").hidden = !n && !inbox;
+  // always there, so the inbox (and how to fill it) is one click away even when it's empty
+  $("views").hidden = false;
   $("inbox-count").textContent = n ? `(${n.toLocaleString()})` : "";
   for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
   $("grid").hidden = inbox;
