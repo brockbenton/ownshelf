@@ -432,7 +432,7 @@ function stars(max, value, set, label) {
   const show = clearLink(label, () => { value = 0; set(""); draw(); });
   const draw = () => {
     fill(wrap, ...Array.from({ length: max }, (_, i) => h("button", {
-      type: "button", class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
+      type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
       onclick: () => { value = i + 1; set(value); draw(); },
     }, "★")));
     show(value > 0);

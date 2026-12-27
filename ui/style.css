@@ -355,7 +355,10 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 
 .stars { display: flex; align-items: center; gap: 2px; height: 36px; }
 .stars button { padding: 2px; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--rule-2); transition: color 120ms var(--ease); }
-.stars button:hover, .stars button.on { color: var(--accent); }
+.stars button.on { color: var(--accent); }
+/* hovering previews the rating you'd give: that star and the ones before it, and none after */
+.stars:hover button { color: var(--rule-2); }
+.stars:hover button:hover, .stars:hover button:has(~ button:hover) { color: var(--accent); }
 
 .checklist { display: flex; flex-direction: column; gap: 4px; }
 .check { display: flex; align-items: center; gap: 8px; }
