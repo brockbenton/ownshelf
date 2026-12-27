@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Major Version</key><integer>1</integer>
+	<key>Minor Version</key><integer>1</integer>
+	<key>Application Version</key><string>1.4.5.7</string>
+	<key>Date</key><date>2024-08-01T12:00:00Z</date>
+	<key>Features</key><integer>5</integer>
+	<key>Show Content Ratings</key><true/>
+	<key>Library Persistent ID</key><string>0F0F0F0F0F0F0F0F</string>
+	<key>Tracks</key>
+	<dict>
+		<key>2001</key>
+		<dict>
+			<key>Track ID</key><integer>2001</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62001</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Lantern Season</string>
+			<key>Artist</key><string>The Paper Wolves</string>
+			<key>Album Artist</key><string>The Paper Wolves</string>
+			<key>Genre</key><string>Indie</string>
+			<key>Year</key><integer>2019</integer>
+			<key>Album Rating</key><integer>100</integer>
+			<key>Name</key><string>Wick</string>
+			<key>Play Count</key><integer>31</integer>
+			<key>Play Date UTC</key><date>2024-05-02T21:10:00Z</date>
+			<key>Date Added</key><date>2019-08-01T12:00:00Z</date>
+			<key>Rating</key><integer>100</integer>
+			<key>Rating Computed</key><false/>
+		</dict>
+		<key>2002</key>
+		<dict>
+			<key>Track ID</key><integer>2002</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62002</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Lantern Season</string>
+			<key>Artist</key><string>The Paper Wolves</string>
+			<key>Album Artist</key><string>The Paper Wolves</string>
+			<key>Genre</key><string>Indie</string>
+			<key>Year</key><integer>2019</integer>
+			<key>Album Rating</key><integer>100</integer>
+			<key>Name</key><string>Ember</string>
+			<key>Play Count</key><integer>22</integer>
+			<key>Play Date UTC</key><date>2024-06-11T08:00:00Z</date>
+			<key>Date Added</key><date>2019-08-01T12:00:00Z</date>
+		</dict>
+		<key>2003</key>
+		<dict>
+			<key>Track ID</key><integer>2003</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62003</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Lantern Season</string>
+			<key>Artist</key><string>The Paper Wolves</string>
+			<key>Album Artist</key><string>The Paper Wolves</string>
+			<key>Genre</key><string>Indie</string>
+			<key>Year</key><integer>2019</integer>
+			<key>Album Rating</key><integer>100</integer>
+			<key>Name</key><string>Ash &amp; Oil</string>
+			<key>Play Count</key><integer>18</integer>
+			<key>Play Date UTC</key><date>2023-01-03T08:00:00Z</date>
+			<key>Date Added</key><date>2019-08-01T12:01:00Z</date>
+		</dict>
+		<key>2004</key>
+		<dict>
+			<key>Track ID</key><integer>2004</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62004</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Coastline Sessions</string>
+			<key>Album Artist</key><string>Various Artists</string>
+			<key>Genre</key><string>Folk</string>
+			<key>Year</key><integer>2016</integer>
+			<key>Album Rating</key><integer>60</integer>
+			<key>Album Rating Computed</key><true/>
+			<key>Name</key><string>Gull</string>
+			<key>Artist</key><string>Mira Solano</string>
+			<key>Play Count</key><integer>2</integer>
+			<key>Play Date UTC</key><date>2022-02-02T08:00:00Z</date>
+			<key>Date Added</key><date>2021-03-04T10:00:00Z</date>
+			<key>Rating</key><integer>80</integer>
+		</dict>
+		<key>2005</key>
+		<dict>
+			<key>Track ID</key><integer>2005</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62005</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Coastline Sessions</string>
+			<key>Album Artist</key><string>Various Artists</string>
+			<key>Genre</key><string>Folk</string>
+			<key>Year</key><integer>2016</integer>
+			<key>Album Rating</key><integer>60</integer>
+			<key>Album Rating Computed</key><true/>
+			<key>Name</key><string>Pier</string>
+			<key>Artist</key><string>Halcyon Drift</string>
+			<key>Play Count</key><integer>1</integer>
+			<key>Play Date UTC</key><date>2022-03-03T08:00:00Z</date>
+			<key>Date Added</key><date>2021-03-04T10:00:00Z</date>
+			<key>Rating</key><integer>40</integer>
+		</dict>
+		<key>2006</key>
+		<dict>
+			<key>Track ID</key><integer>2006</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62006</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Coastline Sessions</string>
+			<key>Album Artist</key><string>Various Artists</string>
+			<key>Genre</key><string>Folk</string>
+			<key>Year</key><integer>2016</integer>
+			<key>Album Rating</key><integer>60</integer>
+			<key>Album Rating Computed</key><true/>
+			<key>Name</key><string>Brine</string>
+			<key>Artist</key><string>Quill &amp; Ember</string>
+			<key>Date Added</key><date>2021-03-04T10:00:00Z</date>
+			<key>Rating</key><integer>60</integer>
+			<key>Rating Computed</key><true/>
+		</dict>
+		<key>2007</key>
+		<dict>
+			<key>Track ID</key><integer>2007</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62007</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Northbound</string>
+			<key>Artist</key><string>Halcyon Drift</string>
+			<key>Genre</key><string>Ambient</string>
+			<key>Year</key><integer>2022</integer>
+			<key>Name</key><string>Compass</string>
+			<key>Date Added</key><date>2023-09-09T09:00:00Z</date>
+		</dict>
+		<key>2008</key>
+		<dict>
+			<key>Track ID</key><integer>2008</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62008</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Northbound</string>
+			<key>Artist</key><string>Halcyon Drift</string>
+			<key>Genre</key><string>Ambient</string>
+			<key>Year</key><integer>2022</integer>
+			<key>Name</key><string>Waypoint</string>
+			<key>Date Added</key><date>2023-09-09T09:00:00Z</date>
+		</dict>
+		<key>2009</key>
+		<dict>
+			<key>Track ID</key><integer>2009</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62009</string>
+			<key>Track Type</key><string>Remote</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Album</key><string>Only Song - Single</string>
+			<key>Artist</key><string>Someone Else</string>
+			<key>Genre</key><string>Pop</string>
+			<key>Year</key><integer>2021</integer>
+			<key>Name</key><string>Only Song</string>
+			<key>Play Count</key><integer>40</integer>
+			<key>Play Date UTC</key><date>2024-07-01T08:00:00Z</date>
+			<key>Date Added</key><date>2021-05-05T05:00:00Z</date>
+		</dict>
+		<key>2010</key>
+		<dict>
+			<key>Track ID</key><integer>2010</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62010</string>
+			<key>Track Type</key><string>URL</string>
+			<key>Kind</key><string>MPEG audio file</string>
+			<key>Album</key><string>Tidepool Radio</string>
+			<key>Artist</key><string>Tidepool Media</string>
+			<key>Genre</key><string>Podcast</string>
+			<key>Podcast</key><true/>
+			<key>Name</key><string>Ep 1</string>
+			<key>Play Count</key><integer>1</integer>
+			<key>Play Date UTC</key><date>2020-04-01T08:00:00Z</date>
+			<key>Date Added</key><date>2020-03-30T08:00:00Z</date>
+		</dict>
+		<key>2011</key>
+		<dict>
+			<key>Track ID</key><integer>2011</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62011</string>
+			<key>Track Type</key><string>URL</string>
+			<key>Kind</key><string>MPEG audio file</string>
+			<key>Album</key><string>Tidepool Radio</string>
+			<key>Artist</key><string>Tidepool Media</string>
+			<key>Genre</key><string>Podcast</string>
+			<key>Podcast</key><true/>
+			<key>Name</key><string>Ep 2</string>
+			<key>Date Added</key><date>2020-04-06T08:00:00Z</date>
+		</dict>
+		<key>2012</key>
+		<dict>
+			<key>Track ID</key><integer>2012</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62012</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>MPEG-4 video file</string>
+			<key>Name</key><string>Harbor at Night</string>
+			<key>Artist</key><string>Some Studio</string>
+			<key>Album</key><string></string>
+			<key>Movie</key><true/>
+			<key>Has Video</key><true/>
+			<key>Play Count</key><integer>3</integer>
+			<key>Date Added</key><date>2020-01-01T00:00:00Z</date>
+		</dict>
+		<key>2013</key>
+		<dict>
+			<key>Track ID</key><integer>2013</integer>
+			<key>Persistent ID</key><string>A1B2C3D4E5F62013</string>
+			<key>Track Type</key><string>File</string>
+			<key>Kind</key><string>MPEG-4 audio file</string>
+			<key>Name</key><string>New Recording 4</string>
+			<key>Artist</key><string></string>
+			<key>Album</key><string>Voice Memos</string>
+			<key>Genre</key><string>Voice Memo</string>
+			<key>Play Count</key><integer>2</integer>
+			<key>Date Added</key><date>2020-02-02T00:00:00Z</date>
+		</dict>
+	</dict>
+	<key>Playlists</key>
+	<array>
+		<dict>
+			<key>Name</key><string>Library</string>
+			<key>Master</key><true/>
+			<key>Playlist ID</key><integer>9001</integer>
+			<key>Playlist Items</key>
+			<array>
+				<dict><key>Track ID</key><integer>2001</integer></dict>
+			</array>
+		</dict>
+	</array>
+	<key>Music Folder</key><string>file:///Users/someone/Music/Music/Media.localized/</string>
+</dict>
+</plist>

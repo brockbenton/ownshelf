@@ -38,3 +38,55 @@ export function* tokens(xml) {
     else if (m[6] !== undefined) yield { text: decodeEntities(m[6]) };
   }
 }
+
+/**
+ * An Apple property list (XML) as plain values: dict -> object, array ->
+ * array, integer/real -> number, true/false -> boolean, string/date/data ->
+ * string. Returns the root value.
+ */
+export function parsePlist(xml) {
+  const list = [...tokens(xml)];
+  let i = 0;
+  const textUntil = (name) => {
+    let s = "";
+    while (i < list.length && list[i].close !== name) s += list[i++].text ?? "";
+    i++;
+    return s;
+  };
+  const value = () => {
+    while (i < list.length && !list[i].open) i++; // whitespace between elements
+    const t = list[i++];
+    if (!t) return undefined;
+    const name = t.open;
+    if (t.selfClosing) return name === "true" ? true : name === "false" ? false : name === "dict" ? {} : name === "array" ? [] : name === "string" ? "" : undefined;
+    if (name === "dict") {
+      const out = {};
+      for (;;) {
+        while (i < list.length && !list[i].open && list[i].close !== "dict") i++;
+        if (i >= list.length || list[i].close === "dict") { i++; return out; }
+        if (list[i].open !== "key") { value(); continue; } // tolerate a stray value
+        i++;
+        const k = textUntil("key");
+        out[k] = value();
+      }
+    }
+    if (name === "array") {
+      const out = [];
+      for (;;) {
+        while (i < list.length && !list[i].open && list[i].close !== "array") i++;
+        if (i >= list.length || list[i].close === "array") { i++; return out; }
+        out.push(value());
+      }
+    }
+    if (name === "plist") {
+      const v = value();
+      textUntil("plist");
+      return v;
+    }
+    const text = textUntil(name);
+    if (name === "integer" || name === "real") return Number(text.trim());
+    if (name === "true" || name === "false") return name === "true";
+    return name === "data" ? text.replace(/\s+/g, "") : text;
+  };
+  return value();
+}

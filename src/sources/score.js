@@ -28,3 +28,16 @@ export function scoreMedia(r, words = {}) {
   if (!rules.length) return { ...NEUTRAL };
   return { score: Math.max(...rules.map(([n]) => n)), reasons: rules.map(([, why]) => why) };
 }
+
+/**
+ * Where a value sits among the user's own: 0 for the least, 1 for the most,
+ * evenly between. Zero and missing values have no place (undefined).
+ */
+export function spread(values) {
+  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  return (v) => {
+    if (!(v > 0)) return undefined;
+    if (sorted.length < 2) return 1;
+    return Math.round((sorted.findIndex((x) => x >= v) / (sorted.length - 1)) * 100) / 100;
+  };
+}

@@ -14,6 +14,7 @@ import path from "node:path";
 import { readZip } from "../import/zip.js";
 import { ImportError } from "../import/errors.js";
 import { isZip } from "./util.js";
+import { spread } from "./score.js";
 
 const LIBRARY = /^YourLibrary\.json$/i;
 const EXTENDED = /^(Streaming_History_Audio_.*|endsong_\d+)\.json$/i;
@@ -111,15 +112,9 @@ function gather(files) {
   return { albums: [...albums.values()], shows: [...shows.values()], seen };
 }
 
-/** Where each value sits in the spread of all of them: 0 (least) up to just under 1 (most). */
-function ranks(values) {
-  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
-  return (v) => (v > 0 ? sorted.findIndex((x) => x >= v) / sorted.length : undefined);
-}
-
 function toRecords({ albums, shows, seen }) {
-  const albumRank = ranks(albums.map((a) => a.ms));
-  const showRank = ranks(shows.map((s) => s.ms));
+  const albumRank = spread(albums.map((a) => a.ms));
+  const showRank = spread(shows.map((s) => s.ms));
   const listening = (x) => {
     const dates = x.dates.filter(Boolean).sort();
     const minutes = Math.round(x.ms / 60_000);
@@ -138,7 +133,7 @@ function toRecords({ albums, shows, seen }) {
     const rank = albumRank(a.ms);
     if (seen.library) l.signals.saved = Boolean(a.saved);
     if (a.savedTracks) l.signals.savedTracks = a.savedTracks;
-    if (rank !== undefined) l.signals.rank = Math.round(rank * 100) / 100;
+    if (rank !== undefined) l.signals.rank = rank;
     out.push({
       kind: "albums", source: "spotify", sourceId: `album:${a.k}`,
       title: a.title, creator: a.artist, year: "",
@@ -154,7 +149,7 @@ function toRecords({ albums, shows, seen }) {
     const l = listening(s);
     const rank = showRank(s.ms);
     if (seen.library) l.signals.followed = Boolean(s.followed);
-    if (rank !== undefined) l.signals.rank = Math.round(rank * 100) / 100;
+    if (rank !== undefined) l.signals.rank = rank;
     out.push({
       kind: "podcasts", source: "spotify", sourceId: `show:${s.k}`,
       title: s.name, creator: s.publisher ?? "", year: "",
