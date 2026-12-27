@@ -125,7 +125,7 @@ async function select(id, view = "library") {
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
-  $("catalog-note").textContent = state.collection.catalog?.note || "";
+  renderCatalogNote();
   renderViews();
   if (state.view === "inbox") renderInbox();
   await Promise.all([loadItems(), loadInbox()]);
@@ -1207,6 +1207,46 @@ function inboxKey(ev) {
     return true;
   }
   return false;
+}
+
+// ---------- a catalog that needs a key ----------
+
+const KEY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 6l3 3M14 8l2 2"/></svg>';
+const OUT_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>';
+
+/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
+function renderCatalogNote() {
+  const box = $("catalog-note");
+  const { note, setup } = state.collection.catalog ?? {};
+  if (!setup) {
+    // a catalog without setup details still gets its sentence
+    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
+    return;
+  }
+  const icon = h("span", { class: "callout-icon" });
+  icon.innerHTML = KEY_ICON;
+  const chip = (key) => h("button", {
+    type: "button", class: "key-chip", title: `copy ${key}=`,
+    onclick: async (ev) => {
+      const b = ev.currentTarget;
+      try {
+        await navigator.clipboard.writeText(`${key}=`);
+        b.classList.add("copied");
+        setTimeout(() => b.classList.remove("copied"), 1200);
+      } catch {
+        // no clipboard (not a secure page): the name is right there to type
+      }
+    },
+  }, key);
+  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", chip(k)] : [chip(k)]));
+  const [before, after = ""] = setup.body.split("{keys}");
+  const link = h("a", { class: "callout-action", href: setup.link.href, target: "_blank", rel: "noopener" }, setup.link.label);
+  link.insertAdjacentHTML("beforeend", OUT_ICON);
+  fill(box, icon,
+    h("div", { class: "callout-text" },
+      h("b", {}, setup.title),
+      h("p", {}, before, ...(setup.body.includes("{keys}") ? keys : []), after)),
+    link);
 }
 
 // ---------- import: drop an export, or fetch an account ----------

@@ -19,6 +19,12 @@ async function accessToken(env) {
 export const igdb = {
   ready: (env) => Boolean(env.IGDB_CLIENT_ID && env.IGDB_CLIENT_SECRET),
   missing: "searching all games needs a free Twitch app. add IGDB_CLIENT_ID and IGDB_CLIENT_SECRET to .env (dev.twitch.tv/console/apps). using Steam until then.",
+  setup: {
+    title: "searching Steam only",
+    body: "to search every game on every platform, make a free Twitch app, add {keys} to .env, then restart ownshelf.",
+    keys: ["IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET"],
+    link: { href: "https://dev.twitch.tv/console/apps", label: "make a Twitch app" },
+  },
 
   async search(q, env) {
     const query = [

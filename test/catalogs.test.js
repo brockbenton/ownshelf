@@ -89,3 +89,50 @@ test("search: if the spelling check fails, it's just no results", async (t) => {
     : Response.json({ docs: [] }));
   assert.deepEqual(await search("openlibrary", "zzqx", {}), { source: "openlibrary", results: [] });
 });
+
+test("musicbrainz: a search goes ahead of background cover lookups waiting their turn", async (t) => {
+  const { mbJson } = await import("../src/catalogs/musicbrainz.js");
+  const order = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    order.push(new URL(url).searchParams.get("query"));
+    return Response.json({ "release-groups": [] });
+  });
+  await new Promise((r) => setTimeout(r, 10)); // let earlier tests' turns finish
+  const covers = ["a", "b", "c"].map((q) => mbJson(`https://musicbrainz.org/ws/2/release-group?query=${q}`));
+  const search = musicbrainz.search("wanted");
+  await Promise.all([...covers, search]);
+  // the first lookup was already on its way; the search went next
+  assert.deepEqual(order, ["a", "wanted", "b", "c"]);
+});
+
+test("musicbrainz: a lookup that's given up leaves the line without a request", async (t) => {
+  const { mbJson } = await import("../src/catalogs/musicbrainz.js");
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return Response.json({});
+  });
+  assert.equal(await mbJson("https://musicbrainz.org/ws/2/x", { stale: () => true }), null);
+  assert.equal(calls, 0);
+});
+
+test("search: a repeat search is answered from memory; an empty one isn't remembered", async (t) => {
+  const { searchCache } = await import("../src/catalogs/index.js");
+  searchCache.clear();
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls++;
+    const term = new URL(url).searchParams.get("term");
+    return Response.json({ results: term === "nothing here" ? [] : [{ collectionId: 1, collectionName: "Tidepool Radio", artistName: "Tidepool Media" }] });
+  });
+  const first = await search("applepodcasts", "Tidepool", {});
+  const again = await search("applepodcasts", "  tidepool ", {});
+  assert.equal(first.results[0].title, "Tidepool Radio");
+  assert.deepEqual(again, first);
+  assert.equal(calls, 1);
+  await search("applepodcasts", "nothing here", {}).catch(() => {});
+  const before = calls;
+  await search("applepodcasts", "nothing here", {}).catch(() => {});
+  assert.ok(calls > before, "an empty answer is asked again");
+  searchCache.clear();
+});

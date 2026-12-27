@@ -113,7 +113,9 @@ async function coverArtArchive({ id, title, creator }) {
   let group = /^[0-9a-f-]{36}$/.test(id ?? "") ? id : null;
   if (!group) {
     const query = `releasegroup:"${title.replace(/"/g, "")}"` + (creator ? ` AND artist:"${creator.replace(/"/g, "")}"` : "");
-    group = (await mbJson(`https://musicbrainz.org/ws/2/release-group?${new URLSearchParams({ query, fmt: "json", limit: "1" })}`))["release-groups"]?.[0]?.id;
+    // findCover stops waiting after 6 s; give up the place in line then too, instead of holding up the rest
+    const until = Date.now() + 6000;
+    group = (await mbJson(`https://musicbrainz.org/ws/2/release-group?${new URLSearchParams({ query, fmt: "json", limit: "1" })}`, { stale: () => Date.now() > until }))?.["release-groups"]?.[0]?.id;
   }
   if (!group) return [];
   const data = await getJson(`https://coverartarchive.org/release-group/${group}`).catch(() => ({ images: [] }));

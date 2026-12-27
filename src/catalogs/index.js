@@ -16,10 +16,25 @@ export class CatalogError extends Error {}
 /** The catalog to use for a collection, given which keys are set. */
 export function pick(name, env) {
   // IGDB needs Twitch keys; without them, games fall back to Steam.
-  if (name === "igdb" && !igdb.ready(env)) return { catalog: steam, name: "steam", note: igdb.missing };
+  if (name === "igdb" && !igdb.ready(env)) return { catalog: steam, name: "steam", note: igdb.missing, setup: igdb.setup };
   const catalog = CATALOGS[name];
   if (!catalog) return null;
-  return { catalog, name, note: catalog.ready(env) ? null : catalog.missing };
+  const ready = catalog.ready(env);
+  return { catalog, name, note: ready ? null : catalog.missing, setup: ready ? null : catalog.setup ?? null };
+}
+
+// Searches that found something, remembered a while: typing the same thing
+// again (or reopening the add dialog) answers at once, and MusicBrainz isn't
+// asked again. Empty answers aren't kept: a search typed past comes back
+// empty on purpose, and a catalog may just have been slow.
+const recent = new Map(); // key -> { at, value }
+export const searchCache = { ttl: 15 * 60_000, max: 300, clear: () => recent.clear() };
+
+function remember(key, value) {
+  recent.delete(key);
+  recent.set(key, { at: Date.now(), value });
+  while (recent.size > searchCache.max) recent.delete(recent.keys().next().value); // the oldest
+  return value;
 }
 
 export async function search(name, query, env, options = {}) {
@@ -28,6 +43,14 @@ export async function search(name, query, env, options = {}) {
   if (!chosen.catalog.ready(env)) throw new CatalogError(chosen.note);
   const q = String(query ?? "").trim().slice(0, 200);
   if (!q) return { source: chosen.name, results: [] };
+  const key = `${chosen.name}\n${options.language ?? ""}\n${q.toLowerCase().replace(/\s+/g, " ")}`;
+  const hit = recent.get(key);
+  if (hit && Date.now() - hit.at < searchCache.ttl) return remember(key, hit.value);
+  const found = await searchCatalog(chosen, q, env, options);
+  return found.results.length ? remember(key, found) : found;
+}
+
+async function searchCatalog(chosen, q, env, options) {
   let results;
   try {
     results = await chosen.catalog.search(q, env, options);

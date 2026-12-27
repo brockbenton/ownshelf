@@ -7,18 +7,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // when it's throttling us or just busy. (Tests shorten these.)
 export const timing = { gap: 1100, retryWaits: [2000, 4000] };
 
-// Requests take turns, a gap apart.
-let last = Promise.resolve();
-function turn() {
-  const mine = last;
-  last = mine.then(() => sleep(timing.gap));
-  return mine;
+// Requests take turns, a gap apart. Urgent ones (a search someone is
+// waiting on) go ahead of the rest (covers for the inbox, looked up in the
+// background), so a long run of cover lookups can't starve the search box.
+const queue = []; // { go, urgent }
+let pumping = false;
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  while (queue.length) {
+    queue.shift().go();
+    await sleep(timing.gap);
+  }
+  pumping = false;
+}
+function turn(urgent) {
+  return new Promise((go) => {
+    // after the other urgent ones, ahead of everything else
+    const at = urgent ? queue.findIndex((w) => !w.urgent) : -1;
+    queue.splice(at < 0 ? queue.length : at, 0, { go, urgent });
+    pump();
+  });
 }
 
-/** GET a MusicBrainz URL in turn. `stale()` lets a caller give up its place before each try. */
-export async function mbJson(url, { stale = () => false } = {}) {
+/**
+ * GET a MusicBrainz URL in turn. `stale()` lets a caller give up its place
+ * before each try (and get null); `urgent` goes ahead of background lookups.
+ */
+export async function mbJson(url, { stale = () => false, urgent = false } = {}) {
   for (let attempt = 0; ; attempt++) {
-    await turn();
+    await turn(urgent);
     if (stale()) return null;
     try {
       return await getJson(url);
@@ -41,7 +59,7 @@ export const musicbrainz = {
   async search(q) {
     const mine = ++latestSearch;
     const params = new URLSearchParams({ query: q, fmt: "json", limit: "20" });
-    const data = await mbJson(`https://musicbrainz.org/ws/2/release-group?${params}`, { stale: () => mine !== latestSearch });
+    const data = await mbJson(`https://musicbrainz.org/ws/2/release-group?${params}`, { stale: () => mine !== latestSearch, urgent: true });
     return (data?.["release-groups"] ?? [])
       // albums and EPs first; singles and bootlegs crowd results otherwise
       .sort((a, b) => rank(a) - rank(b))
