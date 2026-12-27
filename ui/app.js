@@ -775,7 +775,7 @@ function renderInbox() {
   resetCovers();
   renderGroups();
   const match = filterMatch();
-  // rows in order, with a marker for the "less likely" line
+  // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
   let lined = viewingSkipped();
   for (const e of ib.entries.filter(match)) {
@@ -818,8 +818,12 @@ function renderInbox() {
   updateInboxBar();
 }
 
+// what's under the line: no rating, review, like or finish, only a watchlist or a list
+const NOT_YET = { books: "not read yet", films: "not watched yet", tv: "not watched yet", albums: "not listened to yet", podcasts: "not listened to yet", games: "not played yet" };
+const notYet = () => NOT_YET[state.collection.id] ?? "not finished yet";
+
 function inboxRow(e) {
-  if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, "less likely"));
+  if (e === "line") return h("li", { class: "line", role: "separator" }, h("span", {}, notYet()));
   const ib = state.inbox;
   const r = e.record;
   const skipped = e.state === "skipped";
