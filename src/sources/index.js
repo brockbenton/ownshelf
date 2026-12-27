@@ -11,17 +11,19 @@
 // groups are the source's own categories (shelves, lists, playlists), most
 // important first; the inbox lets you browse and pick by them.
 import { ImportError } from "../import/errors.js";
-import { NEUTRAL } from "./score.js";
+import { NEUTRAL, playsScore } from "./score.js";
 import { goodreads } from "./goodreads.js";
 import { letterboxd } from "./letterboxd.js";
 import { opml } from "./opml.js";
 import { spotify } from "./spotify.js";
 import { appleMusic } from "./apple-music.js";
 import { bandcamp } from "./bandcamp.js";
+import { listenbrainz } from "./listenbrainz.js";
+import { lastfm } from "./lastfm.js";
 import { csv } from "./csv.js";
 
 /** In detection order: the first whose detect() says yes reads the file. The catch-all CSV goes last. */
-export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, bandcamp, csv];
+export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, bandcamp, listenbrainz, lastfm, csv];
 
 /** What a kind of record lands in, by catalog (or by collection id when there's no catalog for it). */
 export const KINDS = {
@@ -84,9 +86,19 @@ export async function fetchAccountSource(id, env = {}, options = {}) {
   return { source, kind: kindOf(source, records), records, notes };
 }
 
-/** A source's score for a record, clamped, with a neutral fallback. */
+/**
+ * A source's score for a record, clamped, with a neutral fallback. Plays
+ * counted elsewhere (`import listenbrainz --boost`) can raise it.
+ */
 export function scoreRecord(source, rec) {
   const r = source?.score?.(rec) ?? NEUTRAL;
-  const score = Math.max(0, Math.min(1, Number(r.score) || 0));
-  return { score, reasons: Array.isArray(r.reasons) ? r.reasons.map(String) : [] };
+  let score = Math.max(0, Math.min(1, Number(r.score) || 0));
+  const reasons = Array.isArray(r.reasons) ? r.reasons.map(String) : [];
+  const s = rec?.signals ?? {};
+  if (s.scrobbles > 0) {
+    const boost = playsScore(s.scrobbles, s.scrobbleRank, s.scrobbledOn);
+    score = Math.max(score, boost.score);
+    for (const why of boost.reasons) if (!reasons.includes(why)) reasons.push(why);
+  }
+  return { score, reasons };
 }

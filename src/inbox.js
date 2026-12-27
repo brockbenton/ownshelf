@@ -8,9 +8,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Store, writeAtomic, serially } from "./store.js";
-import { scoreRecord } from "./sources/index.js";
+import { SOURCES, scoreRecord } from "./sources/index.js";
 import { titleKey } from "./sources/util.js";
-import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor } from "./import/index.js";
+import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor, norm } from "./import/index.js";
 import { findCover } from "./catalogs/covers.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
@@ -158,6 +158,43 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
       if (score >= SUGGEST) counts.suggested++;
     }
     return { entries: [...byKey.values()], result: counts };
+  };
+  if (dryRun) return work(await read(inboxFile(config, collection))).result;
+  return change(config, collection, work);
+}
+
+// "(Deluxe Edition)", "[2011 Remaster]", " - EP": the same album, as far as matching goes
+const EDITION = /\s*[([][^)\]]*\b(deluxe|remaster(ed)?|expanded|anniversary|bonus|special|edition|version)\b[^)\]]*[)\]]/gi;
+const albumKey = (rec) => `${norm(rec.creator)}|${norm(String(rec.title ?? "").replace(EDITION, "").replace(/\s+-\s+(single|ep)$/i, ""))}`;
+
+/**
+ * Plays from a listening service (ListenBrainz, Last.fm) on entries already
+ * in the inbox from other sources, matched by MusicBrainz id, then by artist
+ * and album. Adds nothing new. Returns { matched, raised } counts.
+ */
+export async function boostInbox({ config, collection, source, records, dryRun = false }) {
+  const byId = new Map();
+  const byName = new Map();
+  for (const r of records) {
+    if (r.extra?.musicbrainz_id) byId.set(r.extra.musicbrainz_id, r);
+    if (!byName.has(albumKey(r))) byName.set(albumKey(r), r);
+  }
+  const work = (entries) => {
+    let matched = 0;
+    let raised = 0;
+    for (const e of entries) {
+      if (e.record.source === source.id) continue;
+      const id = e.record.extra?.musicbrainz_id;
+      const hit = (id && byId.get(id)) || byName.get(albumKey(e.record));
+      if (!hit) continue;
+      matched++;
+      e.record.signals = { ...e.record.signals, scrobbles: hit.signals.plays, scrobbleRank: hit.signals.rank, scrobbledOn: source.label.replace(/\s*\(.*\)$/, "") };
+      if (!id && hit.extra?.musicbrainz_id) e.record.extra = { ...e.record.extra, musicbrainz_id: hit.extra.musicbrainz_id };
+      const { score, reasons } = scoreRecord(SOURCES.find((x) => x.id === e.record.source), e.record);
+      if (score > e.score) raised++;
+      Object.assign(e, { score, reasons });
+    }
+    return { entries, result: { matched, raised } };
   };
   if (dryRun) return work(await read(inboxFile(config, collection))).result;
   return change(config, collection, work);

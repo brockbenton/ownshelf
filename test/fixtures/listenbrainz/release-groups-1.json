@@ -1,0 +1,69 @@
+{
+  "payload": {
+    "count": 3,
+    "from_ts": 1009843200,
+    "last_updated": 1790519746,
+    "offset": 4,
+    "range": "all_time",
+    "release_groups": [
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0005"
+        ],
+        "artist_name": "The Paper Wolves",
+        "artists": [
+          {
+            "artist_credit_name": "The Paper Wolves",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0005",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": 1005,
+        "caa_release_mbid": "00000000-0000-4000-8000-0000000c0005",
+        "listen_count": 12,
+        "release_group_mbid": "00000000-0000-4000-8000-0000000b0005",
+        "release_group_name": "Lantern Season"
+      },
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0006"
+        ],
+        "artist_name": "Quill & Ember",
+        "artists": [
+          {
+            "artist_credit_name": "Quill & Ember",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0006",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": 1006,
+        "caa_release_mbid": "00000000-0000-4000-8000-0000000c0006",
+        "listen_count": 9,
+        "release_group_mbid": "00000000-0000-4000-8000-0000000b0006",
+        "release_group_name": "Copper Kettle"
+      },
+      {
+        "artist_mbids": [
+          "00000000-0000-4000-8000-0000000a0007"
+        ],
+        "artist_name": "Someone Else",
+        "artists": [
+          {
+            "artist_credit_name": "Someone Else",
+            "artist_mbid": "00000000-0000-4000-8000-0000000a0007",
+            "join_phrase": ""
+          }
+        ],
+        "caa_id": 1007,
+        "caa_release_mbid": "00000000-0000-4000-8000-0000000c0007",
+        "listen_count": 3,
+        "release_group_mbid": "00000000-0000-4000-8000-0000000b0007",
+        "release_group_name": "Passing Through"
+      }
+    ],
+    "source": "spark",
+    "to_ts": 1790468020,
+    "total_release_group_count": 7,
+    "user_id": "tidylistener"
+  }
+}

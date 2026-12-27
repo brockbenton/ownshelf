@@ -8,7 +8,7 @@ import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
 import { KINDS, readFileSource, fetchAccountSource, scoreRecord } from "../sources/index.js";
 import { isBacklog } from "../sources/score.js";
-import { fillInbox } from "../inbox.js";
+import { fillInbox, boostInbox } from "../inbox.js";
 
 export { ImportError };
 
@@ -174,10 +174,11 @@ export async function fetchCover(collection, rec, env) {
 
 /**
  * Read the input: a file on disk (`file`), bytes (`buf`, with `name`), or an
- * account source (`account`). Returns { source, kind, records }.
+ * account source (`account`, with `user`; `http` stands in for fetch in
+ * tests). Returns { source, kind, records, notes }.
  */
-export async function readInput({ env = {}, file, buf, name, account, from, user }) {
-  if (account) return fetchAccountSource(account, env, { user });
+export async function readInput({ env = {}, file, buf, name, account, from, user, http }) {
+  if (account) return fetchAccountSource(account, env, { user, ...(http && { http }) });
   if (!buf) {
     try {
       buf = await readFile(file);
@@ -190,14 +191,21 @@ export async function readInput({ env = {}, file, buf, name, account, from, user
 }
 
 /**
+ * boost: play counts onto what's waiting in the inbox: { boost: true, matched, raised }.
  * Inbox (default): returns { source, collection, inbox: true, added, suggested,
  *   already, skippedBefore, waiting }, counts of each.
  * direct: returns { source, collection, added: [titles], duplicates: [titles],
  *   skipped: [{title, why}], missingCovers: [titles] }
  */
-export async function runImport({ config, env = {}, file, buf, name, account, from, user, into, direct = false, dryRun = false, covers = true, onProgress = () => {} }) {
-  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from, user });
+export async function runImport({ config, env = {}, file, buf, name, account, from, user, http, into, direct = false, boost = false, dryRun = false, covers = true, onProgress = () => {} }) {
+  const { source, kind, records, notes = [] } = await readInput({ env, file, buf, name, account, from, user, http });
   const split = splitByKind(config, kind, records, into);
+  if (boost) {
+    // only play counts for what's already waiting; nothing new comes in
+    const [part] = split.parts;
+    const counts = await boostInbox({ config, collection: part.collection, source, records: part.records, dryRun });
+    return { boost: true, source: source.id, label: source.label, collection: part.collection.id, collectionLabel: part.collection.label, ...counts };
+  }
   const results = [];
   for (const part of split.parts) {
     results.push(await importInto({ config, env, source, ...part, direct, dryRun, covers, onProgress }));

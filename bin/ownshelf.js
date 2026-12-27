@@ -22,7 +22,9 @@ usage
                 [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
                                                      Spotify, Apple Music, any CSV) or an account (bandcamp
-                                                     --user <name>); it lands in the admin's inbox to keep or skip.
+                                                     --user <name>, listenbrainz --user <name>); it lands in the
+                                                     admin's inbox to keep or skip. listenbrainz --boost adds
+                                                     play counts to albums already in the inbox
                                                      --direct writes straight to the collection instead
 
 options
@@ -34,6 +36,10 @@ API keys go in <site>/.env:
   TMDB_TOKEN=...            films and TV   (themoviedb.org → settings → API)
   IGDB_CLIENT_ID=...        games   (dev.twitch.tv/console/apps; Steam is used without these)
   IGDB_CLIENT_SECRET=...
+  BANDCAMP_USER=...         import bandcamp       (or --user)
+  LISTENBRAINZ_USER=...     import listenbrainz   (or --user)
+  LASTFM_API_KEY=...        import lastfm         (needs Last.fm Pro)
+  LASTFM_USER=...
 `;
 
 const { values: opts, positionals } = parseArgs({
@@ -48,6 +54,7 @@ const { values: opts, positionals } = parseArgs({
     user: { type: "string" },
     "dry-run": { type: "boolean", default: false },
     direct: { type: "boolean", default: false },
+    boost: { type: "boolean", default: false },
     "no-covers": { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -111,13 +118,17 @@ if (command === "import") {
   try {
     const r = await runImport({
       config, env, file: account ? undefined : path.resolve(what), account, from: opts.from, user: opts.user, into: opts.into,
-      direct: opts.direct, dryRun: opts["dry-run"], covers: !opts["no-covers"],
+      direct: opts.direct, boost: opts.boost, dryRun: opts["dry-run"], covers: !opts["no-covers"],
       onProgress: (n, total) => {
         if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);
         progress = process.stdout.isTTY;
       },
     });
     if (progress) process.stdout.write("\n");
+    if (r.boost) {
+      console.log(`${r.label}: play counts for ${r.matched} in the ${r.collectionLabel.toLowerCase()} inbox${r.raised ? ` (${r.raised} ranked higher)` : ""}`);
+      process.exit(0);
+    }
     // an export can fill more than one collection (albums and podcasts)
     const all = [r, ...(r.also ?? [])];
     if (r.inbox) {

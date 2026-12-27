@@ -1,0 +1,109 @@
+{
+  "topalbums": {
+    "album": [
+      {
+        "artist": {
+          "url": "https://www.last.fm/music/The%20Paper%20Wolves",
+          "name": "The Paper Wolves",
+          "mbid": ""
+        },
+        "image": [
+          {
+            "size": "small",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/1/small.png"
+          },
+          {
+            "size": "medium",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/1/medium.png"
+          },
+          {
+            "size": "large",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/1/large.png"
+          },
+          {
+            "size": "extralarge",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/1/extralarge.png"
+          }
+        ],
+        "mbid": "00000000-0000-4000-8000-0000000b0001",
+        "url": "https://www.last.fm/music/The%20Paper%20Wolves/Harbor%20Lights",
+        "playcount": "800",
+        "@attr": {
+          "rank": "1"
+        },
+        "name": "Harbor Lights"
+      },
+      {
+        "artist": {
+          "url": "https://www.last.fm/music/Mira%20Solano",
+          "name": "Mira Solano",
+          "mbid": ""
+        },
+        "image": [
+          {
+            "size": "small",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/2/small.png"
+          },
+          {
+            "size": "medium",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/2/medium.png"
+          },
+          {
+            "size": "large",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/2/large.png"
+          },
+          {
+            "size": "extralarge",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/2/extralarge.png"
+          }
+        ],
+        "mbid": "",
+        "url": "https://www.last.fm/music/Mira%20Solano/Glass%20Season",
+        "playcount": "210",
+        "@attr": {
+          "rank": "2"
+        },
+        "name": "Glass Season"
+      },
+      {
+        "artist": {
+          "url": "https://www.last.fm/music/Various%20Artists",
+          "name": "Various Artists",
+          "mbid": ""
+        },
+        "image": [
+          {
+            "size": "small",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f/small.png"
+          },
+          {
+            "size": "medium",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f/medium.png"
+          },
+          {
+            "size": "large",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f/large.png"
+          },
+          {
+            "size": "extralarge",
+            "#text": "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f/extralarge.png"
+          }
+        ],
+        "mbid": "",
+        "url": "https://www.last.fm/music/Various%20Artists/Coastline%20Sessions",
+        "playcount": "40",
+        "@attr": {
+          "rank": "3"
+        },
+        "name": "Coastline Sessions"
+      }
+    ],
+    "@attr": {
+      "user": "tidylistener",
+      "totalPages": "2",
+      "page": "1",
+      "perPage": "3",
+      "total": "5"
+    }
+  }
+}
