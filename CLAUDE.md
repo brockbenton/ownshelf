@@ -18,6 +18,20 @@ Any change under `ui/` (or a server change the admin shows) isn't done until it'
 
 Say what was checked and how. If it couldn't be checked in a browser, say so plainly instead of calling it done.
 
+## Pull requests
+
+A PR's title and description are what a reviewer reads first, so write them for the whole branch, never copy one commit's message.
+
+- **Title**: under 70 characters. Say what someone using ownshelf gets from the whole branch, not what its first or last commit did. "Import listening history from Spotify, Apple Music and podcasts", not "Import podcast subscriptions from OPML".
+- **Description**, in this order:
+  1. One or two sentences on what changes for the user and why.
+  2. **What's in it**: grouped by area (importers, admin, catalogs, CLI), each item a line in plain words. Name new commands and flags exactly.
+  3. **How to try it**: commands someone can paste, using the synthetic fixtures under `test/`.
+  4. **Not in this PR**: what was left out on purpose, or what comes next.
+  5. Tests: how many pass, and anything checked by hand (for UI, which screens were screenshotted).
+- Read `git log main..HEAD` before writing, so nothing on the branch is missing. If the branch grows after the PR is open (review fixes, new features), say what the title and description should now read, so they can be updated.
+- Show the title and description to the user before `/ship`, so the PR opens with them.
+
 ## Style
 
 - CSS variables in `ui/style.css` drive both themes. Dark values live in two blocks (the `prefers-color-scheme` query and `[data-theme=dark]`), so change both.
