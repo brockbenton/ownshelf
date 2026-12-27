@@ -19,10 +19,11 @@ import { spotify } from "./spotify.js";
 import { appleMusic } from "./apple-music.js";
 import { listenbrainz } from "./listenbrainz.js";
 import { steam } from "./steam.js";
+import { legendary, gogGalaxy } from "./launchers.js";
 import { csv } from "./csv.js";
 
 /** In detection order: the first whose detect() says yes reads the file. The catch-all CSV goes last. */
-export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, listenbrainz, steam, csv];
+export const SOURCES = [goodreads, letterboxd, opml, spotify, appleMusic, listenbrainz, steam, legendary, gogGalaxy, csv];
 
 /** What a kind of record lands in, by catalog (or by collection id when there's no catalog for it). */
 export const KINDS = {
