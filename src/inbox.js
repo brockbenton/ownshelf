@@ -92,6 +92,8 @@ export async function listInbox(config, collection) {
   const entries = await read(inboxFile(config, collection));
   const status = statusField(collection);
   return sortEntries(entries).map((e) => {
+    // adds notes to a book you have: nothing to pick
+    if (e.into) return { ...e, picks: [] };
     const blocked = blockedFor(collection, e.record);
     const picks = blocked ? [] : picksFor(collection, e.record);
     return { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)) };
@@ -159,6 +161,35 @@ function keepBoost(old, rec) {
 }
 
 /**
+ * Notes with `section` (markdown starting "## Heading") in them: in place of
+ * a section under the same heading, or after everything else. The rest of
+ * the notes stay as they were.
+ */
+export function withSection(body, section) {
+  section = String(section ?? "").trim();
+  const heading = section.match(/^##\s+(.+)$/m)?.[1].trim().toLowerCase();
+  const text = String(body ?? "").replace(/\s+$/, "");
+  const lines = text ? text.split("\n") : [];
+  const isHeading = (l) => /^##\s+/.test(l) && l.replace(/^##\s+/, "").trim().toLowerCase() === heading;
+  const start = heading ? lines.findIndex(isHeading) : -1;
+  if (start < 0) return [text, section].filter(Boolean).join("\n\n") + "\n";
+  // the section runs to the next heading of its level or above
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2}\s/.test(l));
+  if (end < 0) end = lines.length;
+  const before = lines.slice(0, start).join("\n").trimEnd();
+  const after = lines.slice(end).join("\n").trim();
+  return [before, section, after].filter(Boolean).join("\n\n") + "\n";
+}
+
+const sameNotes = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
+
+/**
+ * A record that adds to a book you have (`mode: "append-notes"`, like Kindle
+ * highlights) rather than being one, in a collection that keeps notes.
+ */
+const appends = (collection, rec) => rec.mode === "append-notes" && Boolean(collection.body) && Boolean(rec.notes);
+
+/**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
  * waiting (already in the inbox, refreshed).
@@ -172,21 +203,32 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
       if (!rec.title) continue;
       const key = entryKey(rec, source.id);
       const known = byKey.get(key);
-      if (library.has(rec)) {
+      // highlights for a book you have go into its notes, unless they're there already
+      const target = appends(collection, rec) ? library.find(rec)?.item : undefined;
+      if (target && sameNotes(withSection(target.body, rec.notes), target.body)) {
+        counts.already++;
+        if (known?.state === "new") byKey.delete(key);
+        continue;
+      }
+      if (!target && library.has(rec)) {
         counts.already++;
         if (known?.state === "new") byKey.delete(key); // added by hand since
         continue;
       }
       if (known && source.merge) rec = mergeRecords(known.record, rec);
       else if (known) rec = keepBoost(known.record, rec);
-      const { score, reasons } = scoreRecord(source, rec);
+      let { score, reasons } = scoreRecord(source, rec);
+      const into = target ? { title: target.data[collection.titleField] } : undefined;
+      if (into) reasons = [source.appendReason?.(rec) ?? "add to your notes"];
       if (known) {
         Object.assign(known, { record: rec, score, reasons });
+        if (into) known.into = into;
+        else delete known.into;
         if (known.state === "skipped") counts.skippedBefore++;
         else counts.waiting++;
         continue;
       }
-      byKey.set(key, { key, record: rec, score, reasons, state: "new", added: today() });
+      byKey.set(key, { key, record: rec, score, reasons, state: "new", added: today(), ...(into && { into }) });
       counts.added++;
       if (score >= SUGGEST) counts.suggested++;
     }
@@ -260,12 +302,19 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   const results = new Map();
   const gone = new Set(); // keys to take out of the inbox
   const todo = [];
+  const notes = []; // entries that add notes to a book, once the books are in
 
-  for (const key of keys) {
+  // notes for books go last, so a book kept alongside them is there to take them
+  const order = [...keys].sort((a, b) => (appends(collection, byKey.get(a)?.record ?? {}) ? 1 : 0) - (appends(collection, byKey.get(b)?.record ?? {}) ? 1 : 0));
+  for (const key of order) {
     const entry = byKey.get(key);
     const title = entry?.record.title ?? "";
     if (!entry) {
       results.set(key, { key, ok: false, title, error: "not in the inbox" });
+      continue;
+    }
+    if (appends(collection, entry.record) && library.find(entry.record)) {
+      notes.push({ key, entry });
       continue;
     }
     if (library.has(entry.record)) {
@@ -317,6 +366,27 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
       gone.add(t.key);
     } catch (e) {
       results.set(t.key, { key: t.key, ok: false, title: t.entry.record.title, error: e.message });
+    }
+  }
+
+  if (notes.length) {
+    // looked up again: the books kept just now are in, and JSON items move
+    const now = await libraryIndex(collection);
+    for (const { key, entry } of notes) {
+      const rec = entry.record;
+      const item = now.find(rec)?.item;
+      if (!item) {
+        results.set(key, { key, ok: false, title: rec.title, error: "the book these go with isn't in your library" });
+        continue;
+      }
+      try {
+        const body = withSection(item.body, rec.notes);
+        if (!sameNotes(body, item.body)) await store.update(item.id, {}, body, item.data[collection.titleField]);
+        results.set(key, { key, ok: true, title: rec.title, id: item.id, cover: false, added: "notes" });
+        gone.add(key);
+      } catch (e) {
+        results.set(key, { key, ok: false, title: rec.title, error: e.message });
+      }
     }
   }
 

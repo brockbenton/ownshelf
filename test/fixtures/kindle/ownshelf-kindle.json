@@ -1,0 +1,14 @@
+{
+  "ownshelf": "kindle-library",
+  "version": 1,
+  "exported": "2026-12-20",
+  "books": [
+    { "asin": "B0KEXAMPL1", "title": "The Salt Road (Saltwind Saga Book 1)", "authors": ["Okafor, Lune:"], "image": "https://m.media-amazon.com/images/I/71SaltRoadL._SY400_.jpg", "percentRead": 100, "acquired": "2024-02-11", "origin": "purchase" },
+    { "asin": "B0KEXAMPL2", "title": "Gardens of the Low Moon", "authors": ["Pell, Ada:", "Ruiz, Tomas:"], "image": "https://m.media-amazon.com/images/I/61GardensLL._SY400_.jpg", "percentRead": 42, "acquired": "2025-06-01", "origin": "ku" },
+    { "asin": "B0KEXAMPL3", "title": "Notes on Weather", "authors": ["Field Guides Press:"], "image": "", "percentRead": 0, "acquired": "2025-08-15", "origin": "purchase" },
+    { "asin": "B0KEXAMPL4", "title": "A Long Sample", "authors": ["Hart, Jo:"], "image": "", "percentRead": 0, "acquired": "2026-01-03", "origin": "sample" },
+    { "asin": "B0KEXAMPL5", "title": "Unread Borrow", "authors": ["Vane, Mo:"], "image": "", "percentRead": 0, "acquired": "2026-02-03", "origin": "ku" },
+    { "asin": "PDOCEXAMPLE", "title": "my-scanned-receipt", "authors": [""], "image": "", "percentRead": 0, "acquired": "2026-03-01", "origin": "pdoc" },
+    { "asin": "B0KEXAMPL6", "title": "Barely Opened", "authors": ["Stone, Kit:"], "image": "", "percentRead": 3, "acquired": "2026-04-01", "origin": "purchase" }
+  ]
+}

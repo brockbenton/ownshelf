@@ -116,18 +116,36 @@ export async function libraryIndex(collection) {
   const idFields = collection.fields.filter((f) => f.type === "hidden").map((f) => f.name);
   const titles = new Map();
   const ids = new Set();
-  const add = (title, year, data) => {
+  const items = []; // { item, title, short, year, ids }, for find()
+  // "Foo: A Novel" and "Foo" are the same book, when finding one to add notes to
+  const short = (t) => norm(String(t ?? "").split(/:\s/)[0]);
+  const add = (title, year, data, item = null) => {
     const key = norm(title);
     if (!titles.has(key)) titles.set(key, new Set());
     titles.get(key).add(String(year ?? ""));
-    for (const name of idFields) if (present(data[name])) ids.add(`${name}=${data[name]}`);
+    const mine = idFields.filter((name) => present(data[name])).map((name) => `${name}=${data[name]}`);
+    for (const id of mine) ids.add(id);
+    items.push({ item, title: key, short: short(title), year: String(year ?? ""), ids: mine });
   };
-  for (const { data } of await new Store(collection).list()) add(data[collection.titleField], yearField && data[yearField], data);
+  for (const item of await new Store(collection).list()) add(item.data[collection.titleField], yearField && item.data[yearField], item.data, item);
+  const recIds = (rec) => idFields.filter((name) => present(rec.extra?.[name] ?? rec[name])).map((name) => `${name}=${rec.extra?.[name] ?? rec[name]}`);
   return {
     has(rec) {
-      if (idFields.some((name) => present(rec.extra?.[name] ?? rec[name]) && ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      if (recIds(rec).some((id) => ids.has(id))) return true;
       const years = titles.get(norm(rec.title));
       return Boolean(years) && (!rec.year || years.has("") || years.has(String(rec.year)));
+    },
+    /**
+     * The item a record is, for adding to it: by id, then by title, then by
+     * title without its subtitle. { item: { id, data, body } }, with `item`
+     * null for one added in this run; undefined when there's none.
+     */
+    find(rec) {
+      const theirs = recIds(rec);
+      const yearFits = (x) => !rec.year || !x.year || x.year === String(rec.year);
+      return items.find((x) => x.ids.some((id) => theirs.includes(id)))
+        ?? items.find((x) => x.title === norm(rec.title) && yearFits(x))
+        ?? items.find((x) => x.short && x.short === short(rec.title) && yearFits(x));
     },
     add(rec) {
       const data = {};
