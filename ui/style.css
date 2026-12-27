@@ -417,6 +417,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .picks { display: flex; gap: 6px; flex: none; }
 .picks select { width: 200px; height: 30px; padding: 0 28px 0 10px; font-size: 13px; text-overflow: ellipsis; }
 .picks select.unset { color: var(--muted); }
+/* a shelf that already fits: quiet until you reach for it */
+.picks select.quiet { border-color: transparent; background-color: transparent; color: var(--text-2); }
+.picks select.quiet:hover, .picks select.quiet:focus-visible { border-color: var(--rule-2); background-color: var(--panel); color: var(--text); }
 
 .inbox .line {
   display: flex; align-items: center; gap: 12px; padding: 20px 16px 8px;

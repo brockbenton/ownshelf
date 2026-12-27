@@ -247,3 +247,16 @@ test("inbox: a new site has a to-read shelf, so want-to-read books need no pick"
   assert.equal(r.ok, true);
   assert.equal((await new Store(books).get(r.id)).data.shelf, "to-read");
 });
+
+test("inbox: a book that fits a shelf says which, and keeping can move it", async () => {
+  const { config, file, books } = await site();
+  await runImport({ config, file });
+  const entries = await listInbox(config, books);
+  const read = entries.find((e) => e.record.status === "read");
+  assert.deepEqual(read.shelf, { field: "shelf", value: "read", options: ["currently-reading", "read"] });
+  const toRead = entries.find((e) => e.record.status === "to-read");
+  assert.equal(toRead.shelf, undefined); // it needs a pick instead
+
+  const [r] = await keep({ config, collection: books, keys: [read.key], overrides: { [read.key]: { shelf: "currently-reading" } }, covers: false });
+  assert.equal((await new Store(books).get(r.id)).data.shelf, "currently-reading");
+});

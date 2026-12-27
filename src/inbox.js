@@ -89,10 +89,24 @@ function fieldOverrides(collection, override = {}) {
  */
 export async function listInbox(config, collection) {
   const entries = await read(inboxFile(config, collection));
+  const status = statusField(collection);
   return sortEntries(entries).map((e) => {
     const blocked = blockedFor(collection, e.record);
-    return { ...e, picks: blocked ? [] : picksFor(collection, e.record), ...(blocked && { blocked }) };
+    const picks = blocked ? [] : picksFor(collection, e.record);
+    return { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)) };
   });
+}
+
+/**
+ * Where a record goes on the status-like select (shelf…) when it already
+ * fits: { shelf: { field, value, options } }, so triage can change it.
+ * Nothing when it needs a pick instead, or the collection has no such field.
+ */
+function shelfOf(field, rec, picks) {
+  if (!field || picks.some((p) => p.field === field.name)) return null;
+  const raw = rawValue(field, rec);
+  const value = raw === undefined ? field.default ?? "" : fitOption(field, raw) ?? "";
+  return value ? { shelf: { field: field.name, value, options: field.options } } : null;
 }
 
 /**

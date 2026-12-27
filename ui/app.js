@@ -913,6 +913,20 @@ function inboxRow(e) {
     });
     return sel;
   });
+  // the shelf it's going on, when it already fits one, so it can be changed
+  if (!skipped && !e.blocked && e.shelf) {
+    const p = { field: e.shelf.field, value: e.shelf.value, options: e.shelf.options };
+    const sel = pickMenu(p, { class: "quiet", "aria-label": `${p.field} for ${r.title}` }, []);
+    sel.firstChild.remove(); // no "choose a shelf…": it has one
+    sel.value = chosen[p.field] ?? p.value;
+    sel.addEventListener("change", async () => {
+      const value = await pickValue(p, sel);
+      if (value === null) { sel.value = chosen[p.field] ?? p.value; return; }
+      chosen[p.field] = value;
+      ib.picks.set(e.key, chosen);
+    });
+    picks.push(sel);
+  }
 
   const thumb = art(r.image || e.cover?.thumb || "", "");
   if (!r.image && e.cover === undefined) wantCover(thumb, e.key);
