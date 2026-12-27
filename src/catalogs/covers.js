@@ -109,13 +109,17 @@ async function steamArt({ title }) {
 
 // ---------- music ----------
 
-async function coverArtArchive({ id, title, creator }) {
+/**
+ * `deadline`: when the caller stops waiting (findCover's thumbnails), so the
+ * lookup gives up its place in MusicBrainz's line then too. Without one (the
+ * cover picker, which someone is waiting on) it waits, ahead of the thumbnails.
+ */
+async function coverArtArchive({ id, title, creator }, env, { deadline } = {}) {
   let group = /^[0-9a-f-]{36}$/.test(id ?? "") ? id : null;
   if (!group) {
     const query = `releasegroup:"${title.replace(/"/g, "")}"` + (creator ? ` AND artist:"${creator.replace(/"/g, "")}"` : "");
-    // findCover stops waiting after 6 s; give up the place in line then too, instead of holding up the rest
-    const until = Date.now() + 6000;
-    group = (await mbJson(`https://musicbrainz.org/ws/2/release-group?${new URLSearchParams({ query, fmt: "json", limit: "1" })}`, { stale: () => Date.now() > until }))?.["release-groups"]?.[0]?.id;
+    const wait = deadline ? { stale: () => Date.now() > deadline } : { urgent: true };
+    group = (await mbJson(`https://musicbrainz.org/ws/2/release-group?${new URLSearchParams({ query, fmt: "json", limit: "1" })}`, wait))?.["release-groups"]?.[0]?.id;
   }
   if (!group) return [];
   const data = await getJson(`https://coverartarchive.org/release-group/${group}`).catch(() => ({ images: [] }));
@@ -164,8 +168,9 @@ export async function findCover(catalog, query, env) {
   if (!query.title || !sources.length) return null;
   const NONE = new Error("no cover");
   try {
+    const deadline = Date.now() + 6000;
     return await within(6000, Promise.any(sources.map(async (s) => {
-      const [best] = await s(query, env);
+      const [best] = await s(query, env, { deadline });
       if (!best) throw NONE;
       return best;
     })));

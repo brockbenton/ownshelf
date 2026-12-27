@@ -116,6 +116,47 @@ test("musicbrainz: a lookup that's given up leaves the line without a request", 
   assert.equal(calls, 0);
 });
 
+test("musicbrainz: lookups that gave up while waiting don't hold up the ones behind them", async (t) => {
+  const { mbJson, timing } = await import("../src/catalogs/musicbrainz.js");
+  const gap = timing.gap;
+  timing.gap = 60;
+  t.after(() => { timing.gap = gap; });
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    asked.push([new URL(url).searchParams.get("query"), Date.now()]);
+    return Response.json({});
+  });
+  await new Promise((r) => setTimeout(r, 1200)); // let earlier tests' turns finish
+  const live = (q) => mbJson(`https://musicbrainz.org/ws/2/x?query=${q}`);
+  const gaveUp = (q) => mbJson(`https://musicbrainz.org/ws/2/x?query=${q}`, { stale: () => true });
+  await Promise.all([live("first"), gaveUp("b"), gaveUp("c"), gaveUp("d"), live("last")]);
+  assert.deepEqual(asked.map(([q]) => q), ["first", "last"]);
+  // one gap between them, not four
+  assert.ok(asked[1][1] - asked[0][1] < 3 * timing.gap, `${asked[1][1] - asked[0][1]} ms apart`);
+});
+
+test("covers: the cover picker waits its turn at MusicBrainz instead of giving up", async (t) => {
+  const { findCovers } = await import("../src/catalogs/covers.js");
+  const { timing } = await import("../src/catalogs/musicbrainz.js");
+  const gap = timing.gap;
+  timing.gap = 0;
+  t.after(() => { timing.gap = gap; });
+  // every look at the clock is 10 s later, as if the line were long: a
+  // lookup with a 6 s deadline would give up before its turn
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => (clock += 10_000);
+  t.after(() => { Date.now = realNow; });
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = new URL(url);
+    if (u.hostname === "musicbrainz.org") return Response.json({ "release-groups": [{ id: "g" }] });
+    if (u.hostname === "coverartarchive.org") return Response.json({ images: [{ front: true, image: "https://img/cover.jpg" }] });
+    return Response.json({ results: [] });
+  });
+  const covers = await findCovers("musicbrainz", { title: "Some Album", creator: "Someone" }, {});
+  assert.deepEqual(covers.map((c) => c.source), ["cover art archive"]);
+});
+
 test("search: a repeat search is answered from memory; an empty one isn't remembered", async (t) => {
   const { searchCache } = await import("../src/catalogs/index.js");
   searchCache.clear();

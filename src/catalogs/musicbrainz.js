@@ -10,22 +10,26 @@ export const timing = { gap: 1100, retryWaits: [2000, 4000] };
 // Requests take turns, a gap apart. Urgent ones (a search someone is
 // waiting on) go ahead of the rest (covers for the inbox, looked up in the
 // background), so a long run of cover lookups can't starve the search box.
-const queue = []; // { go, urgent }
+const queue = []; // { go, urgent, stale }
 let pumping = false;
 async function pump() {
   if (pumping) return;
   pumping = true;
   while (queue.length) {
-    queue.shift().go();
+    const next = queue.shift();
+    // one that has given up is let go without a request, so it costs no gap
+    if (next.stale()) { next.go(false); continue; }
+    next.go(true);
     await sleep(timing.gap);
   }
   pumping = false;
 }
-function turn(urgent) {
+/** Wait for a turn: true when it comes, false if `stale()` said to give up first. */
+function turn(urgent, stale) {
   return new Promise((go) => {
     // after the other urgent ones, ahead of everything else
     const at = urgent ? queue.findIndex((w) => !w.urgent) : -1;
-    queue.splice(at < 0 ? queue.length : at, 0, { go, urgent });
+    queue.splice(at < 0 ? queue.length : at, 0, { go, urgent, stale });
     pump();
   });
 }
@@ -36,8 +40,7 @@ function turn(urgent) {
  */
 export async function mbJson(url, { stale = () => false, urgent = false } = {}) {
   for (let attempt = 0; ; attempt++) {
-    await turn(urgent);
-    if (stale()) return null;
+    if (!(await turn(urgent, stale))) return null;
     try {
       return await getJson(url);
     } catch (e) {
