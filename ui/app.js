@@ -1273,12 +1273,16 @@ async function sendImport(body) {
     return importProblem(err.message);
   }
   pendingImport = null;
-  const parts = [`${r.added.toLocaleString()} new in the ${r.label.toLowerCase()} inbox (${r.suggested.toLocaleString()} suggested)`];
-  if (r.already) parts.push(`${r.already.toLocaleString()} already in your library`);
-  if (r.skippedBefore) parts.push(`${r.skippedBefore.toLocaleString()} skipped before`);
-  if (r.waiting) parts.push(`${r.waiting.toLocaleString()} already waiting`);
-  const summary = parts.join(", ");
-  if (!r.added && !r.waiting) {
+  // an export can fill more than one collection (albums and podcasts); the biggest comes first
+  const all = [r, ...(r.also ?? [])];
+  const summary = [...all.map((x) => {
+    const parts = [`${x.added.toLocaleString()} new in the ${x.label.toLowerCase()} inbox (${x.suggested.toLocaleString()} suggested)`];
+    if (x.already) parts.push(`${x.already.toLocaleString()} already in your library`);
+    if (x.skippedBefore) parts.push(`${x.skippedBefore.toLocaleString()} skipped before`);
+    if (x.waiting) parts.push(`${x.waiting.toLocaleString()} already waiting`);
+    return parts.join(", ");
+  }), ...(r.notes ?? [])].join(". ");
+  if (!all.some((x) => x.added || x.waiting)) {
     if (!$("import-dialog").open) openImport();
     return importStatus(summary);
   }

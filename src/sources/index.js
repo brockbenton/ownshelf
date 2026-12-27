@@ -15,10 +15,11 @@ import { NEUTRAL } from "./score.js";
 import { goodreads } from "./goodreads.js";
 import { letterboxd } from "./letterboxd.js";
 import { opml } from "./opml.js";
+import { spotify } from "./spotify.js";
 import { csv } from "./csv.js";
 
 /** In detection order: the first whose detect() says yes reads the file. The catch-all CSV goes last. */
-export const SOURCES = [goodreads, letterboxd, opml, csv];
+export const SOURCES = [goodreads, letterboxd, opml, spotify, csv];
 
 /** What a kind of record lands in, by catalog (or by collection id when there's no catalog for it). */
 export const KINDS = {
@@ -48,13 +49,19 @@ export function detectSource(buf, name = "") {
 
 const kindOf = (source, records) => (source.kinds.length === 1 ? source.kinds[0] : records[0]?.kind ?? "any");
 
-/** Read an export file. `from` names the source instead of detecting it. Returns { source, kind, records }. */
+/**
+ * A reader returns its records, or { records, notes } when there's something
+ * to tell the user about the file (what it left out, and why).
+ */
+const unwrap = (out) => (Array.isArray(out) ? { records: out, notes: [] } : { records: out?.records ?? [], notes: out?.notes ?? [] });
+
+/** Read an export file. `from` names the source instead of detecting it. Returns { source, kind, records, notes }. */
 export async function readFileSource(buf, { name = "", from } = {}) {
   if (buf.length === 0) throw new ImportError("the file is empty");
   const source = from ? getSource(from) : detectSource(buf, name);
   if (!source.read) throw new ImportError(`${source.label} is an account, not a file: run \`ownshelf import ${source.id}\``);
-  const records = await source.read(buf, name);
-  return { source, kind: kindOf(source, records), records };
+  const { records, notes } = unwrap(await source.read(buf, name));
+  return { source, kind: kindOf(source, records), records, notes };
 }
 
 /** Fetch from an account source. Missing keys are a clear error that names them. */
@@ -63,8 +70,8 @@ export async function fetchAccountSource(id, env = {}, options = {}) {
   if (!source.fetch) throw new ImportError(`${source.label} reads a file: run \`ownshelf import <file>\``);
   const missing = (source.needs ?? []).filter((k) => !env[k]);
   if (missing.length) throw new ImportError(`${source.label} needs ${missing.join(" and ")} in .env`);
-  const records = await source.fetch(env, options);
-  return { source, kind: kindOf(source, records), records };
+  const { records, notes } = unwrap(await source.fetch(env, options));
+  return { source, kind: kindOf(source, records), records, notes };
 }
 
 /** A source's score for a record, clamped, with a neutral fallback. */

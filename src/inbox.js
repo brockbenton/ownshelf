@@ -110,6 +110,22 @@ function shelfOf(field, rec, picks) {
   return value ? { shelf: { field: field.name, value, options: field.options } } : null;
 }
 
+const filled = (v) => v !== undefined && v !== null && v !== "";
+
+/**
+ * A record read again from a different file of the same export (Spotify's
+ * library, then its streaming history weeks later): what the new file says
+ * wins, and what only the old one said stays.
+ */
+export function mergeRecords(old, rec) {
+  const out = { ...old };
+  for (const [k, v] of Object.entries(rec)) if (filled(v)) out[k] = v;
+  out.signals = { ...old.signals, ...rec.signals };
+  out.extra = { ...old.extra, ...rec.extra };
+  out.groups = [...new Set([...(rec.groups ?? []), ...(old.groups ?? [])])];
+  return out;
+}
+
 /**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
@@ -120,7 +136,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
   const work = (entries) => {
     const byKey = new Map(entries.map((e) => [e.key, e]));
     const counts = { added: 0, suggested: 0, already: 0, skippedBefore: 0, waiting: 0 };
-    for (const rec of records) {
+    for (let rec of records) {
       if (!rec.title) continue;
       const key = entryKey(rec, source.id);
       const known = byKey.get(key);
@@ -129,6 +145,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
         if (known?.state === "new") byKey.delete(key); // added by hand since
         continue;
       }
+      if (known && source.merge) rec = mergeRecords(known.record, rec);
       const { score, reasons } = scoreRecord(source, rec);
       if (known) {
         Object.assign(known, { record: rec, score, reasons });

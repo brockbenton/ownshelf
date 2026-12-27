@@ -116,24 +116,32 @@ if (command === "import") {
       },
     });
     if (progress) process.stdout.write("\n");
+    // an export can fill more than one collection (albums and podcasts)
+    const all = [r, ...(r.also ?? [])];
     if (r.inbox) {
-      const parts = [`${r.added} new in the ${r.label.toLowerCase()} inbox (${r.suggested} suggested)`];
-      if (r.already) parts.push(`${r.already} already in your library`);
-      if (r.skippedBefore) parts.push(`${r.skippedBefore} skipped before`);
-      if (r.waiting) parts.push(`${r.waiting} already waiting in the inbox`);
-      console.log(`${opts["dry-run"] ? "would put " : ""}${parts.join(", ")}`);
-      if (!opts["dry-run"] && r.added + r.waiting) console.log("Open the admin to choose: npx ownshelf");
+      for (const x of all) {
+        const parts = [`${x.added} new in the ${x.label.toLowerCase()} inbox (${x.suggested} suggested)`];
+        if (x.already) parts.push(`${x.already} already in your library`);
+        if (x.skippedBefore) parts.push(`${x.skippedBefore} skipped before`);
+        if (x.waiting) parts.push(`${x.waiting} already waiting in the inbox`);
+        console.log(`${opts["dry-run"] ? "would put " : ""}${parts.join(", ")}`);
+      }
+      for (const note of r.notes ?? []) console.log(`  ${note}`);
+      if (!opts["dry-run"] && all.some((x) => x.added + x.waiting)) console.log("Open the admin to choose: npx ownshelf");
       process.exit(0);
     }
     const verb = opts["dry-run"] ? "would add" : "added";
-    console.log(`${r.source} → ${r.collection}: ${verb} ${r.added.length}`);
-    if (r.duplicates.length) console.log(`  ${r.duplicates.length} already there, left alone`);
-    const reasons = new Map();
-    for (const s of r.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
-    for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);
-    if (r.missingCovers.length) console.log(`  no cover found for: ${r.missingCovers.join("; ")}`);
-    if (opts["dry-run"]) for (const t of r.added) console.log(`    + ${t}`);
-    if (r.collection && !opts["dry-run"] && r.added.length) console.log("\nreview them with `ownshelf`, then commit.");
+    for (const x of all) {
+      console.log(`${x.source} → ${x.collection}: ${verb} ${x.added.length}`);
+      if (x.duplicates.length) console.log(`  ${x.duplicates.length} already there, left alone`);
+      const reasons = new Map();
+      for (const s of x.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
+      for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);
+      if (x.missingCovers.length) console.log(`  no cover found for: ${x.missingCovers.join("; ")}`);
+      if (opts["dry-run"]) for (const t of x.added) console.log(`    + ${t}`);
+    }
+    for (const note of r.notes ?? []) console.log(`  ${note}`);
+    if (!opts["dry-run"] && all.some((x) => x.added.length)) console.log("\nreview them with `ownshelf`, then commit.");
   } catch (e) {
     if (progress) process.stdout.write("\n");
     if (!(e instanceof ImportError)) throw e;
