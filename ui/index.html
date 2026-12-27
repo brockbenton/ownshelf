@@ -129,6 +129,18 @@
   </dialog>
 
   <!-- edit / confirm an item -->
+  <dialog id="ask-dialog" class="sheet ask" aria-labelledby="ask-text">
+    <form id="ask-form">
+      <h2 id="ask-text"></h2>
+      <p id="ask-note"></p>
+      <input id="ask-input" type="text" autocomplete="off" spellcheck="false" hidden>
+      <div class="ask-foot">
+        <button type="button" class="ghost" id="ask-cancel"></button>
+        <button type="submit" class="primary" id="ask-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="edit-dialog" class="sheet wide" aria-labelledby="edit-title" tabindex="-1">
     <form id="edit-form" class="editor" novalidate>
       <div class="sheet-head">

@@ -226,6 +226,14 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 }
 .sheet-foot .danger { margin-left: -10px; }
 .danger.armed, .danger.armed:hover { margin-left: 0; background: var(--danger); color: var(--bg); }
+/* the small in-app confirm / name dialog */
+.sheet.ask { width: min(400px, calc(100vw - 32px)); }
+.ask form { display: flex; flex-direction: column; gap: 8px; padding: 24px 24px 16px; }
+.ask h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
+.ask p { margin: 0; font-size: 14px; line-height: 20px; color: var(--text-2); }
+.ask input { margin-top: 8px; }
+.ask-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.primary.danger-fill, .primary.danger-fill:hover { background: var(--danger); border-color: var(--danger); color: var(--bg); }
 .status { margin-right: auto; font-size: 13px; color: var(--muted); }
 .status.error { color: var(--danger); }
 

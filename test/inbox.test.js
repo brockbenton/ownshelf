@@ -11,6 +11,11 @@ import { Store } from "../src/store.js";
 import { runImport } from "../src/import/index.js";
 import { listInbox, setState, keep, inboxFile, inboxCounts, coversFor, warmCovers } from "../src/inbox.js";
 
+// These tests use "to-read" as a shelf the site doesn't have, so it's taken
+// out of the starter's options here; new sites have it.
+const NO_TO_READ = structuredClone(STARTER);
+for (const c of NO_TO_READ.collections) for (const f of c.fields) if (f.options) f.options = f.options.filter((o) => o !== "to-read");
+
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "ownshelf.js");
 
 // Made-up books in Goodreads' export format.
@@ -23,7 +28,7 @@ const GOODREADS = `Book Id,Title,Author,ISBN,ISBN13,My Rating,Number of Pages,Ye
 
 async function site(csv = GOODREADS) {
   const root = await mkdtemp(path.join(tmpdir(), "ownshelf-inbox-"));
-  const config = normalize(structuredClone(STARTER), root);
+  const config = normalize(structuredClone(NO_TO_READ), root);
   const file = path.join(root, "goodreads_library_export.csv");
   await writeFile(file, csv);
   const books = config.collections.find((c) => c.id === "books");
@@ -159,7 +164,7 @@ test("inbox: a status with a near fit defaults to it", async () => {
 
 test("inbox: the CLI reports the inbox, and --direct writes straight to the collection", async () => {
   const { root, file } = await site();
-  await writeFile(path.join(root, "ownshelf.config.json"), JSON.stringify(STARTER));
+  await writeFile(path.join(root, "ownshelf.config.json"), JSON.stringify(NO_TO_READ));
   const run = (...args) => execFileSync(process.execPath, [BIN, "import", file, "--dir", root, "--no-covers", ...args], { encoding: "utf8" });
 
   const out = run();
@@ -227,4 +232,18 @@ test("inbox: covers warm up in the background, and a failed lookup is tried agai
   const entries = await listInbox(config, books);
   assert.equal(entries.find((e) => e.key === "goodreads:104").cover.thumb, "https://covers.example/pc-M.jpg");
   assert.ok(entries.filter((e) => e.state === "new").every((e) => e.cover !== undefined));
+});
+
+test("inbox: a new site has a to-read shelf, so want-to-read books need no pick", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-inbox-"));
+  const config = normalize(structuredClone(STARTER), root);
+  const file = path.join(root, "goodreads_library_export.csv");
+  await writeFile(file, GOODREADS);
+  const books = config.collections.find((c) => c.id === "books");
+  await runImport({ config, file });
+  const toRead = (await listInbox(config, books)).find((e) => e.record.status === "to-read");
+  assert.deepEqual(toRead.picks, []);
+  const [r] = await keep({ config, collection: books, keys: [toRead.key], covers: false });
+  assert.equal(r.ok, true);
+  assert.equal((await new Store(books).get(r.id)).data.shelf, "to-read");
 });

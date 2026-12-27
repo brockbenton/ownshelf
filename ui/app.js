@@ -206,7 +206,7 @@ async function runSearch() {
           h("div", { class: "s" }, r.creator ? h("span", {}, r.creator) : null, r.year ? h("span", { class: "year" }, r.year) : null),
         ),
       ))));
-    if (!results.length) $("results").append(h("li", { class: "empty" }, h("b", {}, `Nothing found for “${q}”`), "Try fewer words, or add it by hand"));
+    if (!results.length) $("results").append(h("li", { class: "empty" }, h("b", {}, `nothing found for “${q}”`), "try fewer words, or add it by hand"));
   } catch (e) {
     if (seq === searchSeq) $("source").textContent = e.message;
   }
@@ -402,7 +402,7 @@ function input(f, value, set, label) {
     case "select": {
       // keep a value the file already has even if it isn't one of the options
       const extra = value && !f.options.includes(value) ? [value] : [];
-      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, o)));
+      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
       el.value = value ?? "";
       el.addEventListener("change", () => set(el.value));
       return el;
@@ -600,10 +600,51 @@ function status(text, error = false) {
   $("status").className = `status${error ? " error" : ""}`;
 }
 
-function closeEditor() {
-  if (state.edit?.dirty && !confirm("Discard your changes?")) return;
+async function closeEditor() {
+  if (state.edit?.dirty) {
+    const sure = await ask({ text: "discard your changes?", note: "what you've changed here won't be saved.", ok: "discard", cancel: "keep editing", danger: true });
+    if (!sure) return;
+  }
   state.edit.dirty = false;
   $("edit-dialog").close();
+}
+
+/**
+ * A small in-app dialog, in place of the browser's confirm() and prompt().
+ * Resolves true (or the typed text, with `input`) when confirmed, and null
+ * when cancelled, by button, esc or a click outside.
+ */
+function ask({ text, note = "", input = null, value = "", ok = "ok", cancel = "cancel", danger = false }) {
+  const d = $("ask-dialog");
+  $("ask-text").textContent = text;
+  $("ask-note").textContent = note;
+  $("ask-note").hidden = !note;
+  $("ask-input").hidden = input === null;
+  $("ask-input").placeholder = input ?? "";
+  $("ask-input").value = value;
+  $("ask-ok").textContent = ok;
+  $("ask-ok").className = danger ? "primary danger-fill" : "primary";
+  $("ask-cancel").textContent = cancel;
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      $("ask-form").onsubmit = $("ask-cancel").onclick = d.oncancel = d.onclick = null;
+      d.close();
+      resolve(answer);
+    };
+    $("ask-form").onsubmit = (ev) => {
+      ev.preventDefault();
+      if (input === null) return done(true);
+      const typed = $("ask-input").value.trim();
+      if (typed) done(typed);
+      else $("ask-input").focus();
+    };
+    $("ask-cancel").onclick = () => done(null);
+    d.oncancel = (ev) => { ev.preventDefault(); done(null); }; // esc
+    d.onclick = (ev) => { if (ev.target === d) done(null); }; // outside
+    d.showModal();
+    // a destructive choice starts on the safe button, so enter doesn't throw anything away
+    (input !== null ? $("ask-input") : danger ? $("ask-cancel") : $("ask-ok")).focus();
+  });
 }
 
 // ---------- inbox: what an import found, to keep or skip ----------
@@ -719,7 +760,7 @@ function renderViews() {
   $("inbox-view").hidden = !inbox;
   $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
   $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
-  $("filter").setAttribute("aria-label", inbox ? "Filter the inbox" : "Filter by title");
+  $("filter").setAttribute("aria-label", inbox ? "filter the inbox" : "filter by title");
 }
 
 function setView(view) {
@@ -946,8 +987,13 @@ function updateInboxBar() {
 
 const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
 
+/** shelf → shelves, status → statuses, list → lists */
+const plural = (w) => (/f$/.test(w) ? w.slice(0, -1) + "ves" : /(s|x|ch|sh)$/.test(w) ? w + "es" : w + "s");
+
 /** How an option reads in the admin: "want to read" for "to-read", spaces for dashes. */
+const OPTION_NAMES = { "to-read": "want to read" };
 function optionName(v) {
+  if (OPTION_NAMES[v]) return OPTION_NAMES[v];
   for (const s of state.config.sources ?? []) if (s.names?.[v]) return s.names[v];
   return String(v).replace(/-/g, " ");
 }
@@ -974,15 +1020,21 @@ function pickMenu(p, attrs, values = [p.value]) {
  */
 async function pickValue(p, sel) {
   if (!sel.value.startsWith(ADD_IT) && sel.value !== ADD_NEW) return sel.value;
-  const name = sel.value.startsWith(ADD_IT) ? sel.value.slice(ADD_IT.length) : prompt(`Name the new ${p.field}. It's added to your ${state.collection.label.toLowerCase()} for good, like the others.`)?.trim();
+  const own = sel.value.startsWith(ADD_IT) ? sel.value.slice(ADD_IT.length) : null;
   sel.value = "";
+  const name = own ?? await ask({
+    text: `new ${p.field}`,
+    note: `it's added to your ${state.collection.label.toLowerCase()} for good, like the others.`,
+    input: `name the ${p.field}`,
+    ok: `add ${p.field}`,
+  });
   if (!name) return null;
   const c = state.collection;
   try {
     const r = await api("POST", `${c.id}/fields/${encodeURIComponent(p.field)}/options`, { option: name });
     const field = c.fields.find((f) => f.name === p.field);
     if (field) field.options = r.options;
-    inboxMessage(`added ${optionName(r.option)} to your ${p.field}s`);
+    inboxMessage(`added ${optionName(r.option)} to your ${plural(p.field)}`);
     // books whose export value is that shelf now fit as they are
     loadInbox();
     return r.option;

@@ -23,7 +23,7 @@ export const STARTER = {
       fields: [
         { name: "title", from: "title" },
         { name: "author", from: "creator" },
-        { name: "shelf", type: "select", options: ["currently-reading", "read"], default: "currently-reading" },
+        { name: "shelf", type: "select", options: ["currently-reading", "read", "to-read"], default: "currently-reading" },
         { name: "started", type: "date", default: "today" },
         { name: "finished", type: "date" },
         { name: "rating", type: "rating", max: 5 },

@@ -11,9 +11,14 @@ import { htmlToMarkdown } from "../src/import/html.js";
 import { readExport, isoDate, ImportError } from "../src/import/sources.js";
 import { runImport, toValues } from "../src/import/index.js";
 
+// These tests use "to-read" as a shelf the site doesn't have, so it's taken
+// out of the starter's options here; new sites have it.
+const NO_TO_READ = structuredClone(STARTER);
+for (const c of NO_TO_READ.collections) for (const f of c.fields) if (f.options) f.options = f.options.filter((o) => o !== "to-read");
+
 async function site() {
   const root = await mkdtemp(path.join(tmpdir(), "ownshelf-import-"));
-  return { root, config: normalize(structuredClone(STARTER), root) };
+  return { root, config: normalize(structuredClone(NO_TO_READ), root) };
 }
 
 test("csv: quotes, doubled quotes, newlines inside fields", () => {

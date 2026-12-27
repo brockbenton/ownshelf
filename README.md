@@ -89,7 +89,7 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - Rows are ranked by a simple score, and the reasons are shown under each title: reviewed, rated, finished, on your watchlist. Rows start ticked unless there's no sign you've finished them: those sit under a "not read yet" (or "not watched yet") line, like your watchlist or a film that's only on a list.
 - **keep selected** writes the ticked rows into your collection, with covers. Kept rows leave the inbox.
 - **skip unselected** hides what's shown and unticked. Skipped rows stay out when you import again. Undo right after, or bring them back any time from **skipped** in the sidebar.
-- A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped, plus one picker that sets it for everything selected. The picker can also add the export's own shelf (**new shelf: want to read**) or one you name, which is saved to `ownshelf.config.json`. The library pages only show `read` and `currently-reading` books, so to-read books stay off your reading timeline.
+- A status your collection has no option for, like Goodreads' to-read shelf, gets a picker on its row instead of being dropped, plus one picker that sets it for everything selected. The picker can also add the export's own shelf (**new shelf: want to read**) or one you name, which is saved to `ownshelf.config.json`. New sites come with a `to-read` shelf (shown as "want to read"), so Goodreads' want-to-read books need no picker. The library pages only show `read` and `currently-reading` books, so to-read books stay off your reading timeline.
 - In the inbox, `j`/`k` move between rows, `x` ticks, and `enter` keeps.
 
 **Watchlists need a status field.** The starter films collection has no status, so a watchlist film kept there would look watched. Those rows say "no place for watchlist films in this collection" and can't be ticked. To keep them, add a status field with a `watchlist` option to the collection in `ownshelf.config.json`:
@@ -173,7 +173,7 @@ Editing only touches the fields ownshelf manages. Keys you've added by hand, key
       "fields": [
         { "name": "title", "from": "title" },
         { "name": "author", "from": "creator" },
-        { "name": "shelf", "type": "select", "options": ["currently-reading", "read"] },
+        { "name": "shelf", "type": "select", "options": ["currently-reading", "read", "to-read"] },
         { "name": "started", "type": "date", "default": "today" },
         { "name": "rating", "type": "rating", "max": 5 },
         { "name": "cover", "type": "image", "from": "image" }

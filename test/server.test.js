@@ -9,8 +9,13 @@ import { STARTER } from "../src/init.js";
 import { startServer } from "../src/server.js";
 import { saveImage, isPrivate } from "../src/images.js";
 
+// These tests use "to-read" as a shelf the site doesn't have, so it's taken
+// out of the starter's options here; new sites have it.
+const NO_TO_READ = structuredClone(STARTER);
+for (const c of NO_TO_READ.collections) for (const f of c.fields) if (f.options) f.options = f.options.filter((o) => o !== "to-read");
+
 const root = await mkdtemp(path.join(tmpdir(), "ownshelf-server-"));
-const config = normalize(structuredClone(STARTER), root);
+const config = normalize(structuredClone(NO_TO_READ), root);
 const { server, url } = await startServer({ config, env: {}, port: 0, warm: null }); // no cover lookups
 after(() => server.close());
 
@@ -147,8 +152,7 @@ test("server: inbox and import reject bad input", async () => {
 });
 
 test("server: a new shelf is added to the config, and books on it no longer need a pick", async () => {
-  const { STARTER: starter } = await import("../src/init.js");
-  await writeFile(path.join(root, "ownshelf.config.json"), JSON.stringify(starter, null, 2));
+  await writeFile(path.join(root, "ownshelf.config.json"), JSON.stringify(NO_TO_READ, null, 2));
   await api("POST", "import", { file: dataUrl("Book Id,Title,Author,ISBN,ISBN13,My Rating,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Exclusive Shelf,My Review,Private Notes\n401,Moss Clocks,Ida Fenn,,,0,,,2019,,2026/05/01,,to-read,,\n"), name: "goodreads_library_export.csv" });
   let entry = (await (await api("GET", "books/inbox")).json()).find((e) => e.key === "goodreads:401");
   assert.equal(entry.picks[0]?.value, "to-read");
