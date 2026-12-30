@@ -38,6 +38,8 @@ npx ownshelf        # opens the admin at http://localhost:4321
 
 Add a few things, then commit and push like any other change. Your library is at `/library/`.
 
+To skip that step, add `"publish": "push"` to `ownshelf.config.json`. The admin then commits what you save and pushes it about 20 seconds after your last change, so a few quick edits go out as one commit and one deploy. It commits only the files ownshelf writes (your collections, their images and the config), never anything else you're working on. The header shows when a push is waiting, when it went through, or why it couldn't (click to retry), and ctrl+c sends anything still waiting before it stops. `"publish": "commit"` commits without pushing.
+
 ## What you get
 
 **An admin** for each collection: a cover grid you can filter, catalog search that forgives typos, a form for the parts only you know (dates, rating, milestones for games), a markdown notes editor with preview on everything, and a cover picker that shows every edition it can find with its resolution.
@@ -223,7 +225,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | `from` | prefill from the catalog: `title`, `creator`, `year`, `image`, `isbn`, `pages`, `description`, `id`, `url` |
 | `default` | a value for new items, or `"today"` for dates |
 
-Top level: `language` (default `en`) picks which edition's title and cover Open Library returns.
+Top level: `language` (default `en`) picks which edition's title and cover Open Library returns. `publish` is `"push"` (commit and push saves automatically), `"commit"` (commit only) or left out (you commit yourself).
 
 </details>
 

@@ -2,9 +2,10 @@
 import { parseArgs } from "node:util";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { loadConfig, ConfigError } from "../src/config.js";
+import { loadConfig, ConfigError, CONFIG_FILE as CONFIG } from "../src/config.js";
 import { loadEnv, envNotIgnored, ownshelfNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
+import { createPublisher } from "../src/publish.js";
 import { createInterface } from "node:readline/promises";
 import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG, eleventyConfig } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
@@ -201,10 +202,11 @@ if (await ownshelfNotIgnored(root)) {
   console.warn("warning: .ownshelf/ isn't in .gitignore, so your import inbox could get committed. add a line `.ownshelf/` to .gitignore.");
 }
 
+const publisher = createPublisher(config);
 let started;
 for (let port = Number(opts.port), tries = 0; tries < 20; port++, tries++) {
   try {
-    started = await startServer({ config, env, port });
+    started = await startServer({ config, env, port, publisher });
     break;
   } catch (e) {
     if (e.code !== "EADDRINUSE") throw e;
@@ -220,6 +222,30 @@ console.log(`→ ${started.url}  (ctrl+c to stop)`);
 for (const c of config.collections) {
   const note = pick(c.catalog, env)?.note;
   if (note) console.log(`  ${c.label}: ${note}`);
+}
+
+if (publisher.enabled) {
+  console.log(`  saves are ${publisher.mode === "push" ? "committed and pushed" : "committed"} automatically ("publish" in ${path.basename(CONFIG)})`);
+  await publisher.resume();
+  // ctrl+c: send what's waiting before stopping
+  // (under --watch the same ctrl+c arrives twice, from the terminal and the
+  // parent, so only a second press a moment later stops without waiting)
+  let stopping = 0;
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
+    if (stopping) {
+      if (Date.now() - stopping > 1000) process.exit(1);
+      return;
+    }
+    stopping = Date.now();
+    if (publisher.status().state === "waiting") {
+      console.log("\npublishing your last changes…");
+      const s = await Promise.race([publisher.flush(), new Promise((r) => setTimeout(() => r({ state: "failed", message: "timed out" }), 30_000))]);
+      console.log(s.state === "failed" ? `couldn't publish: ${s.message}` : s.message);
+    }
+    process.exit(0);
+  });
+} else {
+  console.log(`  tip: add "publish": "push" to ${path.basename(CONFIG)} to commit and push saves automatically`);
 }
 
 if (!opts["no-open"]) openBrowser(started.url);

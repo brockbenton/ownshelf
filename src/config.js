@@ -94,7 +94,11 @@ export function normalize(config, root) {
     };
   });
   const language = typeof config.language === "string" && /^[a-z]{2}$/.test(config.language) ? config.language : "en";
-  return { root, language, collections };
+  if (config.publish !== undefined && config.publish !== false && !["push", "commit"].includes(config.publish)) {
+    throw new ConfigError('`publish` must be "push" (commit and push saves), "commit" (commit only) or false');
+  }
+  const publish = config.publish || null;
+  return { root, language, publish, collections };
 }
 
 /** Resolve `rel` under `root`, refusing anything that escapes it. */
