@@ -38,7 +38,7 @@ npx ownshelf        # opens the admin at http://localhost:4321
 
 Add a few things, then commit and push like any other change. Your library is at `/library/`.
 
-To skip that step, add `"publish": "push"` to `ownshelf.config.json`. The admin then commits what you save and pushes it about 20 seconds after your last change, so a few quick edits go out as one commit and one deploy. It commits only the files ownshelf writes (your collections, their images and the config), never anything else you're working on. The header shows when a push is waiting, when it went through, or why it couldn't (click to retry), and ctrl+c sends anything still waiting before it stops. `"publish": "commit"` commits without pushing.
+To skip that step, add `"publish": "push"` to `ownshelf.config.json`. The admin then commits what you save and pushes it about 20 seconds after your last change, so a few quick edits go out as one commit and one deploy. It commits only the files the admin itself wrote, never anything else you're working on, even in the same folders. It pushes only its own commits: if your branch has unpushed commits of yours, it commits and leaves the push to you. Saves a restart interrupts go out when the admin starts again. The header shows when a push is waiting, when it went through, or why it couldn't (click to retry), and ctrl+c sends anything still waiting before it stops. `"publish": "commit"` commits without pushing.
 
 ## What you get
 

@@ -237,7 +237,8 @@ if (publisher.enabled) {
       return;
     }
     stopping = Date.now();
-    if (publisher.status().state === "waiting") {
+    // waiting, or mid-push: let it finish (and send anything saved meanwhile)
+    if (["waiting", "publishing"].includes(publisher.status().state)) {
       console.log("\npublishing your last changes…");
       const s = await Promise.race([publisher.flush(), new Promise((r) => setTimeout(() => r({ state: "failed", message: "timed out" }), 30_000))]);
       console.log(s.state === "failed" ? `couldn't publish: ${s.message}` : s.message);
