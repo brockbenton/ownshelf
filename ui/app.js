@@ -255,6 +255,9 @@ function openEditor(item, result) {
   renderNotes();
   disarmDelete();
   $("edit-dialog").showModal();
+  // the dialog is reused, so start each item at its top, not where the last one
+  // was left (after showModal: a closed dialog ignores scrollTop)
+  document.querySelector(".editor-scroll").scrollTop = 0;
   // only start typing in the title when there's no title yet (adding by hand);
   // otherwise focus the dialog, so a stray key doesn't edit anything
   const title = $("editor-fields").querySelector(".field.title input");
