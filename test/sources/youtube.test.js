@@ -125,7 +125,7 @@ test("youtube: the history is counted a piece at a time, links split across piec
   assert.equal((await countWatched([Buffer.from(html + escaped)])).get(C), 2);
 });
 
-test("youtube: imports land in the channels inbox, and keeping fills the hidden fields", async () => {
+test("youtube: imports land in the channels inbox, and keeping fills the link and channel id", async () => {
   await withTemp(async (root) => {
     const config = normalize(structuredClone(STARTER), root);
     const channels = config.collections.find((c) => c.id === "channels");

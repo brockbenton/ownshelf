@@ -109,11 +109,11 @@ export function chooseCollection(config, kind, into) {
 
 /**
  * What's already in a collection: by title (and year, when both sides have
- * one), or by a hidden id field like steam_appid. has(rec) / add(rec).
+ * one), or by a hidden id field like steam_appid or a link. has(rec) / add(rec).
  */
 export async function libraryIndex(collection) {
   const yearField = collection.fields.find((f) => f.from === "year")?.name;
-  const idFields = collection.fields.filter((f) => f.type === "hidden").map((f) => f.name);
+  const idFields = collection.fields.filter((f) => f.type === "hidden" || f.type === "url").map((f) => f.name);
   const titles = new Map();
   const ids = new Set();
   const add = (title, year, data) => {

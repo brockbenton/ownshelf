@@ -7,7 +7,7 @@ export const CONFIG_FILE = "ownshelf.config.json";
 export const NOTES_KEY = "notes";
 
 const FIELD_TYPES = new Set([
-  "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden",
+  "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden", "url",
 ]);
 const CATALOGS = new Set(["openlibrary", "tmdb", "tmdb-tv", "igdb", "musicbrainz", "applepodcasts", "youtube", "oembed", "none"]);
 // cover shape, as a CSS aspect-ratio; album, podcast and channel art is square

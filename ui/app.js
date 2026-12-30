@@ -391,7 +391,7 @@ function renderFields() {
   $("editor-fields").replaceChildren(...c.fields
     .filter((f) => f.type !== "image" && f.type !== "hidden")
     .map((f) => {
-      const full = ["textarea", "checklist"].includes(f.type) || f.name === c.titleField;
+      const full = ["textarea", "checklist", "url"].includes(f.type) || f.name === c.titleField;
       const label = h("span", { class: "label" }, f.label);
       const cls = ["field", full && "full", f.name === c.titleField && "title"].filter(Boolean).join(" ");
       // stars and checklists are several controls, so a <label> would click the first one
@@ -424,6 +424,17 @@ function input(f, value, set, label) {
     }
     case "rating": return stars(f.max ?? 5, Number(value) || 0, set, label);
     case "checklist": return checklist(Array.isArray(value) ? value.map((x) => ({ ...x })) : [], set);
+    case "url": {
+      // a link the item came from, with a way to open it
+      const el = h("input", { type: "url", spellcheck: "false" });
+      el.value = value ?? "";
+      const open = h("a", { class: "field-open", target: "_blank", rel: "noopener noreferrer" }, "open ↗");
+      label.append(open);
+      const show = () => { const ok = /^https?:\/\/\S+$/.test(el.value.trim()); open.hidden = !ok; if (ok) open.href = el.value.trim(); };
+      show();
+      el.addEventListener("input", () => { set(el.value); show(); });
+      return el;
+    }
     case "date": {
       // a native date input is fiddly to empty, so its label gets a clear link
       const el = h("input", { type: "date" });

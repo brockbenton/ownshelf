@@ -105,17 +105,16 @@ New sites get a **channels** collection. To add one to an existing site, add thi
 ```json
 {
   "id": "channels",
-  "label": "Channels",
+  "label": "YouTube channels",
   "catalog": "youtube",
   "format": "json",
   "file": "_data/channels.json",
   "images": { "dir": "assets/img/library/channels" },
   "fields": [
     { "name": "title", "from": "title" },
-    { "name": "url", "type": "hidden", "from": "url" },
+    { "name": "url", "label": "link", "type": "url", "from": "url" },
     { "name": "channel_id", "type": "hidden", "from": "id" },
     { "name": "followed", "type": "date", "default": "today" },
-    { "name": "rating", "type": "rating", "max": 5 },
     { "name": "avatar", "type": "image", "from": "image" }
   ]
 }
@@ -175,7 +174,7 @@ IGDB_CLIENT_ID=your-twitch-client-id
 IGDB_CLIENT_SECRET=your-twitch-client-secret
 ```
 
-**Featured links** are for the few things you want to point people to: a video essay, a talk, a mix. In the **featured** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time), a SoundCloud track, set or share link, or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, videos show in the watching room and SoundCloud in the listening room, as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.
+**Featured links** are for the few things you want to point people to: a video essay, a talk, a mix. In the **Featured links** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time), a SoundCloud track, set or share link, or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, videos show in the watching room and SoundCloud in the listening room, as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.
 
 TMDB's short "API Key" and long "Read Access Token" both work. Anything can also be added by hand, and any cover can be replaced by upload or URL.
 

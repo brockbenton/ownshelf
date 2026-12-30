@@ -35,7 +35,11 @@ test("starter config: valid, with a channels collection for every generator", ()
   assert.equal(channels.catalog, "youtube");
   assert.equal(channels.aspect, "1 / 1");
   assert.equal(channels.imageField, "avatar");
-  assert.deepEqual(channels.fields.filter((f) => f.type === "hidden").map((f) => f.name), ["url", "channel_id"]);
+  assert.equal(channels.label, "YouTube channels");
+  // the link shows in the editor; the channel id stays out of sight; no rating
+  assert.deepEqual(channels.fields.filter((f) => f.type === "url").map((f) => [f.name, f.label]), [["url", "link"]]);
+  assert.deepEqual(channels.fields.filter((f) => f.type === "hidden").map((f) => f.name), ["channel_id"]);
+  assert.ok(!channels.fields.some((f) => f.type === "rating"));
   for (const gen of GENERATORS) {
     const c = normalize(starter(gen), "/tmp/site").collections.find((x) => x.id === "channels");
     assert.match(c.file, /channels\.json$/, gen);
@@ -60,17 +64,17 @@ test("templates: every generator's watching room has a channels section of linke
   assert.match(css, /\.os-channel \.os-poster \{[^}]*border-radius: 50%/);
 });
 
-test("starter config: a Featured collection of 16:9 links, notes kept as the item's notes", () => {
+test("starter config: a Featured links collection of rated 16:9 links, notes kept as the item's notes", () => {
   const config = normalize(structuredClone(STARTER), "/tmp/site");
   const videos = config.collections.find((c) => c.id === "videos");
-  assert.equal(videos.label, "Featured");
+  assert.equal(videos.label, "Featured links");
   assert.equal(videos.catalog, "oembed");
   assert.equal(videos.aspect, "16 / 9");
   assert.equal(videos.body, "notes");
   assert.equal(videos.imageField, "thumbnail");
   assert.deepEqual(videos.fields.map((f) => [f.name, f.type, f.from ?? ""]), [
-    ["title", "text", "title"], ["creator", "text", "creator"], ["url", "hidden", "url"],
-    ["provider", "hidden", "provider"], ["added", "date", ""], ["thumbnail", "image", "image"],
+    ["title", "text", "title"], ["creator", "text", "creator"], ["url", "url", "url"],
+    ["provider", "hidden", "provider"], ["added", "date", ""], ["rating", "rating", ""], ["thumbnail", "image", "image"],
   ]);
 });
 
