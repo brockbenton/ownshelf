@@ -82,8 +82,6 @@ npx ownshelf import Library.xml                      # Apple Music on a Mac: Fil
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 npx ownshelf import steam                            # the games you own on Steam (STEAM_API_KEY and STEAM_ID in .env)
-npx ownshelf import epic.csv                         # Epic, through Legendary: legendary list --csv > epic.csv
-npx ownshelf import gameDB.csv                       # GOG Galaxy (and what it's connected to), through the GOG Galaxy Export Script
 ```
 
 Or click **import** in the admin and pick the file, or drop it anywhere on the page.
@@ -101,11 +99,6 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
 
 **Steam** has an API instead of an export: put `STEAM_API_KEY` (free, from [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)) and `STEAM_ID` (your SteamID64, or your profile's URL, `steamcommunity.com/id/<name>` or `/profiles/<id>`) in `.env`, then run `import steam` or click the Steam tile in the import dialog. Your profile's **Game details** must be public (Profile → Edit Profile → Privacy Settings). Every game you own comes in, ranked by playtime and achievements: finished or over half the achievements ranks highest, then over 10 hours, then 1–10 hours; games you never started rank lowest. Games with 90% of their achievements are marked finished, games played in the past 60 days playing, and games you never started go on your backlog. The rest get a status picker in triage, since Steam can't tell a game you finished from one you put down. New sites have a `backlog` status for games; like want-to-read books, backlog games stay off the library pages. A game with achievements gets an **achievements as milestones** tick in triage: tick it, and keeping the game fills its milestones checklist with the achievement names, ticked where you've earned them.
-
-**Epic and GOG** have no exports of their own, so two free tools stand in:
-
-- **Epic Games Store:** install [Legendary](https://github.com/derrod/legendary) (`pipx install legendary-gl`), sign in with `legendary auth`, then `legendary list --csv > epic.csv` (`--json` works too, and adds developers and covers). Legendary doesn't count playtime, so every game ranks the same and triage asks each one's status. DLC is left out.
-- **GOG Galaxy 2.0** (Windows or Mac): close Galaxy, then run the [GOG Galaxy Export Script](https://github.com/AB1908/GOG-Galaxy-Export-Script) (`python3 -m pip install natsort`, then `python3 galaxy_library_export.py`). It reads Galaxy's database and writes `gameDB.csv`, with every platform you've connected in Galaxy (GOG, Steam, Epic, Xbox…). A game owned on two platforms comes in once, with both. Games rank by playtime like Steam's; a game tagged `completed` or `finished` in Galaxy is marked finished, one played in the past 60 days playing, one never started backlog, and Galaxy's own rating comes along.
 
 Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 

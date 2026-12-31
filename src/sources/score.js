@@ -69,8 +69,7 @@ const hours = (h) => (h >= 10 ? `${Math.round(h).toLocaleString("en-US")} h play
 
 /**
  * Games: finished, or over half the achievements → 0.9; over 10 hours → 0.7;
- * 1–10 hours → 0.5; under an hour → 0.3; never played → 0.1. A launcher that
- * doesn't count time (Legendary) is neutral.
+ * 1–10 hours → 0.5; under an hour → 0.3; never played → 0.1.
  */
 export function scoreGame(r) {
   const s = r.signals ?? {};

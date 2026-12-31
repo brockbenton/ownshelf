@@ -1,7 +1,7 @@
 // A small RFC 4180 CSV reader: quoted fields, doubled quotes, newlines in quotes.
 
-/** Returns an array of rows, each an array of strings. `sep` is the field separator (a tab for TSV). */
-export function parseCsv(text, sep = ",") {
+/** Returns an array of rows, each an array of strings. */
+export function parseCsv(text) {
   const rows = [];
   let row = [];
   let field = "";
@@ -20,7 +20,7 @@ export function parseCsv(text, sep = ",") {
       }
     } else if (ch === '"') {
       quoted = true;
-    } else if (ch === sep) {
+    } else if (ch === ",") {
       row.push(field);
       field = "";
     } else if (ch === "\n" || ch === "\r") {
@@ -44,8 +44,8 @@ export function parseCsv(text, sep = ",") {
  * Rows as objects keyed by header. `headerAt` picks which row is the header
  * (Letterboxd list exports put a few lines of list info first).
  */
-export function csvObjects(text, headerAt = (rows) => 0, sep = ",") {
-  const rows = parseCsv(text, sep);
+export function csvObjects(text, headerAt = (rows) => 0) {
+  const rows = parseCsv(text);
   const h = headerAt(rows);
   if (h < 0 || !rows[h]) return [];
   const header = rows[h].map((x) => x.trim());
