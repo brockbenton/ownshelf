@@ -21,8 +21,79 @@ async function api(method, path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  // a save may have queued a publish
+  if (method !== "GET" && path !== "publish" && state.config?.publish) refreshPublish();
   return data;
 }
+
+// ---------- publishing: the header says whether saves reached the site ----------
+
+let publishTimer = null;
+let publishInfo = null;
+
+async function refreshPublish() {
+  clearTimeout(publishTimer);
+  try {
+    publishInfo = await api("GET", "publish");
+  } catch {
+    publishInfo = null;
+  }
+  renderPublish();
+  const busy = publishInfo && (publishInfo.state === "waiting" || publishInfo.state === "publishing");
+  publishTimer = setTimeout(refreshPublish, busy ? 1000 : 30_000);
+}
+
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 45) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const hr = Math.round(m / 60);
+  return hr < 24 ? `${hr} h ago` : new Date(t).toLocaleDateString();
+}
+
+function renderPublish() {
+  const el = $("publish-status");
+  const p = publishInfo;
+  if (!p?.mode || p.state === "off" || (p.state === "idle")) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  el.dataset.state = p.state;
+  const verb = p.mode === "push" ? "publish" : "commit";
+  let text = "", title = "", clickable = false;
+  if (p.state === "waiting") {
+    const s = Math.max(1, Math.ceil(((p.due ?? Date.now()) - Date.now()) / 1000));
+    text = `${verb}ing in ${s}s`;
+    title = `your changes go out together in ${s}s; click to ${verb} now`;
+    clickable = true;
+  } else if (p.state === "publishing") {
+    text = `${verb}ing…`;
+  } else if (p.state === "published") {
+    text = `${p.message === "up to date" || p.message === "nothing to commit" ? "up to date" : p.mode === "push" ? "published" : "committed"} ${ago(p.at)}`;
+    title = p.mode === "push" ? "saved, committed and pushed to your site's repository" : "saved and committed";
+  } else if (p.state === "failed") {
+    text = `couldn't ${verb} · retry`;
+    title = `${p.message}\n\nyour changes are saved; click to try again`;
+    clickable = true;
+  }
+  el.textContent = text;
+  el.title = title;
+  el.disabled = !clickable;
+}
+
+$("publish-status").addEventListener("click", async () => {
+  publishInfo = { ...publishInfo, state: "publishing" };
+  renderPublish();
+  try {
+    publishInfo = await api("POST", "publish");
+  } catch (e) {
+    publishInfo = { ...publishInfo, state: "failed", message: e.message, at: Date.now() };
+  }
+  renderPublish();
+  refreshPublish();
+});
 
 /** h("div", { class: "x", onclick }, child, "text", ...) */
 function h(tag, attrs = {}, ...children) {
@@ -100,6 +171,7 @@ async function boot() {
   state.config = await api("GET", "config");
   $("version").textContent = state.config.version ? `v${state.config.version}` : "";
   $("site").textContent = state.config.site;
+  if (state.config.publish) refreshPublish();
   const tabs = $("tabs");
   for (const c of state.config.collections) {
     tabs.append(h("a", { href: `#${c.id}`, "data-id": c.id }, c.label.toLowerCase()));

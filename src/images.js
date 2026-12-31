@@ -1,5 +1,6 @@
 // Saves covers and posters into the site, from a catalog URL or an upload.
 import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { wrote } from "./written.js";
 import path from "node:path";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -27,6 +28,7 @@ export async function saveImage(collection, source, name) {
   await mkdir(collection.images.dir, { recursive: true });
   const file = await freeName(collection.images.dir, slugify(name), ext);
   await writeFile(path.join(collection.images.dir, file), bytes);
+  wrote(path.join(collection.images.dir, file));
   return `${collection.images.url}/${file}`;
 }
 
