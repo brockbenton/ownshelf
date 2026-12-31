@@ -469,11 +469,80 @@ function checklist(items, set) {
   const toggle = h("button", { type: "button", class: "ghost checklist-toggle", onclick: () => { open = !open; shown = LIST_PAGE; draw(); } }, showAll, hide);
   const head = h("div", { class: "checklist-head" }, h("span", { class: "checklist-progress" }, summary, bar), find, toggle);
 
-  const move = (i, by, word, glyph, searching) => h("button", {
-    type: "button", class: `ghost checklist-move${searching ? " checklist-still" : ""}`, title: `move ${word}`,
-    "aria-label": `move ${items[i].name || "milestone"} ${word}`, disabled: searching || !items[i + by],
-    onclick: () => { [items[i + by], items[i]] = [items[i], items[i + by]]; set(items); draw(); },
-  }, glyph);
+  /** Move item `from` to `to` and redraw, keeping focus on the moved row's handle when asked. */
+  const reorder = (from, to, focus) => {
+    if (to === from || to < 0 || to >= items.length) return;
+    items.splice(to, 0, ...items.splice(from, 1));
+    set(items);
+    draw();
+    if (focus) list.querySelectorAll(".checklist-grip")[to]?.focus();
+  };
+
+  // drag a row by its handle: the row follows the pointer and the others slide out of its way
+  function drag(e, grip) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const rows = [...list.querySelectorAll(".check")];
+    const el = grip.closest(".check");
+    const from = rows.indexOf(el);
+    const step = rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top : el.offsetHeight;
+    const scroller = (() => { for (let n = list.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && ["auto", "scroll"].includes(getComputedStyle(n).overflowY)) return n; return null; })();
+    const listTop = () => list.getBoundingClientRect().top;
+    const start = e.clientY - listTop();
+    let y = e.clientY, to = from, raf = 0;
+    el.classList.add("checklist-dragging");
+    list.classList.add("checklist-sorting");
+    grip.setPointerCapture(e.pointerId);
+    const place = () => {
+      const dy = Math.max(-from * step, Math.min((rows.length - 1 - from) * step, y - listTop() - start));
+      el.style.transform = `translateY(${dy}px)`;
+      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+      rows.forEach((r, i) => {
+        if (r === el) return;
+        const shift = from < to && i > from && i <= to ? -step : from > to && i < from && i >= to ? step : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    // near the top or bottom of the editor, scroll it so a row can travel past what's on screen
+    const edge = () => {
+      if (!scroller) return;
+      const box = scroller.getBoundingClientRect();
+      const by = y < box.top + 48 ? -12 : y > box.bottom - 48 ? 12 : 0;
+      if (by) { scroller.scrollTop += by; place(); }
+      raf = requestAnimationFrame(edge);
+    };
+    raf = requestAnimationFrame(edge);
+    const moveTo = (ev) => { y = ev.clientY; place(); };
+    const end = (ev) => {
+      cancelAnimationFrame(raf);
+      grip.removeEventListener("pointermove", moveTo);
+      grip.removeEventListener("pointerup", end);
+      grip.removeEventListener("pointercancel", end);
+      list.classList.remove("checklist-sorting");
+      rows.forEach((r) => { r.style.transform = ""; });
+      el.classList.remove("checklist-dragging");
+      if (ev.type === "pointerup") reorder(from, to, true);
+    };
+    grip.addEventListener("pointermove", moveTo);
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+  }
+
+  // while searching, the neighbouring rows may be hidden: moving would jump past what you can see, so it's not offered
+  const grip = (it, i, searching) => {
+    const b = h("button", {
+      type: "button", class: `ghost checklist-grip${searching ? " checklist-still" : ""}`, disabled: searching || items.length < 2,
+      title: "drag to move", "aria-label": `move ${it.name || "milestone"}: drag, or press the up and down arrow keys`,
+    }, h("span", { "aria-hidden": "true" }));
+    b.addEventListener("pointerdown", (e) => drag(e, b));
+    b.addEventListener("keydown", (e) => {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      reorder(i, i + by, true);
+    });
+    return b;
+  };
 
   const row = (it, i, searching) => {
     const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
@@ -482,10 +551,7 @@ function checklist(items, set) {
     done.checked = Boolean(it.done);
     done.addEventListener("change", () => { it.done = done.checked; set(items); counts(); });
     return h("div", { class: "check" },
-      done, name,
-      // while searching, the neighbouring rows may be hidden: moving would jump past what you can see, so it's not offered
-      move(i, -1, "up", "↑", searching),
-      move(i, 1, "down", "↓", searching),
+      grip(it, i, searching), done, name,
       h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
     );
   };

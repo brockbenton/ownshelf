@@ -439,9 +439,14 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .checklist-toggle { flex: none; display: inline-grid; height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; background: var(--field); border: 1px solid var(--field-border); }
 .checklist-toggle:hover { background: var(--raised); border-color: var(--field-border-hover); }
 .checklist-toggle > span { grid-area: 1 / 1; text-align: center; }
-.check .checklist-move { padding: 0 6px; }
-.check .checklist-move:disabled { opacity: 0.3; cursor: default; }
-.check .checklist-move:disabled:hover { background: none; color: var(--text-2); }
+/* a row's drag handle: six dots, a grab cursor, and the arrow keys */
+.check .checklist-grip { width: 20px; padding: 0; margin-right: -4px; cursor: grab; touch-action: none; color: var(--muted); }
+.check .checklist-grip > span { display: block; width: 8px; height: 14px; margin: 0 auto; background: radial-gradient(circle, currentColor 1.5px, transparent 1.6px) 0 0 / 4px 4.67px; }
+.check .checklist-grip:hover { color: var(--text); background: none; }
+.check .checklist-grip:disabled { cursor: default; opacity: 0.4; }
+.checklist-sorting, .checklist-sorting * { cursor: grabbing !important; user-select: none; }
+.checklist-sorting .check { transition: transform 0.15s ease; }
+.checklist-sorting .check.checklist-dragging { transition: none; position: relative; z-index: 1; border-radius: 8px; background: var(--panel); box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.35); }
 .checklist-more { align-self: flex-start; margin: 4px 0 0 28px; font-size: 13px; color: var(--muted); }
 .checklist-more:hover { color: var(--text); }
 .checklist-none { margin: 4px 0; font-size: 13px; color: var(--muted); }
