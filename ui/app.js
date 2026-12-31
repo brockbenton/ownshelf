@@ -149,7 +149,8 @@ async function loadItems() {
 
 // ---------- sorting ----------
 
-// per view; "rating" only where the collection has a rating field
+// the same choices on every tab, and one choice for all of them (per view);
+// "rating" only shows where the collection has a rating field
 const SORTS = {
   library: [["newest", "newest first"], ["oldest", "oldest first"], ["title", "A–Z"], ["rating", "highest rated"]],
   inbox: [["suggested", "suggested"], ["title", "A–Z"]],
@@ -157,9 +158,13 @@ const SORTS = {
 const viewName = () => (state.view === "inbox" ? "inbox" : "library");
 const ratingField = (c) => c.fields.find((f) => f.type === "rating")?.name;
 const sortOptions = () => SORTS[viewName()].filter(([k]) => k !== "rating" || ratingField(state.collection));
-const sortKey = () => `ownshelf-sort:${state.collection.id}:${viewName()}`;
+const sortKey = () => `ownshelf-sort:${viewName()}`;
 
-/** The chosen order for this collection and view, remembered in the browser. */
+/**
+ * The chosen order for this view, remembered in the browser and shared by
+ * every tab. A tab without that choice (rating, on channels) shows its first,
+ * and the choice stays for the others.
+ */
 function sortChoice() {
   let saved = null;
   try { saved = localStorage.getItem(sortKey()); } catch { /* storage off: the default */ }
@@ -198,7 +203,7 @@ function renderGrid() {
   const c = state.collection;
   const q = $("filter").value.trim().toLowerCase();
   // nothing to put in order: no menu
-  $("sort").hidden = state.items.length < 2;
+  $("sort-field").hidden = state.items.length < 2;
   const shown = sortItems(state.items.filter((it) =>
     !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q)), c);
   const empty = q
@@ -933,7 +938,7 @@ function renderInbox() {
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
   // counted in the category shown (not the filter, so typing doesn't hide it)
-  $("sort").hidden = ib.entries.filter((e) => inGroup(e, ib.group)).length < 2;
+  $("sort-field").hidden = ib.entries.filter((e) => inGroup(e, ib.group)).length < 2;
   const az = sortChoice() === "title";
   // A–Z has no "not watched yet" line: that marks a place in the suggested order
   let lined = viewingSkipped() || az;
@@ -1408,12 +1413,24 @@ function openImport() {
   into.onchange = tiles;
   tiles();
   importStatus("");
+  $("import-notice").hidden = true;
   $("import-dialog").showModal();
 }
 
+/** Progress ("importing…") in the dialog's footer; starting one clears the last result. */
 function importStatus(text, error = false) {
   $("import-status").textContent = text;
   $("import-status").className = `status${error ? " error" : ""}`;
+  if (text) $("import-notice").hidden = true;
+}
+
+/** A result to read, at the top of the dialog: nothing new, or a problem. */
+function importNotice(title, text, error = false) {
+  importStatus("");
+  $("import-notice-title").textContent = title;
+  $("import-notice-text").textContent = text;
+  $("import-notice").classList.toggle("error", error);
+  $("import-notice").hidden = false;
 }
 
 /** `chosen`: the collection a tile picked the file for; otherwise the dialog's "put it in". */
@@ -1439,9 +1456,9 @@ async function importFile(file, chosen) {
 }
 
 /** Show a problem in the import dialog, opening it if it isn't. */
-function importProblem(text) {
+function importProblem(text, title = "couldn't import that") {
   if (!$("import-dialog").open) openImport();
-  importStatus(text, true);
+  importNotice(title, text, true);
 }
 
 async function sendImport(body) {
@@ -1454,7 +1471,7 @@ async function sendImport(body) {
     // a plain CSV could be anything, so ask where it goes, and send it again once picked
     if (/--into/.test(err.message) && body.file) {
       pendingImport = body;
-      return importProblem(`${body.name} could belong anywhere: pick a collection to put it in`);
+      return importProblem(`${body.name} could belong anywhere: pick a collection in "put it in", and it goes there.`, "where should it go?");
     }
     return importProblem(err.message);
   }
@@ -1470,7 +1487,16 @@ async function sendImport(body) {
   }), ...(r.notes ?? [])].join(". ");
   if (!all.some((x) => x.added || x.waiting)) {
     if (!$("import-dialog").open) openImport();
-    return importStatus(summary);
+    // nothing went to the inbox, so say why, plainly, where it can't be missed
+    const n = (x) => x.toLocaleString();
+    const file = body.name ?? "it";
+    const skipped = all.reduce((t, x) => t + (x.skippedBefore ?? 0), 0);
+    const already = all.filter((x) => x.already).map((x) => `${n(x.already)} in your ${x.label.toLowerCase()}`);
+    const lead = !already.length && !skipped ? `${file} had nothing to import.`
+      : !skipped ? `everything in ${file} is already there: ${already.join(", ")}.`
+      : `nothing in ${file} is new: ${[...already, `${n(skipped)} you skipped before (under "skipped" in the inbox)`].join(", ")}.`;
+    const text = [lead, ...(r.notes ?? [])].join(" ");
+    return importNotice("nothing new to add", text);
   }
   if ($("import-dialog").open) $("import-dialog").close();
   await select(r.collection, "inbox");
