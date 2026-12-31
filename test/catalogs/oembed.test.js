@@ -20,11 +20,7 @@ test("oembed: every YouTube video URL form, the start time kept", () => {
   assert.deepEqual(parseLink(`https://music.youtube.com/watch?v=${V}`), yt());
 });
 
-test("oembed: SoundCloud and Vimeo links, in their plain form", () => {
-  assert.deepEqual(parseLink("https://soundcloud.com/quiet-orbit/night-shift-mix?utm_source=x"),
-    { provider: "soundcloud", id: "https://soundcloud.com/quiet-orbit/night-shift-mix", url: "https://soundcloud.com/quiet-orbit/night-shift-mix" });
-  assert.equal(parseLink("m.soundcloud.com/quiet-orbit/sets/winter").url, "https://soundcloud.com/quiet-orbit/sets/winter");
-  assert.equal(parseLink("https://on.soundcloud.com/AbCd1234").url, "https://on.soundcloud.com/AbCd1234");
+test("oembed: Vimeo links, in their plain form", () => {
   assert.equal(parseLink("https://vimeo.com/123456789").url, "https://vimeo.com/123456789");
   assert.equal(parseLink("https://vimeo.com/123456789/0a1b2c3d4e").url, "https://vimeo.com/123456789/0a1b2c3d4e");
   assert.equal(parseLink("https://vimeo.com/channels/staffpicks/123456789").url, "https://vimeo.com/123456789");
@@ -33,7 +29,9 @@ test("oembed: SoundCloud and Vimeo links, in their plain form", () => {
 
 test("oembed: anything else isn't a link to feature", () => {
   for (const no of ["a talk about lathes", "https://www.youtube.com/@lathe", `https://www.youtube.com/channel/UC${"x".repeat(22)}`, "https://vimeo.com/staff",
-    "https://example.com/watch?v=" + V, "https://soundcloud.com/", "https://youtu.be/short", ""]) {
+    "https://example.com/watch?v=" + V, "https://youtu.be/short", "",
+    // SoundCloud isn't taken for now
+    "https://soundcloud.com/quiet-orbit/night-shift-mix", "https://on.soundcloud.com/AbCd1234"]) {
     assert.equal(parseLink(no), null, no);
   }
 });
@@ -45,9 +43,7 @@ function fakeProviders(t, { images = {} } = {}) {
     const u = new URL(String(url));
     asked.push({ url: String(url), method: init?.method ?? "GET" });
     if (init?.method === "HEAD") return new Response(null, { status: images[String(url)] ?? 404 });
-    const target = u.searchParams.get("url");
     if (u.hostname === "www.youtube.com") return Response.json({ title: "Turning a Bowl", author_name: "Lathe & Lumber", author_url: "https://www.youtube.com/@lathe", thumbnail_url: `https://i.ytimg.com/vi/${V}/hqdefault.jpg` });
-    if (u.hostname === "soundcloud.com") return Response.json({ title: "Night Shift Mix by Quiet Orbit", author_name: "Quiet Orbit", thumbnail_url: "https://i1.sndcdn.com/artworks-000000-abc-t500x500.jpg", url: target });
     if (u.hostname === "vimeo.com") return Response.json({ title: "Tidepools", author_name: "Small Engines", upload_date: "2019-06-02 10:00:00", thumbnail_url: "https://i.vimeocdn.com/video/1-abc-d_295x166?region=us" });
     return new Response("not found", { status: 404 });
   });
@@ -73,10 +69,8 @@ test("oembed: no HD thumbnail falls back to hqdefault", async (t) => {
   assert.equal(r.image, `https://i.ytimg.com/vi/${V}/hqdefault.jpg`);
 });
 
-test("oembed: SoundCloud drops the \"by artist\" from titles; Vimeo gives its year and a bigger thumbnail", async (t) => {
+test("oembed: Vimeo gives its year and a bigger thumbnail", async (t) => {
   fakeProviders(t);
-  const [sc] = await oembed.search("https://soundcloud.com/quiet-orbit/night-shift-mix");
-  assert.deepEqual([sc.title, sc.creator, sc.provider, sc.image], ["Night Shift Mix", "Quiet Orbit", "soundcloud", "https://i1.sndcdn.com/artworks-000000-abc-t500x500.jpg"]);
   const [vm] = await oembed.search("https://vimeo.com/123456789");
   assert.deepEqual([vm.title, vm.creator, vm.year, vm.provider], ["Tidepools", "Small Engines", "2019", "vimeo"]);
   assert.equal(vm.image, "https://i.vimeocdn.com/video/1-abc-d_1280x720?region=us");
@@ -86,7 +80,7 @@ test("oembed: SoundCloud drops the \"by artist\" from titles; Vimeo gives its ye
 test("oembed: words get the hint and never reach the network", async (t) => {
   searchCache.clear();
   const asked = fakeProviders(t);
-  assert.deepEqual(await search("oembed", "a talk about lathes", {}), { source: "oembed", results: [], hint: "paste a YouTube, SoundCloud or Vimeo link" });
+  assert.deepEqual(await search("oembed", "a talk about lathes", {}), { source: "oembed", results: [], hint: "paste a YouTube or Vimeo link" });
   assert.equal(asked.length, 0);
 });
 

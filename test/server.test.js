@@ -188,7 +188,7 @@ test("server: every catalog says what adding searches, and sources have short na
     // no IGDB keys here, so games search Steam
     games: "search the Steam store",
     channels: "paste a channel from YouTube, Rumble, Odysee, BitChute, Nebula, Twitch, Kick, PeerTube and more",
-    videos: "paste a YouTube or Vimeo video, or a SoundCloud track or set",
+    videos: "paste a YouTube or Vimeo video",
   });
   const short = Object.fromEntries(sources.map((s) => [s.id, s.short]));
   assert.equal(short.goodreads, "Goodreads");

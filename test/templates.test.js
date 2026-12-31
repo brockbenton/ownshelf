@@ -79,7 +79,7 @@ test("starter config: a Featured links collection of rated 16:9 links, notes kep
   ]);
 });
 
-test("templates: a featured section of linked 16:9 thumbnails, videos in watching and SoundCloud in listening", async () => {
+test("templates: a featured section of linked 16:9 thumbnails, in watching", async () => {
   for (const gen of GENERATORS) {
     const part = await T(FEATURED[gen]);
     assert.match(part, />featured </, gen);
@@ -88,14 +88,12 @@ test("templates: a featured section of linked 16:9 thumbnails, videos in watchin
     assert.match(part, /class="os-feature-link" href=/, gen);
     assert.doesNotMatch(part, /<iframe/, gen);
     for (const field of ["thumbnail", "url", "title", "creator", "notes"]) assert.match(part, new RegExp(`\\.${field}\\b`), `${gen}: ${field}`);
-    // Astro's pages take lists that lib.ts has already split by provider
-    const lib = gen === "astro" ? await T("astro/src/components/ownshelf/lib.ts") : "";
-    const watching = (await T(WATCHING[gen])) + lib;
-    const listening = (await T(LISTENING[gen])) + lib;
+    const watching = await T(WATCHING[gen]);
+    const listening = await T(LISTENING[gen]);
     assert.match(watching, /featured/i, gen);
-    assert.match(listening, /featured/i, gen);
-    assert.match(watching, /provider"?\s*(!=|!==)\s*['"]soundcloud|"provider" "!=" "soundcloud"|provider != 'soundcloud'/, `${gen}: watching leaves SoundCloud out`);
-    assert.match(listening, /soundcloud/, `${gen}: listening has SoundCloud`);
+    // every featured link is a video, so none go to listening
+    assert.doesNotMatch(listening, /featured|videos/i, `${gen}: listening has no featured links`);
+    assert.doesNotMatch(watching, /soundcloud/i, gen);
   }
   const css = await T("ownshelf.css");
   assert.match(css, /\.os-feature-art \{[^}]*aspect-ratio: 16 \/ 9/);

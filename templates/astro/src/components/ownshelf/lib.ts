@@ -22,10 +22,8 @@ export const albums = newest(file("albums"), (a) => a.listened);
 export const podcasts = newest(file("podcasts"), (p) => p.started);
 export const games = file("games");
 export const channels = newest(file("channels"), (c) => c.followed);
-// featured links: SoundCloud in listening, videos in watching
-const videos = newest(file("videos"), (v) => v.added);
-export const featuredVideos = videos.filter((v) => v.provider !== "soundcloud");
-export const featuredAudio = videos.filter((v) => v.provider === "soundcloud");
+// featured links, in watching
+export const featuredVideos = newest(file("videos"), (v) => v.added);
 
 /** Markdown as a short plain line: links keep their words, marks go. */
 export function plain(md: string, max = 240): string {

@@ -11,7 +11,7 @@ permalink: /library/watching/
 {% assign watching = site.data.tv | default: none | where: "status", "watching" | sort: "started" | reverse %}
 {% assign seen = site.data.tv | default: none | where_exp: "s", "s.status != 'watching'" | sort: "finished" | reverse %}
 {% assign shows = watching | concat: seen %}
-{% assign videos = site.data.videos | default: none | where_exp: "v", "v.provider != 'soundcloud'" | sort: "added" | reverse %}
+{% assign videos = site.data.videos | default: none | sort: "added" | reverse %}
 {% include ownshelf/featured.html items=videos %}
 {% assign n_shows = shows | size %}
 {% if n_shows > 0 %}

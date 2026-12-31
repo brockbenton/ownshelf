@@ -11,7 +11,7 @@ permalink: /library/watching/
 {%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status == "watching" %}{% if x.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set watchingNow = (_d | sort(true, false, "started")).concat(_u) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status != "watching" %}{% if x.finished %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set seen = (_d | sort(true, false, "finished")).concat(_u) -%}
 {%- set shows = watchingNow.concat(seen) -%}
-{%- set _d = [] %}{% set _u = [] %}{% for x in (videos or []) %}{% if x.provider != "soundcloud" %}{% if x.added %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set featured = (_d | sort(true, false, "added")).concat(_u) -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (videos or []) %}{% if x.added %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set featured = (_d | sort(true, false, "added")).concat(_u) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (channels or []) %}{% if x.followed %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set channels = (_d | sort(true, false, "followed")).concat(_u) -%}
 {%- set years = [] -%}
 {%- for f in films %}{% set y = (f.watched or "") | string %}{% set y = y.slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}

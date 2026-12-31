@@ -46,7 +46,7 @@ Add a few things, then commit and push like any other change. Your library is at
 
 - **reading:** a timeline where covers grow with how much you've written, plus a page for every book with your notes
 - **watching:** shows you're watching or finished, films by the year you saw them, the channels you follow on YouTube, Rumble, Twitch and the like, as round avatars linked to each channel, and the videos you've featured
-- **listening:** SoundCloud tracks and mixes you've featured, podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
+- **listening:** podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
 - **playing:** games in progress with milestone progress, and finished games
 
 They're plain templates and one stylesheet, yours to restyle.
@@ -166,7 +166,7 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 | `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
 | `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
 | `channels` | doesn't search: paste a channel's link (YouTube `@handle`, `/channel/UC…` or one of its videos; Rumble, Odysee, BitChute, Nebula, Twitch, Kick, or any page that names itself in its meta tags), and it reads the channel's name and avatar from its page | none |
-| `oembed` | doesn't search: paste a YouTube, SoundCloud or Vimeo link, and it reads the title, creator and thumbnail from the provider's oEmbed | none |
+| `oembed` | doesn't search: paste a YouTube or Vimeo link, and it reads the title, creator and thumbnail from the provider's oEmbed | none |
 
 The starter config has books, films, TV, albums, podcasts, games, channels and featured links. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
 
@@ -178,7 +178,7 @@ IGDB_CLIENT_ID=your-twitch-client-id
 IGDB_CLIENT_SECRET=your-twitch-client-secret
 ```
 
-**Featured links** are for the few things you want to point people to: a video essay, a talk, a mix. In the **Featured links** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time), a SoundCloud track, set or share link, or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, videos show in the watching room and SoundCloud in the listening room, as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.
+**Featured links** are for the few videos you want to point people to: a video essay, a talk, a short film. In the **Featured links** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time) or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, they show in the watching room as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.
 
 TMDB's short "API Key" and long "Read Access Token" both work. Anything can also be added by hand, and any cover can be replaced by upload or URL.
 

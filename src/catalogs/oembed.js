@@ -1,14 +1,14 @@
-// Featured links: a pasted YouTube, SoundCloud or Vimeo URL, looked up
+// Featured links: a pasted YouTube or Vimeo URL, looked up
 // through the provider's oEmbed endpoint. No key, and no search: it takes
 // the link you paste.
 import { getJson } from "./http.js";
 import { parseYouTube } from "./channels.js";
 
-const HINT = "paste a YouTube, SoundCloud or Vimeo link";
+const HINT = "paste a YouTube or Vimeo link";
 
 /**
  * Which provider a link is on, and its plain form, or null:
- *   { provider: "youtube" | "soundcloud" | "vimeo", url, id }
+ *   { provider: "youtube" | "vimeo", url, id }
  * `id` is the link without tracking or a start time; `url` keeps the start time.
  */
 export function parseLink(input) {
@@ -25,15 +25,6 @@ export function parseLink(input) {
     return null;
   }
   const parts = u.pathname.split("/").filter(Boolean);
-  if (/^(www\.|m\.)?soundcloud\.com$/i.test(u.hostname) && parts.length >= 1) {
-    const url = `https://soundcloud.com/${parts.join("/")}`;
-    return { provider: "soundcloud", id: url, url };
-  }
-  // share links, which SoundCloud's oEmbed follows
-  if (/^on\.soundcloud\.com$/i.test(u.hostname) && parts.length === 1) {
-    const url = `https://on.soundcloud.com/${parts[0]}`;
-    return { provider: "soundcloud", id: url, url };
-  }
   if (/^(www\.|player\.)?vimeo\.com$/i.test(u.hostname)) {
     // vimeo.com/123, /123/abcdef (unlisted), /channels/x/123, player.vimeo.com/video/123?h=abcdef
     const at = parts.findIndex((p) => /^\d+$/.test(p));
@@ -47,7 +38,6 @@ export function parseLink(input) {
 
 const ENDPOINTS = {
   youtube: (url) => `https://www.youtube.com/oembed?${new URLSearchParams({ url, format: "json" })}`,
-  soundcloud: (url) => `https://soundcloud.com/oembed?${new URLSearchParams({ url, format: "json" })}`,
   vimeo: (url) => `https://vimeo.com/api/oembed.json?${new URLSearchParams({ url })}`,
 };
 
@@ -78,9 +68,7 @@ async function thumbnails(link, data) {
 export async function lookup(link) {
   const data = await getJson(ENDPOINTS[link.provider](link.id));
   const creator = String(data.author_name ?? "").trim();
-  let title = String(data.title ?? "").trim();
-  // SoundCloud's titles end in " by <artist>"
-  if (link.provider === "soundcloud" && creator && title.endsWith(` by ${creator}`)) title = title.slice(0, -` by ${creator}`.length);
+  const title = String(data.title ?? "").trim();
   const { image, thumb } = await thumbnails(link, data);
   return {
     id: link.id,
@@ -102,7 +90,7 @@ export const oembed = {
   missing: null,
   hint: HINT,
   // what it takes, shown under the collection's name
-  about: "paste a YouTube or Vimeo video, or a SoundCloud track or set",
+  about: "paste a YouTube or Vimeo video",
   accepts: (q) => parseLink(q) !== null,
 
   async search(q) {

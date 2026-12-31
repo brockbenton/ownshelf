@@ -5,7 +5,7 @@
 {{ $shows := partial "ownshelf/newest.html" (dict "items" (where $tv "status" "watching") "key" "started") }}
 {{ range partial "ownshelf/newest.html" (dict "items" (where $tv "status" "!=" "watching") "key" "finished") }}{{ $shows = $shows | append . }}{{ end }}
 {{ $films := partial "ownshelf/newest.html" (dict "items" (hugo.Data.films | default slice) "key" "watched") }}
-{{ $featured := partial "ownshelf/newest.html" (dict "items" (where (hugo.Data.videos | default slice) "provider" "!=" "soundcloud") "key" "added") }}
+{{ $featured := partial "ownshelf/newest.html" (dict "items" (hugo.Data.videos | default slice) "key" "added") }}
 {{ $channels := partial "ownshelf/newest.html" (dict "items" (hugo.Data.channels | default slice) "key" "followed") }}
 {{ $years := slice }}
 {{ range $films }}{{ $years = $years | append (substr (string (.watched | default "")) 0 4) }}{{ end }}

@@ -9,13 +9,10 @@ permalink: /library/listening/
 {#- newest first, by date; anything undated goes last -#}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (albums or []) %}{% if x.listened %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set albums = (_d | sort(true, false, "listened")).concat(_u) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (podcasts or []) %}{% if x.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set podcasts = (_d | sort(true, false, "started")).concat(_u) -%}
-{%- set _d = [] %}{% set _u = [] %}{% for x in (videos or []) %}{% if x.provider == "soundcloud" %}{% if x.added %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set featured = (_d | sort(true, false, "added")).concat(_u) -%}
 {%- set years = [] -%}
 {%- for a in albums %}{% set y = (a.listened or "") | string %}{% set y = y.slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
 
 <div class="os-room">
-{{ os.featured(featured) }}
-
 {% if podcasts.length %}
 <section>
   <h2>podcasts <span class="os-count">{{ podcasts.length }}</span></h2>
@@ -40,5 +37,5 @@ permalink: /library/listening/
 </section>
 {% endfor %}
 
-{% if not (albums.length or podcasts.length or featured.length) %}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{% endif %}
+{% if not (albums.length or podcasts.length) %}<p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>{% endif %}
 </div>

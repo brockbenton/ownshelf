@@ -2,15 +2,13 @@
 import Layout from "../../layouts/OwnshelfLayout.astro";
 import Nav from "../../components/ownshelf/Nav.astro";
 import Poster from "../../components/ownshelf/Poster.astro";
-import Featured from "../../components/ownshelf/Featured.astro";
-import { albums, podcasts, featuredAudio, fmt, groupBy } from "../../components/ownshelf/lib";
+import { albums, podcasts, fmt, groupBy } from "../../components/ownshelf/lib";
 
 const years = groupBy(albums, (a) => String(a.listened ?? "").slice(0, 4));
 ---
 <Layout title="Listening">
   <Nav room="listening" />
   <div class="os-room">
-    <Featured items={featuredAudio} />
     {podcasts.length > 0 && (
       <section>
         <h2>podcasts <span class="os-count">{podcasts.length}</span></h2>
@@ -33,6 +31,6 @@ const years = groupBy(albums, (a) => String(a.listened ?? "").slice(0, 4));
         </ul>
       </section>
     ))}
-    {albums.length === 0 && podcasts.length === 0 && featuredAudio.length === 0 && <p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>}
+    {albums.length === 0 && podcasts.length === 0 && <p class="os-empty">nothing yet. run <code>npx ownshelf</code> to add an album or a podcast.</p>}
   </div>
 </Layout>
