@@ -25,16 +25,12 @@
 
   <main id="main">
     <div class="page-head">
-      <div class="page-heading">
-        <div class="title-row">
-          <h1 id="page-title"></h1>
-          <div class="toggle views" id="views" role="group" aria-label="View" hidden>
-            <button type="button" data-view="library" aria-pressed="true">library</button>
-            <button type="button" data-view="inbox" aria-pressed="false">inbox <span class="count" id="inbox-count"></span></button>
-          </div>
+      <div class="title-row">
+        <h1 id="page-title"></h1>
+        <div class="toggle views" id="views" role="group" aria-label="View" hidden>
+          <button type="button" data-view="library" aria-pressed="true">library</button>
+          <button type="button" data-view="inbox" aria-pressed="false">inbox <span class="count" id="inbox-count"></span></button>
         </div>
-        <!-- what a link catalog takes, e.g. which video sites -->
-        <p class="page-about" id="page-about" hidden></p>
       </div>
       <div class="actions">
         <label class="search-field">
@@ -42,6 +38,7 @@
           <input id="filter" type="search" placeholder="filter by title…" autocomplete="off" aria-label="Filter by title">
           <kbd>/</kbd>
         </label>
+        <select class="sort-select" id="sort" aria-label="Sort" title="sort"></select>
         <button class="ghost" id="import" type="button" title="import an export or an account">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14"/></svg>
           import
@@ -51,6 +48,8 @@
           add
         </button>
       </div>
+      <!-- what adding searches and which exports it takes, under the title and actions -->
+      <p class="page-about" id="page-about" hidden></p>
     </div>
     <div class="callout" id="catalog-note" role="note" hidden></div>
     <ul class="grid" id="grid"></ul>

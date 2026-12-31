@@ -147,11 +147,60 @@ async function loadItems() {
   renderGrid();
 }
 
+// ---------- sorting ----------
+
+// per view; "rating" only where the collection has a rating field
+const SORTS = {
+  library: [["newest", "newest first"], ["oldest", "oldest first"], ["title", "A–Z"], ["rating", "highest rated"]],
+  inbox: [["suggested", "suggested"], ["title", "A–Z"]],
+};
+const viewName = () => (state.view === "inbox" ? "inbox" : "library");
+const ratingField = (c) => c.fields.find((f) => f.type === "rating")?.name;
+const sortOptions = () => SORTS[viewName()].filter(([k]) => k !== "rating" || ratingField(state.collection));
+const sortKey = () => `ownshelf-sort:${state.collection.id}:${viewName()}`;
+
+/** The chosen order for this collection and view, remembered in the browser. */
+function sortChoice() {
+  let saved = null;
+  try { saved = localStorage.getItem(sortKey()); } catch { /* storage off: the default */ }
+  return sortOptions().some(([k]) => k === saved) ? saved : sortOptions()[0][0];
+}
+
+function renderSort() {
+  fill($("sort"), ...sortOptions().map(([k, label]) => h("option", { value: k }, label)));
+  $("sort").value = sortChoice();
+}
+
+// "The Expanse" sorts under E, and "Episode 10" after "Episode 9"; invisible
+// characters (a channel named only a zero-width space) don't count, and a
+// title that's nothing goes last
+const titleKey = (s) => String(s ?? "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim().replace(/^(the|a|an)\s+/i, "");
+const byTitle = (get) => (a, b) => {
+  const [x, y] = [titleKey(get(a)), titleKey(get(b))];
+  return (!x - !y) || x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+};
+
+/** The library's items in the chosen order (they arrive newest first). */
+function sortItems(items, c) {
+  const newest = (a, b) => latestDate(b.data, c.fields).localeCompare(latestDate(a.data, c.fields));
+  switch (sortChoice()) {
+    case "oldest": return [...items].sort((a, b) => -newest(a, b));
+    case "title": return [...items].sort(byTitle((it) => it.data[c.titleField] ?? it.id));
+    case "rating": {
+      const r = ratingField(c);
+      return [...items].sort((a, b) => (Number(b.data[r]) || 0) - (Number(a.data[r]) || 0) || newest(a, b));
+    }
+    default: return items;
+  }
+}
+
 function renderGrid() {
   const c = state.collection;
   const q = $("filter").value.trim().toLowerCase();
-  const shown = state.items.filter((it) =>
-    !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q));
+  // nothing to put in order: no menu
+  $("sort").hidden = state.items.length < 2;
+  const shown = sortItems(state.items.filter((it) =>
+    !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q)), c);
   const empty = q
     ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
     : fresh().length
@@ -806,6 +855,7 @@ function renderViews() {
   $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
   $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
   $("filter").setAttribute("aria-label", inbox ? "filter the inbox" : "filter by title");
+  renderSort();
 }
 
 function setView(view) {
@@ -882,8 +932,15 @@ function renderInbox() {
   const match = filterMatch();
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
-  let lined = viewingSkipped();
+  // counted in the category shown (not the filter, so typing doesn't hide it)
+  $("sort").hidden = ib.entries.filter((e) => inGroup(e, ib.group)).length < 2;
+  const az = sortChoice() === "title";
+  // A–Z has no "not watched yet" line: that marks a place in the suggested order
+  let lined = viewingSkipped() || az;
   const matching = ib.entries.filter(match);
+  const title = byTitle((e) => e.record.title);
+  // suggested: best first, and A–Z among equals (the server's order is by key)
+  matching.sort(az ? title : (a, b) => b.score - a.score || title(a, b));
   for (const e of matching) {
     if (!lined && e.score < LINE) {
       // "not listened to yet" only when it's true of every row below; low scores have other reasons too
@@ -1464,6 +1521,11 @@ renderThemeButton();
 // ---------- wiring ----------
 
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
+$("sort").addEventListener("change", () => {
+  try { localStorage.setItem(sortKey(), $("sort").value); } catch { /* not remembered, still sorted */ }
+  if (state.view === "inbox") renderInbox();
+  else renderGrid();
+});
 $("add").addEventListener("click", openSearch);
 $("import").addEventListener("click", startImport);
 // only the file a tile asked for goes where that tile said; a cancelled
