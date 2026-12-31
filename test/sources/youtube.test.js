@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, mkdir, copyFile, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdtemp, mkdir, copyFile, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -99,6 +99,18 @@ test("youtube: Takeout folders in another language still work, and a zip without
   });
 });
 
+test("youtube: your own channel.csv, listed first in the zip, isn't read as subscriptions", async () => {
+  await withTemp(async (root) => {
+    // Takeout's channels/channel.csv also starts with a UC… id; zip puts "channels" ahead of "subscriptions"
+    const own = path.join(root, "Takeout", "YouTube and YouTube Music", "channels");
+    await mkdir(own, { recursive: true });
+    await writeFile(path.join(own, "channel.csv"), `Channel ID,Channel Title (Original),Channel Visibility\n${C},My Own Channel,Public\n`);
+    const { records } = await readFileSource(await readFile(await takeout(root, ["subscriptions.csv"])));
+    assert.equal(records.length, 4);
+    assert.ok(!records.some((r) => r.sourceId === C && r.title === "Public"));
+  });
+});
+
 test("youtube: a zip without subscriptions is a clear error", async () => {
   await withTemp(async (root) => {
     const dir = path.join(root, "Takeout", "YouTube and YouTube Music", "playlists");
@@ -149,5 +161,10 @@ test("youtube: imports land in the channels inbox, and keeping fills the link an
     // a re-import knows it's there by its channel id
     const again = await runImport({ config, file: path.join(DIR, "subscriptions.csv") });
     assert.equal(again.already, 1);
+
+    // the same name on another site is another channel, not "already there"
+    await new Store(channels).create({ title: "Quiet Orbit Science", site: "nebula.tv", url: "https://nebula.tv/quietorbit", channel_id: "" });
+    const third = await runImport({ config, file: path.join(DIR, "subscriptions.csv") });
+    assert.equal(third.already, 1);
   });
 });

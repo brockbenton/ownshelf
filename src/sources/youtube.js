@@ -28,6 +28,9 @@ function subscriptions(text) {
   const body = CHANNEL_ID.test(rows[0][0]?.trim() ?? "") ? rows : rows.slice(1);
   if (!named && !(body.length && CHANNEL_ID.test(body[0][0]?.trim() ?? ""))) return null;
   // by name in English, by position otherwise
+  // by position, column 2 has to be a channel link (or empty): Takeout's own
+  // channel.csv also starts with a UC… id, then a title
+  if (!named && !/^(|https?:\/\/(www\.)?youtube\.com\/channel\/.*)$/i.test(body[0][1]?.trim() ?? "")) return null;
   const [id, url, title] = named ? HEADER.map((h) => head.indexOf(h)) : [0, 1, 2];
   return body
     .map((r) => ({ id: r[id]?.trim() ?? "", url: r[url]?.trim() ?? "", title: r[title]?.trim() ?? "" }))
@@ -106,7 +109,9 @@ export const youtube = {
       return records(rows, null);
     }
     const csvs = readZip(buf, (n) => inTakeout(n) && isCsv(n));
-    const rows = [...csvs.values()].map((b) => subscriptions(b.toString("utf8"))).find(Boolean);
+    // subscriptions.csv first, ahead of channel.csv and the rest
+    const named = [...csvs].sort(([a], [b]) => Number(/subscriptions\.csv$/i.test(b)) - Number(/subscriptions\.csv$/i.test(a)));
+    const rows = named.map(([, b]) => subscriptions(b.toString("utf8"))).find(Boolean);
     if (!rows) throw new ImportError("this Takeout zip has no YouTube subscriptions.csv (pick \"subscriptions\" under YouTube and YouTube Music)");
     // JSON and HTML histories hold the same views; count one
     const history = zipEntries(buf).filter((e) => isHistory(e.name)).sort((a, b) => a.name.localeCompare(b.name))[0];

@@ -50,7 +50,9 @@ export async function search(name, query, env, options = {}) {
   if (q.length < min) return { source: chosen.name, results: [], tooShort: min };
   // catalogs that take a pasted link say what to paste
   if (chosen.catalog.accepts && !chosen.catalog.accepts(q)) return { source: chosen.name, results: [], hint: chosen.catalog.hint };
-  const key = `${chosen.name}\n${options.language ?? ""}\n${q.toLowerCase().replace(/\s+/g, " ")}`;
+  // a pasted link keeps its case: YouTube ids are case-sensitive
+  const typed = chosen.catalog.accepts ? q : q.toLowerCase().replace(/\s+/g, " ");
+  const key = `${chosen.name}\n${options.language ?? ""}\n${typed}`;
   const hit = recent.get(key);
   if (hit && Date.now() - hit.at < searchCache.ttl) return remember(key, hit.value);
   const found = await searchCatalog(chosen, q, env, options);

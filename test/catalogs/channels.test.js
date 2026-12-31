@@ -73,11 +73,9 @@ test("channels catalog, YouTube: the id falls back to the page's data when there
 
 test("channels catalog, YouTube: consent pages and non-channel pages are clear errors", async (t) => {
   fakeYouTube(t, {
-    "https://www.youtube.com/@eu": () => {
-      const res = new Response("<html>Before you continue</html>");
-      Object.defineProperty(res, "url", { value: "https://consent.youtube.com/m?continue=x" });
-      return res;
-    },
+    // redirects are followed by hand, so the consent page is a real redirect here
+    "https://www.youtube.com/@eu": () => new Response(null, { status: 302, headers: { location: "https://consent.youtube.com/m?continue=x" } }),
+    "https://consent.youtube.com/": "<html>Before you continue</html>",
     "https://www.youtube.com/@empty": "<html><head><title>YouTube</title></head></html>",
   });
   await assert.rejects(channelPage("https://www.youtube.com/@eu"), /cookie consent page/);
@@ -162,6 +160,27 @@ test("channels catalog: a link that isn't to a channel, or a page with no name, 
   fakeYouTube(t, { "https://tube.example/blank": "<html><body>nothing</body></html>" });
   await assert.rejects(channels.search("https://rumble.com/v6abc-a-video.html"), /that Rumble link isn't to a channel/);
   await assert.rejects(channels.search("https://tube.example/blank"), /couldn't read a channel name/);
+  // a YouTube playlist, search or home page isn't some other site's channel
+  for (const link of ["https://www.youtube.com/playlist?list=PLxyz", "https://www.youtube.com/results?search_query=lathe", "https://www.youtube.com/"]) {
+    assert.deepEqual(parseChannel(link), { site: "YouTube", url: null }, link);
+    await assert.rejects(channels.search(link), /that YouTube link isn't to a channel/);
+  }
+});
+
+test("channels catalog: pages on this machine or the local network are never fetched, redirects included", async (t) => {
+  const asked = fakeYouTube(t, { "https://tube.example/moved": () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1:8080/admin" } }) });
+  for (const link of ["http://127.0.0.1:8080/admin", "http://192.168.1.1/", "http://router.local/"]) {
+    await assert.rejects(channels.search(link), /public internet/, link);
+  }
+  // a host with no dot isn't taken as a link at all
+  assert.equal(parseChannel("http://localhost:4321/"), null);
+  await assert.rejects(channels.search("https://tube.example/moved"), /public internet/);
+  assert.deepEqual(asked.map((a) => a.url), ["https://tube.example/moved"]);
+});
+
+test("channels catalog: a page over 5 MB is given up on", async (t) => {
+  fakeYouTube(t, { "https://tube.example/huge": `<title>x</title>${"x".repeat(6 * 1024 * 1024)}` });
+  await assert.rejects(channels.search("https://tube.example/huge"), /over 5 MB/);
 });
 
 test("channels catalog: a kept channel's avatar comes from its page on any site", async (t) => {

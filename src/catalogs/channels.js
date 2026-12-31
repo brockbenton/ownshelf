@@ -125,6 +125,8 @@ export function parseChannel(input) {
     return null;
   }
   if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".")) return null;
+  // a playlist, search or home page: YouTube, but not a channel
+  if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(u.hostname)) return { site: "YouTube", url: null };
   const known = SITES.find((x) => x.host.test(u.hostname));
   if (!known) return { site: u.hostname.replace(/^www\./i, ""), url: `${u.origin}${u.pathname}`.replace(/\/$/, "") };
   const path = known.channel(u.pathname);
@@ -133,6 +135,7 @@ export function parseChannel(input) {
 
 /** A channel's name, avatar and link, read from its page on any site. */
 export async function lookupChannel(found) {
+  if (!found.url) throw new Error(`that ${found.site} link isn't to a channel; paste the channel's page`);
   if (found.site === "YouTube") {
     let url = found.url;
     // a video: its oEmbed names the channel
@@ -143,7 +146,6 @@ export async function lookupChannel(found) {
     const c = await channelPage(url);
     return { ...c, channel_id: c.id, site: "YouTube" };
   }
-  if (!found.url) throw new Error(`that ${found.site} link isn't to a channel; paste the channel's page`);
   const known = SITES.find((x) => x.site === found.site);
   const { text, url: landed } = await getText(found.url, { headers: { "Accept-Language": "en" } });
   const { meta, canonical } = pageMeta(text);

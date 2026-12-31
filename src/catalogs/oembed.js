@@ -27,7 +27,10 @@ export function parseLink(input) {
   const parts = u.pathname.split("/").filter(Boolean);
   if (/^(www\.|player\.)?vimeo\.com$/i.test(u.hostname)) {
     // vimeo.com/123, /123/abcdef (unlisted), /channels/x/123, player.vimeo.com/video/123?h=abcdef
-    const at = parts.findIndex((p) => /^\d+$/.test(p));
+    // a showcase or album holds many videos; in /channels/<name>/<id> the name can be digits
+    if (/^(showcase|album)s?$/i.test(parts[0] ?? "")) return null;
+    const from = /^channels$/i.test(parts[0] ?? "") ? 2 : 0;
+    const at = parts.findIndex((p, i) => i >= from && /^\d+$/.test(p));
     if (at < 0) return null;
     const hash = (/^[0-9a-f]{6,}$/i.test(parts[at + 1] ?? "") ? parts[at + 1] : u.searchParams.get("h")) ?? "";
     const url = `https://vimeo.com/${parts[at]}${hash ? `/${hash}` : ""}`;

@@ -24,11 +24,14 @@ test("oembed: Vimeo links, in their plain form", () => {
   assert.equal(parseLink("https://vimeo.com/123456789").url, "https://vimeo.com/123456789");
   assert.equal(parseLink("https://vimeo.com/123456789/0a1b2c3d4e").url, "https://vimeo.com/123456789/0a1b2c3d4e");
   assert.equal(parseLink("https://vimeo.com/channels/staffpicks/123456789").url, "https://vimeo.com/123456789");
+  assert.equal(parseLink("https://vimeo.com/channels/1234/123456789").url, "https://vimeo.com/123456789");
   assert.equal(parseLink("https://player.vimeo.com/video/123456789?h=0a1b2c3d4e").url, "https://vimeo.com/123456789/0a1b2c3d4e");
 });
 
 test("oembed: anything else isn't a link to feature", () => {
   for (const no of ["a talk about lathes", "https://www.youtube.com/@lathe", `https://www.youtube.com/channel/UC${"x".repeat(22)}`, "https://vimeo.com/staff",
+    // a showcase or album is many videos, and its number isn't a video's
+    "https://vimeo.com/showcase/9876543", "https://vimeo.com/album/9876543",
     "https://example.com/watch?v=" + V, "https://youtu.be/short", "",
     // SoundCloud isn't taken for now
     "https://soundcloud.com/quiet-orbit/night-shift-mix", "https://on.soundcloud.com/AbCd1234"]) {
@@ -82,6 +85,14 @@ test("oembed: words get the hint and never reach the network", async (t) => {
   const asked = fakeProviders(t);
   assert.deepEqual(await search("oembed", "a talk about lathes", {}), { source: "oembed", results: [], hint: "paste a YouTube or Vimeo link" });
   assert.equal(asked.length, 0);
+});
+
+test("oembed: two links that differ only in case are two searches", async (t) => {
+  searchCache.clear();
+  const asked = fakeProviders(t);
+  await search("oembed", "https://vimeo.com/123456789/0a1b2c3d4e", {});
+  await search("oembed", "https://vimeo.com/123456789/0A1B2C3D4E", {});
+  assert.equal(asked.filter((a) => a.url.includes("oembed")).length, 2);
 });
 
 test("oembed: the cover picker finds a link's thumbnails from its url", async (t) => {

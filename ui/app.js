@@ -973,8 +973,9 @@ function renderInbox() {
   let lined = viewingSkipped() || az;
   const matching = ib.entries.filter(match);
   const title = byTitle((e) => e.record.title);
-  // suggested: best first, and A–Z among equals (the server's order is by key)
-  matching.sort(az ? title : (a, b) => b.score - a.score || title(a, b));
+  // suggested: best first, then newest, then A–Z, as the server orders it (covers warm in that order)
+  const when = (r) => r.finished || r.watched || r.listened || r.started || "";
+  matching.sort(az ? title : (a, b) => b.score - a.score || when(b.record).localeCompare(when(a.record)) || title(a, b));
   for (const e of matching) {
     if (!lined && e.score < LINE) {
       // "not listened to yet" only when it's true of every row below; low scores have other reasons too

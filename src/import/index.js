@@ -103,6 +103,7 @@ export function chooseCollection(config, kind, into) {
   }
   const k = KINDS[kind];
   const c = k && config.collections.find((x) => (k.collection ? x.id === k.collection : k.catalogs.includes(x.catalog)));
+  if (!c && k?.collection) throw new ImportError(`this site has no ${k.collection} collection: add one (the README has the config block)`);
   if (!c) throw new ImportError(`pick a collection with --into (have: ${config.collections.map((x) => x.id).join(", ")})`);
   return c;
 }
@@ -114,6 +115,8 @@ export function chooseCollection(config, kind, into) {
 export async function libraryIndex(collection) {
   const yearField = collection.fields.find((f) => f.from === "year")?.name;
   const idFields = collection.fields.filter((f) => f.type === "hidden" || f.type === "url").map((f) => f.name);
+  // channels and links: the same name on another site is another item
+  const linked = collection.fields.some((f) => f.type === "url");
   const titles = new Map();
   const ids = new Set();
   const add = (title, year, data) => {
@@ -125,7 +128,9 @@ export async function libraryIndex(collection) {
   for (const { data } of await new Store(collection).list()) add(data[collection.titleField], yearField && data[yearField], data);
   return {
     has(rec) {
-      if (idFields.some((name) => present(rec.extra?.[name] ?? rec[name]) && ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      const given = idFields.filter((name) => present(rec.extra?.[name] ?? rec[name]));
+      if (given.some((name) => ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      if (linked && given.length) return false;
       const years = titles.get(norm(rec.title));
       return Boolean(years) && (!rec.year || years.has("") || years.has(String(rec.year)));
     },
