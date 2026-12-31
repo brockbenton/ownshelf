@@ -84,7 +84,9 @@ export function toValues(collection, rec, override = {}) {
     if (f.type === "image" || f.type === "checklist") continue;
     if (Object.hasOwn(override, f.name) && override[f.name] === null) continue; // left blank by hand: no default either
     let x = Object.hasOwn(override, f.name) ? override[f.name] : rawValue(f, rec);
-    if (!present(x) && f.default !== undefined && f.default !== "today") x = f.default;
+    // a game whose status the source couldn't tell (askStatus) stays blank rather than taking the default, "playing"
+    const unknown = rec.askStatus && f === statusField(collection);
+    if (!present(x) && !unknown && f.default !== undefined && f.default !== "today") x = f.default;
     if (!present(x)) continue;
     if (f.type === "select") {
       const fit = fitOption(f, x);

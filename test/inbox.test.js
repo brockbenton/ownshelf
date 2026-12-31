@@ -143,7 +143,7 @@ test("inbox: a status that doesn't fit needs a pick, and the override applies on
   const { root, config, file, books } = await site();
   await runImport({ config, file });
   const toRead = (await listInbox(config, books)).find((e) => e.key === "goodreads:103");
-  assert.deepEqual(toRead.picks, [{ field: "shelf", value: "to-read", fit: "", options: ["currently-reading", "read"] }]);
+  assert.deepEqual(toRead.picks, [{ field: "shelf", value: "to-read", fit: "", options: ["currently-reading", "read"], blankOk: false }]);
 
   const [refused] = await keep({ config, collection: books, keys: ["goodreads:103"], covers: false });
   assert.equal(refused.ok, false);
@@ -158,7 +158,7 @@ test("inbox: a status that doesn't fit needs a pick, and the override applies on
 test("inbox: a status with a near fit defaults to it", async () => {
   const { books } = await site();
   const { picksFor } = await import("../src/inbox.js");
-  assert.deepEqual(picksFor(books, { status: "finished", shelf: "finished" }), [{ field: "shelf", value: "finished", fit: "read", options: ["currently-reading", "read"] }]);
+  assert.deepEqual(picksFor(books, { status: "finished", shelf: "finished" }), [{ field: "shelf", value: "finished", fit: "read", options: ["currently-reading", "read"], blankOk: true }]);
   assert.deepEqual(picksFor(books, { shelf: "read" }), []);
 });
 
@@ -271,11 +271,12 @@ test("inbox: an empty pick left over after adding the shelf keeps the book's own
   assert.equal((await new Store(books).get(r.id)).data.shelf, "to-read"); // not the default, currently-reading
 });
 
-test("inbox: picking no shelf keeps the book with the shelf left blank, not the default", async () => {
+test("inbox: no shelf isn't offered for a to-read book, and isn't taken if sent: the site would show it as read", async () => {
   const { config, file, books } = await site();
   await runImport({ config, file });
   const toRead = (await listInbox(config, books)).find((e) => e.record.status === "to-read");
+  assert.equal(toRead.picks[0].blankOk, false);
   const [r] = await keep({ config, collection: books, keys: [toRead.key], overrides: { [toRead.key]: { status: null } }, covers: false });
-  assert.equal(r.ok, true);
-  assert.equal((await new Store(books).get(r.id)).data.shelf, undefined);
+  assert.equal(r.ok, false);
+  assert.equal((await new Store(books).list()).length, 0);
 });

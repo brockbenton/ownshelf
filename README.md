@@ -181,7 +181,8 @@ Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownsh
 TMDB_TOKEN=your-tmdb-key
 IGDB_CLIENT_ID=your-twitch-client-id
 IGDB_CLIENT_SECRET=your-twitch-client-secret
-STEAM_API_KEY=your-steam-web-api-key     # for `import steam`; only sent to api.steampowered.com
+# for `import steam`; the key is only sent to api.steampowered.com
+STEAM_API_KEY=your-steam-web-api-key
 STEAM_ID=your-steamid64-or-profile-url
 ```
 

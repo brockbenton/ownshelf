@@ -34,9 +34,13 @@ function steamApi(http, key) {
     try {
       res = await http(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) });
     } catch (e) {
+      // quiet: one game's achievements that don't come back cost that game its achievements, not the whole import
+      if (quiet) return { ok: false, failed: true, status: 0, body: null };
       throw new ImportError(`couldn't reach Steam (${hide(e.message)})`);
     }
-    // quiet: an answer that's an error is still an answer (achievements for a game without any)
+    // quiet: an answer that's an error is still an answer (achievements for a game without any),
+    // but a busy or broken Steam (429, 5xx) is a failure, so it can be told apart and reported
+    if (quiet && (res.status === 429 || res.status >= 500)) return { ok: false, failed: true, status: res.status, body: null };
     if (!res.ok && !quiet) {
       if (res.status === 401 || res.status === 403) throw new ImportError("Steam turned down STEAM_API_KEY: check it at steamcommunity.com/dev/apikey");
       if (res.status === 429) throw new ImportError("Steam says too many requests: wait a few minutes and try again");
@@ -45,7 +49,8 @@ function steamApi(http, key) {
     try {
       return { ok: res.ok, status: res.status, body: JSON.parse(await res.text()) };
     } catch {
-      if (quiet) return { ok: false, status: res.status, body: null };
+      // not JSON: a page from a revoked key, a proxy or an outage, not Steam saying the game has no achievements
+      if (quiet) return { ok: false, failed: true, status: res.status, body: null };
       throw new ImportError("Steam sent something that isn't JSON");
     }
   };
@@ -60,9 +65,15 @@ async function steamId(call, raw) {
   return String(r.steamid);
 }
 
-/** { done, total, list: [{ name, done }] } for one game, or null when it has none (or Steam won't say). */
+const FAILED = Symbol("failed");
+
+/**
+ * { done, total, list: [{ name, done }] } for one game, null when it has none (or Steam won't say),
+ * or FAILED when Steam didn't answer (busy, down, unreachable).
+ */
 async function achievements(call, steamid, appid) {
-  const { ok, body } = await call("ISteamUserStats/GetPlayerAchievements/v1", { steamid, appid, l: "en" }, { quiet: true });
+  const { ok, failed, body } = await call("ISteamUserStats/GetPlayerAchievements/v1", { steamid, appid, l: "en" }, { quiet: true });
+  if (failed) return FAILED;
   const got = body?.playerstats;
   if (!ok || !got?.success || !Array.isArray(got.achievements) || !got.achievements.length) return null;
   const list = got.achievements.map((a) => ({ name: String(a.name || a.apiname || "").trim(), done: a.achieved === 1 }));
@@ -129,10 +140,13 @@ export const steam = {
       progress(++done, played.length);
       return a;
     });
-    const byApp = new Map(played.map((g, i) => [g.appid, found[i]]));
+    const failed = found.filter((a) => a === FAILED).length;
+    const byApp = new Map(played.map((g, i) => [g.appid, found[i] === FAILED ? null : found[i]]));
     const records = games.map((g) => toRecord(g, byApp.get(g.appid) ?? null, now));
     const notes = [];
-    const hidden = played.length && found.every((a) => a === null);
+    if (failed) notes.push(`no achievements for ${failed.toLocaleString("en-US")} game${failed === 1 ? "" : "s"}, because Steam didn't answer: import again later to fill them in`);
+    // only when Steam answered every time: with some unanswered, a quiet rest is no sign of privacy settings
+    const hidden = played.length && !failed && found.every((a) => a === null);
     if (hidden) notes.push("Steam didn't share any achievements: if you have some, set Profile → Privacy → Game details to Public");
     return { records, notes };
   },

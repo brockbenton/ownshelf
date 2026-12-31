@@ -754,13 +754,19 @@ function checklist(items, set) {
   /** The done counts, without redrawing the rows (so ticking keeps your place). */
   function counts() {
     const done = items.filter((x) => x.done).length;
-    tally.textContent = items.length && !long() ? `${done} / ${items.length} done` : "";
+    // the short list's tally, when the head (which has its own) isn't showing
+    tally.textContent = items.length && !long() && !query ? `${done} / ${items.length} done` : "";
     summary.textContent = `${done.toLocaleString()} of ${items.length.toLocaleString()} done${found === null ? "" : ` · ${found.toLocaleString()} found`}`;
     bar.firstChild.style.width = `${items.length ? (done / items.length) * 100 : 0}%`;
   }
   const long = () => items.length > LONG_LIST;
 
+  // built once: putting the search box back on every redraw would take the cursor out of it after each letter
+  wrap.append(head, list, foot);
+
   function draw() {
+    // a list that's no longer long (a row removed) opens, so nothing stays folded away with no way to show it
+    if (!long()) open = true;
     const searching = Boolean(query);
     const matches = items.map((it, i) => [it, i]).filter(([it]) => !searching || it.name.toLowerCase().includes(query));
     const visible = open || searching ? matches.slice(0, shown) : [];
@@ -777,7 +783,7 @@ function checklist(items, set) {
     toggle.style.visibility = searching ? "hidden" : ""; // keeps its space, so the bar doesn't stretch while searching
     found = searching ? matches.length : null;
     counts();
-    fill(wrap, long() ? head : null, list, foot);
+    head.hidden = !long() && !searching; // kept while searching, so the search can still be cleared
   }
   draw();
   return wrap;
@@ -1352,7 +1358,9 @@ function updateInboxBar() {
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
-    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
+    // "no status" only when it's fine for every one of them
+    const blankOk = unpicked.every((e) => e.picks.every((p) => p.field !== field || p.blankOk !== false));
+    const sel = pickMenu({ ...pick, blankOk }, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
     sel.addEventListener("change", async () => {
       // adding the export's own shelf fixes just the books on it, when the inbox reloads
       const ownShelf = sel.value.startsWith(ADD_IT);
@@ -1392,7 +1400,8 @@ function pickMenu(p, attrs, values = [p.value]) {
   return h("select", attrs,
     h("option", { value: "" }, `choose a ${p.field}…`),
     options.map((o) => h("option", { value: o }, optionName(o))),
-    h("option", { value: NO_VALUE }, `no ${p.field}`),
+    // not for a watchlist record: with no status, the site would show it as seen
+    p.blankOk === false ? null : h("option", { value: NO_VALUE }, `no ${p.field}`),
     h("hr"),
     values.filter((v) => v && !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
     h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
@@ -1651,7 +1660,12 @@ function sourceTiles(collection, { all = false } = {}) {
  * one that says which (click to copy) and where to get them.
  */
 function accountTile(s, collection) {
-  const into = () => collection?.id || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+  // games go where games go: a collection of another kind (books, from "show all sources") is left for the server to pick
+  const into = () => {
+    const id = collection?.id || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+    const c = state.config.collections.find((x) => x.id === id);
+    return c && (!c.kind || !s.kinds.length || s.kinds.includes(c.kind)) ? id : undefined;
+  };
   if (s.ready) {
     return h("button", { type: "button", class: "source-tile", title: `${s.label}: ${s.export}`, onclick: () => sendImport({ source: s.id, into: into() }) },
       h("b", {}, s.label), h("span", {}, `fetch ${s.export}`));

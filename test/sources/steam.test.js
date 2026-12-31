@@ -164,7 +164,7 @@ test("steam: import to the inbox asks for a status Steam can't tell, and keeps a
 
     const inbox = Object.fromEntries((await listInbox(config, games)).map((e) => [e.record.title, e]));
     // no status from Steam: a pick with nothing chosen
-    assert.deepEqual(inbox["Tidewater Rally"].picks, [{ field: "status", value: "", fit: "", options: ["playing", "finished", "backlog"] }]);
+    assert.deepEqual(inbox["Tidewater Rally"].picks, [{ field: "status", value: "", fit: "", options: ["playing", "finished", "backlog"], blankOk: true }]);
     assert.equal(inbox["Quiet Harbor"].shelf.value, "backlog");
     assert.equal(inbox["Tidewater Rally"].milestones, undefined);
     assert.deepEqual(inbox["Lantern Keep"].picks, []);
@@ -191,9 +191,46 @@ test("steam: import to the inbox asks for a status Steam can't tell, and keeps a
     // the hidden id goes with it, so a re-import matches by app id, not only by title
     assert.equal(kept["Tidewater Rally"].steam_appid, "900003");
 
+    // "no status": kept with the status left blank, not the default
+    const comet = inbox["Paper Comet"].key;
+    const [blank] = await keep({ config, collection: games, keys: [comet], overrides: { [comet]: { status: null } }, covers: false });
+    assert.equal(blank.ok, true);
+    assert.equal((await new Store(games).get(blank.id)).data.status, undefined);
+
     // importing again leaves what's kept alone
     const again = await runImport({ config, env: env(), account: "steam", http: steamStub().http });
-    assert.deepEqual([again.added, again.already, again.waiting], [0, 3, 2]);
+    assert.deepEqual([again.added, again.already, again.waiting], [0, 4, 1]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("steam: achievements Steam doesn't answer for cost those games only, and say so", async () => {
+  const { http: ok } = steamStub();
+  let n = 0;
+  const http = async (url, opts) => {
+    if (!url.includes("GetPlayerAchievements")) return ok(url, opts);
+    n++;
+    if (n === 1) throw new Error("timed out");
+    if (n === 2) return new Response("busy", { status: 429 });
+    return ok(url, opts);
+  };
+  const { records, notes } = await fetchAccountSource("steam", env(), { http, now: NOW });
+  assert.equal(records.length, 5); // the import went on
+  assert.deepEqual(notes, ["no achievements for 2 games, because Steam didn't answer: import again later to fill them in"]);
+  // a busy Steam isn't a private profile
+  assert.ok(!notes.some((x) => /Privacy/.test(x)));
+});
+
+test("steam: --direct leaves a status Steam can't tell blank, not the default", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-steam-"));
+  try {
+    const config = normalize(structuredClone(STARTER), root);
+    const games = config.collections.find((c) => c.id === "games");
+    await runImport({ config, env: env(), account: "steam", http: steamStub().http, direct: true, covers: false });
+    const kept = Object.fromEntries((await new Store(games).list()).map((x) => [x.data.title, x.data.status]));
+    assert.equal(kept["Tidewater Rally"], undefined);
+    assert.equal(kept["Lantern Keep"], "finished");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

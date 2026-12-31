@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Store, writeAtomic, serially } from "./store.js";
 import { SOURCES, scoreRecord } from "./sources/index.js";
+import { isBacklog } from "./sources/score.js";
 import { titleKey } from "./sources/util.js";
 import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor, norm } from "./import/index.js";
 import { findCover, coverAtKeep } from "./catalogs/covers.js";
@@ -66,22 +67,26 @@ export function picksFor(collection, rec) {
     if (f.type !== "select") continue;
     const raw = rawValue(f, rec);
     // the source can't tell (Steam: finished, or stopped?), so triage asks
-    if (raw === undefined && rec.askStatus && f === status) picks.push({ field: f.name, value: "", fit: "", options: f.options });
+    if (raw === undefined && rec.askStatus && f === status) picks.push({ field: f.name, value: "", fit: "", options: f.options, blankOk: true });
     if (raw === undefined) continue;
     const fit = fitOption(f, raw);
     if (fit && dash(fit) === dash(raw)) continue;
-    picks.push({ field: f.name, value: String(raw), fit: fit ?? "", options: f.options });
+    // "no status" is offered unless the record is a watchlist one: with no status, the site would show it as seen
+    picks.push({ field: f.name, value: String(raw), fit: fit ?? "", options: f.options, blankOk: !(f === status && isBacklog(raw)) });
   }
   return picks;
 }
 
 /** Field overrides from triage, with "status" meaning the collection's status-like select, and null for none. */
-function fieldOverrides(collection, override = {}) {
+function fieldOverrides(collection, override = {}, rec = {}) {
   const out = {};
+  const status = statusField(collection);
   for (const [k, v] of Object.entries(override ?? {})) {
     // "" is "nothing picked": the record's own value stands, not the default; null is "no status", left blank
     if (v !== null && (typeof v !== "string" || !v)) continue;
     const name = collection.fields.some((f) => f.name === k) ? k : k === "status" ? statusField(collection)?.name : null;
+    // no status for a watchlist record would publish it as seen: its own value stands (and doesn't fit), so it's skipped
+    if (v === null && name === status?.name && isBacklog(rawValue(status, rec))) continue;
     if (name) out[name] = v;
   }
   return out;
@@ -300,7 +305,7 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
     }
     let mapped;
     try {
-      mapped = toValues(collection, entry.record, fieldOverrides(collection, overrides[key]));
+      mapped = toValues(collection, entry.record, fieldOverrides(collection, overrides[key], entry.record));
     } catch (e) {
       results.set(key, { key, ok: false, title, error: e.message });
       continue;
