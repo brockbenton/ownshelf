@@ -107,17 +107,20 @@ export function chooseCollection(config, kind, into) {
   }
   const k = KINDS[kind];
   const c = k && config.collections.find((x) => (k.collection ? x.id === k.collection : k.catalogs.includes(x.catalog)));
+  if (!c && k?.collection) throw new ImportError(`this site has no ${k.collection} collection: add one (the README has the config block)`);
   if (!c) throw new ImportError(`pick a collection with --into (have: ${config.collections.map((x) => x.id).join(", ")})`);
   return c;
 }
 
 /**
  * What's already in a collection: by title (and year, when both sides have
- * one), or by a hidden id field like steam_appid. has(rec) / add(rec).
+ * one), or by a hidden id field like steam_appid or a link. has(rec) / add(rec).
  */
 export async function libraryIndex(collection) {
   const yearField = collection.fields.find((f) => f.from === "year")?.name;
-  const idFields = collection.fields.filter((f) => f.type === "hidden").map((f) => f.name);
+  const idFields = collection.fields.filter((f) => f.type === "hidden" || f.type === "url").map((f) => f.name);
+  // channels and links: the same name on another site is another item
+  const linked = collection.fields.some((f) => f.type === "url");
   const titles = new Map();
   const ids = new Set();
   const add = (title, year, data) => {
@@ -129,7 +132,9 @@ export async function libraryIndex(collection) {
   for (const { data } of await new Store(collection).list()) add(data[collection.titleField], yearField && data[yearField], data);
   return {
     has(rec) {
-      if (idFields.some((name) => present(rec.extra?.[name] ?? rec[name]) && ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      const given = idFields.filter((name) => present(rec.extra?.[name] ?? rec[name]));
+      if (given.some((name) => ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      if (linked && given.length) return false;
       const years = titles.get(norm(rec.title));
       return Boolean(years) && (!rec.year || years.has("") || years.has(String(rec.year)));
     },
@@ -151,7 +156,7 @@ export async function fetchCover(collection, rec, env) {
       // gone or broken: search below
     }
   }
-  const candidates = await within(8000, findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "" }, env)).catch(() => []);
+  const candidates = await within(8000, findCovers(collection.catalog, { title: rec.title, creator: rec.creator ?? "", year: rec.year ?? "", id: "", url: rec.url ?? "" }, env)).catch(() => []);
   const urls = candidates.map((c) => c.image).filter((u) => u !== rec.image);
   if (collection.catalog === "openlibrary" && rec.isbn) urls.push(`https://covers.openlibrary.org/b/isbn/${rec.isbn}-L.jpg?default=false`);
   for (const url of urls.slice(0, 4)) {

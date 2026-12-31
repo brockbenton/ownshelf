@@ -11,6 +11,8 @@ permalink: /library/watching/
 {% assign watching = site.data.tv | default: none | where: "status", "watching" | sort: "started" | reverse %}
 {% assign seen = site.data.tv | default: none | where_exp: "s", "s.status != 'watching'" | sort: "finished" | reverse %}
 {% assign shows = watching | concat: seen %}
+{% assign videos = site.data.videos | default: none | sort: "added" | reverse %}
+{% include ownshelf/featured.html items=videos %}
 {% assign n_shows = shows | size %}
 {% if n_shows > 0 %}
 <section>
@@ -27,6 +29,30 @@ permalink: /library/watching/
       </span>
       {% if s.status == "watching" %}<span class="os-date os-now">watching</span>
       {% elsif s.finished and s.finished != "" %}<span class="os-date">{{ s.finished | date: "%b %Y" }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% assign channels = site.data.channels | default: none | sort: "followed" | reverse %}
+{% assign n_channels = channels | size %}
+{% if n_channels > 0 %}
+<section>
+  <h2>channels <span class="os-count">{{ n_channels }}</span></h2>
+  <ul class="os-posters os-avatars">
+    {% for c in channels %}
+    <li>
+      {% if c.url and c.url != "" %}<a class="os-channel" href="{{ c.url | escape }}">{% else %}<span class="os-channel">{% endif %}
+        <span class="os-poster">
+          {% if c.avatar and c.avatar != "" %}
+          <img src="{{ c.avatar | relative_url | escape }}" alt="" loading="lazy">
+          {% else %}
+          <span class="os-blank"><span>{{ c.title | slice: 0 | escape }}</span></span>
+          {% endif %}
+        </span>
+        <span class="os-channel-name">{{ c.title | escape }}</span>
+      {% if c.url and c.url != "" %}</a>{% else %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -56,5 +82,5 @@ permalink: /library/watching/
 </section>
 {% endfor %}
 
-{% if n_films == 0 and n_shows == 0 %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film or a show.</p>{% endif %}
+{% if n_films == 0 and n_shows == 0 and n_channels == 0 and n_featured == 0 %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{% endif %}
 </div>

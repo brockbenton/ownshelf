@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import YAML from "yaml";
 import { NOTES_KEY } from "./config.js";
+import { wrote } from "./written.js";
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
@@ -96,6 +97,7 @@ export async function writeAtomic(file, text) {
   try {
     await writeFile(tmp, text);
     await rename(tmp, file);
+    wrote(file);
   } catch (e) {
     await unlink(tmp).catch(() => {});
     throw e;
@@ -194,6 +196,7 @@ export class Store {
       const file = this.#mdPath(id);
       await this.#read(file, id);
       await unlink(file);
+      wrote(file);
       return;
     }
     const items = await this.#readJson();

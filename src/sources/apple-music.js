@@ -85,6 +85,7 @@ function rank(records) {
 export const appleMusic = {
   id: "apple-music",
   label: "Apple Music (Library.xml)",
+  short: "Apple Music",
   kinds: ["albums", "podcasts"],
   export: "Music on a Mac → File → Library → Export Library…",
   groups: ["most played", "played", "rated", "never played", "single tracks"],

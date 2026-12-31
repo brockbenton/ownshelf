@@ -58,6 +58,8 @@ let latestSearch = 0;
 export const musicbrainz = {
   ready: () => true,
   missing: null,
+  // what adding searches, for the line under the collection's name
+  about: "search MusicBrainz",
 
   async search(q) {
     const mine = ++latestSearch;

@@ -1,0 +1,18 @@
+{{- /* Featured links: partial "ownshelf/featured.html" $videos. Hidden when empty. */ -}}
+{{ with . }}
+<section>
+  <h2>featured <span class="os-count">{{ len . }}</span></h2>
+  <ul class="os-featured">
+    {{ range . }}
+    <li class="os-feature">
+      <a class="os-feature-link" href="{{ .url }}">
+        <span class="os-feature-art">{{ with .thumbnail }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-feature-none">{{ .provider }}</span>{{ end }}</span>
+        <span class="os-feature-title">{{ .title }}</span>
+      </a>
+      {{ with .creator }}<span class="os-feature-by">{{ . }}</span>{{ end }}
+      {{ with .notes }}<p class="os-feature-note">{{ . | markdownify | plainify | truncate 240 }}</p>{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+</section>
+{{ end }}

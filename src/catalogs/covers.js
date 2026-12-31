@@ -5,6 +5,8 @@ import { getJson } from "./http.js";
 import { tmdbAuth } from "./tmdb.js";
 import { big } from "./applepodcasts.js";
 import { mbJson } from "./musicbrainz.js";
+import { lookupChannel, parseChannel } from "./channels.js";
+import { parseLink, lookup } from "./oembed.js";
 
 // Spin-offs that search results are full of
 const JUNK = /\b(summary|study guide|analysis of|reader'?s guide|workbook|sparknotes|cliffs ?notes|quicklet|lesson plans?|box ?set|bundle|collection|books? \d+\s*[-–]\s*\d+)\b/i;
@@ -148,6 +150,34 @@ async function applePodcastArt({ title }) {
     .map((r) => ({ image: big(r.artworkUrl600 ?? r.artworkUrl100), thumb: r.artworkUrl100, source: "apple podcasts", label: r.artistName ?? "" }));
 }
 
+// ---------- channels ----------
+
+/** A channel's avatar, from its page; `url` is the record's link to the channel. */
+async function channelAvatar({ url }) {
+  const found = parseChannel(url);
+  if (!found?.url || found.type === "video") return [];
+  const c = await lookupChannel(found);
+  return c.image ? [{ image: c.image, thumb: c.image, source: c.site.toLowerCase(), label: c.title }] : [];
+}
+
+// ---------- featured links ----------
+
+/** A featured link's thumbnail, from its provider; `url` is the record's link. */
+async function linkThumbnail({ url }) {
+  const link = parseLink(url);
+  if (!link) return [];
+  const r = await lookup(link);
+  const big = r.image ? [{ image: r.image, thumb: r.thumb || r.image, source: link.provider, label: "" }] : [];
+  return r.thumb && r.thumb !== r.image ? [...big, { image: r.thumb, thumb: r.thumb, source: link.provider, label: "smaller" }] : big;
+}
+
+/**
+ * Catalogs whose art is only looked up when an item is kept, not for the
+ * inbox's thumbnails: a channel page is about 1 MB, and a Takeout brings
+ * hundreds of channels.
+ */
+export const coverAtKeep = (catalog) => catalog === "channels";
+
 const SOURCES = {
   openlibrary: [appleBooks, openLibraryEditions],
   tmdb: [tmdbPosters("movie")],
@@ -156,6 +186,8 @@ const SOURCES = {
   applepodcasts: [applePodcastArt],
   igdb: [steamArt],
   steam: [steamArt],
+  channels: [channelAvatar],
+  oembed: [linkThumbnail],
 };
 
 /**

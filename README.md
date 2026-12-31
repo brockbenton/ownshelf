@@ -38,6 +38,8 @@ npx ownshelf        # opens the admin at http://localhost:4321
 
 Add a few things, then commit and push like any other change. Your library is at `/library/`.
 
+To skip that step, add `"publish": "push"` to `ownshelf.config.json`. The admin then commits what you save and pushes it about 20 seconds after your last change, so a few quick edits go out as one commit and one deploy. It commits only the files the admin itself wrote, never anything else you're working on, even in the same folders. It pushes only its own commits: if your branch has unpushed commits of yours, it commits and leaves the push to you. Saves a restart interrupts go out when the admin starts again. The header shows when a push is waiting, when it went through, or why it couldn't (click to retry), and ctrl+c sends anything still waiting before it stops. `"publish": "commit"` commits without pushing.
+
 ## What you get
 
 **An admin** for each collection: a cover grid you can filter, catalog search that forgives typos, a form for the parts only you know (dates, rating, milestones for games), a markdown notes editor with preview on everything, and a cover picker that shows every edition it can find with its resolution.
@@ -45,7 +47,7 @@ Add a few things, then commit and push like any other change. Your library is at
 **Pages for your site.** `ownshelf init` adds four rooms under `/library/`:
 
 - **reading:** a timeline where covers grow with how much you've written, plus a page for every book with your notes
-- **watching:** shows you're watching or finished, and films by the year you saw them
+- **watching:** shows you're watching or finished, films by the year you saw them, the channels you follow on YouTube, Rumble, Twitch and the like, as round avatars linked to each channel, and the videos you've featured
 - **listening:** podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
 - **playing:** games in progress with milestone progress, and finished games
 
@@ -82,6 +84,7 @@ npx ownshelf import Library.xml                      # Apple Music on a Mac: Fil
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
 npx ownshelf import steam                            # the games you own on Steam (STEAM_API_KEY and STEAM_ID in .env)
+npx ownshelf import takeout-20260101T000000Z-001.zip # YouTube: takeout.google.com → YouTube and YouTube Music → subscriptions (and history)
 ```
 
 Or click **import** in the admin and pick the file, or drop it anywhere on the page.
@@ -99,6 +102,32 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
 
 **Steam** has an API instead of an export: put `STEAM_API_KEY` (free, from [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)) and `STEAM_ID` (your SteamID64, or your profile's URL, `steamcommunity.com/id/<name>` or `/profiles/<id>`) in `.env`, then run `import steam` or click the Steam tile in the import dialog. Your profile's **Game details** must be public (Profile → Edit Profile → Privacy Settings). Every game you own comes in, ranked by playtime and achievements: finished or over half the achievements ranks highest, then over 10 hours, then 1–10 hours; games you never started rank lowest. Games with 90% of their achievements are marked finished, games played in the past 60 days playing, and games you never started go on your backlog. The rest get a status picker in triage, since Steam can't tell a game you finished from one you put down. New sites have a `backlog` status for games; like want-to-read books, backlog games stay off the library pages. A game with achievements gets an **achievements as milestones** tick in triage: tick it, and keeping the game fills its milestones checklist with the achievement names, ticked where you've earned them.
+
+**YouTube** channels you subscribe to come from [Google Takeout](https://takeout.google.com): deselect everything, select **YouTube and YouTube Music**, and under its content options pick **subscriptions**. Import the zip, or the `subscriptions.csv` inside it. Takeout says nothing about which channels you watch, so every channel starts at even odds and you decide. Pick **history** too and the channels you've watched more than 20 videos from rank first, while ones you never watch rank low. The history can be hundreds of MB; ownshelf counts it as it reads and keeps only the counts. Avatars are downloaded from each channel's page when you keep it, not while you browse the inbox.
+
+Channels on other sites have no export, so add them in the **Channels** collection by pasting the channel's link into **add**: Rumble, Odysee, BitChute, Nebula, Twitch and Kick are known, and any other channel page that names itself in its meta tags (a PeerTube instance, say) works too.
+
+New sites get a **channels** collection. To add one to an existing site, add this to `collections` in `ownshelf.config.json` (on Hugo, Astro or Eleventy, use the data and image folders your other collections use):
+
+```json
+{
+  "id": "channels",
+  "label": "Channels",
+  "catalog": "channels",
+  "format": "json",
+  "file": "_data/channels.json",
+  "subtitleField": "site",
+  "images": { "dir": "assets/img/library/channels" },
+  "fields": [
+    { "name": "title", "from": "title" },
+    { "name": "site", "from": "site" },
+    { "name": "url", "label": "link", "type": "url", "from": "url" },
+    { "name": "channel_id", "type": "hidden", "from": "channel_id" },
+    { "name": "followed", "type": "date", "default": "today" },
+    { "name": "avatar", "type": "image", "from": "image" }
+  ]
+}
+```
 
 Any other CSV is read by its column names: `title`/`name`, `author`/`director`/`developer`, `rating` (10- and 100-point scales are converted), `status`, `started`, `finished`, `review` and so on.
 
@@ -141,8 +170,10 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 | `igdb` without keys | games on the Steam store | none |
 | `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
 | `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
+| `channels` | doesn't search: paste a channel's link (YouTube `@handle`, `/channel/UC…` or one of its videos; Rumble, Odysee, BitChute, Nebula, Twitch, Kick, or any page that names itself in its meta tags), and it reads the channel's name and avatar from its page | none |
+| `oembed` | doesn't search: paste a YouTube or Vimeo link, and it reads the title, creator and thumbnail from the provider's oEmbed | none |
 
-The starter config has all six: books, films, TV, albums, podcasts and games. Delete any you don't want from `ownshelf.config.json`. Album and podcast art shows square; set `aspect` to change any collection's shape.
+The starter config has books, films, TV, albums, podcasts, games, channels and featured links. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
 
 Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownshelf never sends it anywhere except the catalog it belongs to.
 
@@ -153,6 +184,8 @@ IGDB_CLIENT_SECRET=your-twitch-client-secret
 STEAM_API_KEY=your-steam-web-api-key     # for `import steam`; only sent to api.steampowered.com
 STEAM_ID=your-steamid64-or-profile-url
 ```
+
+**Featured links** are for the few videos you want to point people to: a video essay, a talk, a short film. In the **Featured links** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time) or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, they show in the watching room as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.
 
 TMDB's short "API Key" and long "Read Access Token" both work. Anything can also be added by hand, and any cover can be replaced by upload or URL.
 
@@ -213,7 +246,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | collection | |
 |---|---|
 | `id`, `label` | URL-safe id and display name |
-| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts` or `none` |
+| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts`, `channels`, `oembed` or `none` |
 | `format` | `markdown` (one file per item, needs `dir`) or `json` (one array, needs `file`) |
 | `body` | label for the notes editor (default `notes`), or `false` to hide it. Markdown keeps notes in the file body, json in each item's `notes` key |
 | `insert` | json only: `start` (default, newest first) or `end` |
@@ -228,7 +261,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | `from` | prefill from the catalog: `title`, `creator`, `year`, `image`, `isbn`, `pages`, `description`, `id`, `url` |
 | `default` | a value for new items, or `"today"` for dates |
 
-Top level: `language` (default `en`) picks which edition's title and cover Open Library returns.
+Top level: `language` (default `en`) picks which edition's title and cover Open Library returns. `publish` is `"push"` (commit and push saves automatically), `"commit"` (commit only) or left out (you commit yourself).
 
 </details>
 
@@ -247,7 +280,8 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 - **Local only.** The admin listens on `127.0.0.1`, answers only requests addressed to `localhost`, and requires a per-session token on every API call, so other sites open in your browser can't reach it.
 - **Your folder only.** It never reads or writes outside your site folder.
 - **Imports stay private until you keep them.** The import inbox lives in `.ownshelf/`, which `init` adds to `.gitignore`.
-- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them. When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **Few network requests.** Only the catalog searches and cover downloads you ask for, or that an import makes. The inbox looks up covers for its first rows when it opens and for the rest as you scroll, once each, and remembers them (YouTube avatars wait until you keep a channel). When a search finds nothing, its words go to Wikipedia's search once to check the spelling.
+- **No referrer.** The admin's pages send no `Referer` with cover images, so image hosts don't see where they're shown.
 - **Safe downloads.** Covers are capped at 15 MB and never fetched from loopback or private-network addresses, including through redirects.
 - **Keys stay put.** API keys live in `.env`, which `init` adds to `.gitignore`, and each key is only sent to its own catalog.
 
@@ -256,7 +290,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 ownshelf is a Node CLI with one dependency (`yaml`).
 
 - **`ownshelf`** starts a small local web server and opens the admin, a framework-free page that talks to it over a JSON API.
-- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz and Apple Podcasts results into one shape, so a config's `from` fields work the same for every catalog.
+- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz, Apple Podcasts, channel pages and oEmbed results into one shape, so a config's `from` fields work the same for every catalog.
 - **The store** reads and writes markdown front matter and JSON arrays in place: atomic writes, one write at a time per file, and a check that a JSON item hasn't moved since you opened it.
 - **`init`** detects your generator and copies its templates.
 - **Sources** read an export file (with ownshelf's own CSV and zip readers) or an account, turn it into the same record shape, and rank each record for the inbox with a few plain rules.

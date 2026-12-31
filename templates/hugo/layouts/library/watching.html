@@ -5,10 +5,14 @@
 {{ $shows := partial "ownshelf/newest.html" (dict "items" (where $tv "status" "watching") "key" "started") }}
 {{ range partial "ownshelf/newest.html" (dict "items" (where $tv "status" "!=" "watching") "key" "finished") }}{{ $shows = $shows | append . }}{{ end }}
 {{ $films := partial "ownshelf/newest.html" (dict "items" (hugo.Data.films | default slice) "key" "watched") }}
+{{ $featured := partial "ownshelf/newest.html" (dict "items" (hugo.Data.videos | default slice) "key" "added") }}
+{{ $channels := partial "ownshelf/newest.html" (dict "items" (hugo.Data.channels | default slice) "key" "followed") }}
 {{ $years := slice }}
 {{ range $films }}{{ $years = $years | append (substr (string (.watched | default "")) 0 4) }}{{ end }}
 
 <div class="os-room">
+{{ partial "ownshelf/featured.html" $featured }}
+
 {{ with $shows }}
 <section>
   <h2>shows <span class="os-count">{{ len . }}</span></h2>
@@ -20,6 +24,24 @@
       </span>
       {{ if eq .status "watching" }}<span class="os-date os-now">watching</span>
       {{ else }}{{ with .finished }}<span class="os-date">{{ time.Format "Jan 2006" . }}</span>{{ end }}{{ end }}
+    </li>
+    {{ end }}
+  </ul>
+</section>
+{{ end }}
+
+{{ with $channels }}
+<section>
+  <h2>channels <span class="os-count">{{ len . }}</span></h2>
+  <ul class="os-posters os-avatars">
+    {{ range . }}
+    <li>
+      {{ if .url }}<a class="os-channel" href="{{ .url }}">{{ else }}<span class="os-channel">{{ end }}
+        <span class="os-poster">
+          {{ with .avatar }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ substr .title 0 1 }}</span></span>{{ end }}
+        </span>
+        <span class="os-channel-name">{{ .title }}</span>
+      {{ if .url }}</a>{{ else }}</span>{{ end }}
     </li>
     {{ end }}
   </ul>
@@ -45,6 +67,6 @@
 </section>
 {{ end }}
 
-{{ if and (not $films) (not $shows) }}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film or a show.</p>{{ end }}
+{{ if and (not $films) (not $shows) (not $channels) (not $featured) }}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{{ end }}
 </div>
 {{ end }}

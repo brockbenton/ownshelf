@@ -1,0 +1,22 @@
+---
+// Featured links: 16:9 thumbnails that open the video or track. Hidden when empty.
+import { url, plain } from "./lib";
+const { items = [] } = Astro.props;
+---
+{items.length > 0 && (
+  <section>
+    <h2>featured <span class="os-count">{items.length}</span></h2>
+    <ul class="os-featured">
+      {items.map((v) => (
+        <li class="os-feature">
+          <a class="os-feature-link" href={v.url}>
+            <span class="os-feature-art">{v.thumbnail ? <img src={url(v.thumbnail)} alt="" loading="lazy" /> : <span class="os-feature-none">{v.provider}</span>}</span>
+            <span class="os-feature-title">{v.title}</span>
+          </a>
+          {v.creator && <span class="os-feature-by">{v.creator}</span>}
+          {v.notes && <p class="os-feature-note">{plain(v.notes, 240)}</p>}
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
