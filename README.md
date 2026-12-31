@@ -83,6 +83,7 @@ npx ownshelf import my_spotify_data.zip              # Spotify: Account → Priv
 npx ownshelf import Library.xml                      # Apple Music on a Mac: File → Library → Export Library…
 npx ownshelf import listenbrainz --user <name>       # your most played albums on ListenBrainz (or LISTENBRAINZ_USER)
 npx ownshelf import games.csv --into games           # Backloggd, Backloggery, StoryGraph, a spreadsheet…
+npx ownshelf import steam                            # the games you own on Steam (STEAM_API_KEY and STEAM_ID in .env)
 npx ownshelf import takeout-20260101T000000Z-001.zip # YouTube: takeout.google.com → YouTube and YouTube Music → subscriptions (and history)
 ```
 
@@ -99,6 +100,8 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 - **Bring your Last.fm history:** in ListenBrainz, open Settings → Import listens and import from Last.fm. It copies your whole scrobble history.
 - **Keep it going:** in Settings → Connect services, connect Spotify, and ListenBrainz records what you play from then on.
 - **Boost what's already in your inbox:** `import listenbrainz --boost` adds ListenBrainz's play counts to albums already waiting in your albums inbox, from Spotify, Apple Music or a CSV, and ranks them higher when you've played them a lot. It adds nothing new. Albums are matched by MusicBrainz id, then by artist and title ("(Deluxe Edition)" and the like don't stop a match).
+
+**Steam** has an API instead of an export: put `STEAM_API_KEY` (free, from [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)) and `STEAM_ID` (your SteamID64, or your profile's URL, `steamcommunity.com/id/<name>` or `/profiles/<id>`) in `.env`, then run `import steam` or click the Steam tile in the import dialog. Your profile's **Game details** must be public (Profile → Edit Profile → Privacy Settings). Every game you own comes in, ranked by playtime and achievements: finished or over half the achievements ranks highest, then over 10 hours, then 1–10 hours; games you never started rank lowest. Games with 90% of their achievements are marked finished, games played in the past 60 days playing, and games you never started go on your backlog. The rest get a status picker in triage, since Steam can't tell a game you finished from one you put down. New sites have a `backlog` status for games; like want-to-read books, backlog games stay off the library pages. A game with achievements gets an **achievements as milestones** tick in triage: tick it, and keeping the game fills its milestones checklist with the achievement names, ticked where you've earned them.
 
 **YouTube** channels you subscribe to come from [Google Takeout](https://takeout.google.com): deselect everything, select **YouTube and YouTube Music**, and under its content options pick **subscriptions**. Import the zip, or the `subscriptions.csv` inside it. Takeout says nothing about which channels you watch, so every channel starts at even odds and you decide. Pick **history** too and the channels you've watched more than 20 videos from rank first, while ones you never watch rank low. The history can be hundreds of MB; ownshelf counts it as it reads and keeps only the counts. Avatars are downloaded from each channel's page when you keep it, not while you browse the inbox.
 
@@ -178,6 +181,9 @@ Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownsh
 TMDB_TOKEN=your-tmdb-key
 IGDB_CLIENT_ID=your-twitch-client-id
 IGDB_CLIENT_SECRET=your-twitch-client-secret
+# for `import steam`; the key is only sent to api.steampowered.com
+STEAM_API_KEY=your-steam-web-api-key
+STEAM_ID=your-steamid64-or-profile-url
 ```
 
 **Featured links** are for the few videos you want to point people to: a video essay, a talk, a short film. In the **Featured links** collection, paste a link into **add**: any YouTube video link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, with or without a start time) or a Vimeo video. ownshelf fills in the title, creator and thumbnail (YouTube's HD one when the video has it), and you add a short note. On your site, they show in the watching room as 16:9 thumbnails that link to the original. Nothing is embedded, so your pages don't load anyone's player. To add the collection to an existing site, copy the `videos` block from a new `ownshelf init`'s config.

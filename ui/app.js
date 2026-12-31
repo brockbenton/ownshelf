@@ -576,7 +576,7 @@ function input(f, value, set, label) {
     case "select": {
       // keep a value the file already has even if it isn't one of the options
       const extra = value && !f.options.includes(value) ? [value] : [];
-      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
+      const el = h("select", {}, h("option", { value: "" }, `no ${(f.label || f.name).toLowerCase()}`), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
       el.value = value ?? "";
       el.addEventListener("change", () => set(el.value));
       return el;
@@ -626,30 +626,165 @@ function stars(max, value, set, label) {
   return wrap;
 }
 
+// Long checklists (a game's achievements can run to hundreds) fold up and
+// get a search box; short ones show every row.
+const LONG_LIST = 12;
+const LIST_PAGE = 100;
+
 function checklist(items, set) {
   const wrap = h("div", { class: "checklist" });
-  const draw = () => {
-    const rows = items.map((it, i) => {
-      const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
-      name.addEventListener("input", () => { it.name = name.value; set(items); });
-      const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
-      done.checked = Boolean(it.done);
-      done.addEventListener("change", () => { it.done = done.checked; set(items); });
-      return h("div", { class: "check" },
-        done, name,
-        h("button", { type: "button", class: "ghost", title: "move up", "aria-label": `move ${it.name || "milestone"} up`, disabled: i === 0, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
-        h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
-      );
-    });
-    const add = h("button", { type: "button", class: "ghost", onclick: () => {
-      items.push({ name: "", done: false });
-      set(items);
-      draw();
-      wrap.querySelectorAll('input[type="text"]').item(items.length - 1)?.focus();
-    } }, "+ add milestone");
-    const done = items.filter((x) => x.done).length;
-    fill(wrap, ...rows, h("div", { class: "check" }, add, items.length ? h("span", { class: "handle" }, `${done} / ${items.length} done`) : null));
+  const list = h("div", { class: "checklist-list" });
+  let open = items.length <= LONG_LIST;
+  let shown = LIST_PAGE;
+  let query = "";
+  let found = null; // how many match the search, while there is one
+
+  // only for long lists: progress, a search box, and show all / hide list
+  const summary = h("span", { class: "checklist-sum" });
+  const bar = h("span", { class: "checklist-bar" }, h("span", {}));
+  const find = h("input", { type: "search", class: "checklist-find", placeholder: "find a milestone…", "aria-label": "find a milestone" });
+  find.addEventListener("input", () => { query = find.value.trim().toLowerCase(); shown = LIST_PAGE; draw(); });
+  find.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); }); // searching, not saving
+  // both labels sit in one cell, so the button keeps the width of the longer one and the bar beside it never jumps
+  const showAll = h("span", {}, `show all ${items.length.toLocaleString()}`);
+  const hide = h("span", {}, "hide list");
+  const toggle = h("button", { type: "button", class: "ghost checklist-toggle", onclick: () => { open = !open; shown = LIST_PAGE; draw(); } }, showAll, hide);
+  const head = h("div", { class: "checklist-head" }, h("span", { class: "checklist-progress" }, summary, bar), find, toggle);
+
+  /** Move item `from` to `to` and redraw, keeping focus on the moved row's handle when asked. */
+  const reorder = (from, to, focus) => {
+    if (to === from || to < 0 || to >= items.length) return;
+    items.splice(to, 0, ...items.splice(from, 1));
+    set(items);
+    draw();
+    if (focus) list.querySelectorAll(".checklist-grip")[to]?.focus();
   };
+
+  // drag a row by its handle: the row follows the pointer and the others slide out of its way
+  function drag(e, grip) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const rows = [...list.querySelectorAll(".check")];
+    const el = grip.closest(".check");
+    const from = rows.indexOf(el);
+    const step = rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top : el.offsetHeight;
+    const scroller = (() => { for (let n = list.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && ["auto", "scroll"].includes(getComputedStyle(n).overflowY)) return n; return null; })();
+    const listTop = () => list.getBoundingClientRect().top;
+    const start = e.clientY - listTop();
+    let y = e.clientY, to = from, raf = 0;
+    el.classList.add("checklist-dragging");
+    list.classList.add("checklist-sorting");
+    grip.setPointerCapture(e.pointerId);
+    const place = () => {
+      const dy = Math.max(-from * step, Math.min((rows.length - 1 - from) * step, y - listTop() - start));
+      el.style.transform = `translateY(${dy}px)`;
+      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+      rows.forEach((r, i) => {
+        if (r === el) return;
+        const shift = from < to && i > from && i <= to ? -step : from > to && i < from && i >= to ? step : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    // near the top or bottom of the editor, scroll it so a row can travel past what's on screen
+    const edge = () => {
+      if (!scroller) return;
+      const box = scroller.getBoundingClientRect();
+      const by = y < box.top + 48 ? -12 : y > box.bottom - 48 ? 12 : 0;
+      if (by) { scroller.scrollTop += by; place(); }
+      raf = requestAnimationFrame(edge);
+    };
+    raf = requestAnimationFrame(edge);
+    const moveTo = (ev) => { y = ev.clientY; place(); };
+    const end = (ev) => {
+      cancelAnimationFrame(raf);
+      grip.removeEventListener("pointermove", moveTo);
+      grip.removeEventListener("pointerup", end);
+      grip.removeEventListener("pointercancel", end);
+      list.classList.remove("checklist-sorting");
+      rows.forEach((r) => { r.style.transform = ""; });
+      el.classList.remove("checklist-dragging");
+      if (ev.type === "pointerup") reorder(from, to, true);
+    };
+    grip.addEventListener("pointermove", moveTo);
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+  }
+
+  // while searching, the neighbouring rows may be hidden: moving would jump past what you can see, so it's not offered
+  const grip = (it, i, searching) => {
+    const b = h("button", {
+      type: "button", class: `ghost checklist-grip${searching ? " checklist-still" : ""}`, disabled: searching || items.length < 2,
+      title: "drag to move", "aria-label": `move ${it.name || "milestone"}: drag, or press the up and down arrow keys`,
+    }, h("span", { "aria-hidden": "true" }));
+    b.addEventListener("pointerdown", (e) => drag(e, b));
+    b.addEventListener("keydown", (e) => {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      reorder(i, i + by, true);
+    });
+    return b;
+  };
+
+  const row = (it, i, searching) => {
+    const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
+    name.addEventListener("input", () => { it.name = name.value; set(items); });
+    // Enter would submit the editor and close it: here it confirms the name and moves to "+ add milestone", so Enter again adds the next
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add.focus(); } });
+    const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
+    done.checked = Boolean(it.done);
+    done.addEventListener("change", () => { it.done = done.checked; set(items); counts(); });
+    return h("div", { class: "check" },
+      grip(it, i, searching), done, name,
+      h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
+    );
+  };
+
+  const add = h("button", { type: "button", class: "ghost", onclick: () => {
+    items.push({ name: "", done: false });
+    set(items);
+    // the new row is at the end: show the whole list, without the search
+    open = true; query = ""; find.value = ""; shown = Math.max(LIST_PAGE, items.length);
+    draw();
+    list.querySelectorAll('input[type="text"]').item(list.querySelectorAll('input[type="text"]').length - 1)?.focus();
+  } }, "+ add milestone");
+  const tally = h("span", { class: "handle" });
+  const foot = h("div", { class: "check" }, add, tally);
+
+  /** The done counts, without redrawing the rows (so ticking keeps your place). */
+  function counts() {
+    const done = items.filter((x) => x.done).length;
+    // the short list's tally, when the head (which has its own) isn't showing
+    tally.textContent = items.length && !long() && !query ? `${done} / ${items.length} done` : "";
+    summary.textContent = `${done.toLocaleString()} of ${items.length.toLocaleString()} done${found === null ? "" : ` · ${found.toLocaleString()} found`}`;
+    bar.firstChild.style.width = `${items.length ? (done / items.length) * 100 : 0}%`;
+  }
+  const long = () => items.length > LONG_LIST;
+
+  // built once: putting the search box back on every redraw would take the cursor out of it after each letter
+  wrap.append(head, list, foot);
+
+  function draw() {
+    // a list that's no longer long (a row removed) opens, so nothing stays folded away with no way to show it
+    if (!long()) open = true;
+    const searching = Boolean(query);
+    const matches = items.map((it, i) => [it, i]).filter(([it]) => !searching || it.name.toLowerCase().includes(query));
+    const visible = open || searching ? matches.slice(0, shown) : [];
+    const rest = (open || searching ? matches.length : 0) - visible.length;
+    fill(list,
+      ...visible.map(([it, i]) => row(it, i, searching)),
+      searching && !matches.length ? h("p", { class: "checklist-none" }, `no milestone matches “${find.value.trim()}”`) : null,
+      rest > 0 ? h("button", { type: "button", class: "link-btn checklist-more", onclick: () => { shown += LIST_PAGE; draw(); } },
+        rest > LIST_PAGE ? `show ${LIST_PAGE} more (${rest.toLocaleString()} left)` : `show the last ${rest.toLocaleString()}`) : null);
+    showAll.textContent = `show all ${items.length.toLocaleString()}`;
+    showAll.style.visibility = open ? "hidden" : "";
+    hide.style.visibility = open ? "" : "hidden";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.style.visibility = searching ? "hidden" : ""; // keeps its space, so the bar doesn't stretch while searching
+    found = searching ? matches.length : null;
+    counts();
+    head.hidden = !long() && !searching; // kept while searching, so the search can still be cleared
+  }
   draw();
   return wrap;
 }
@@ -1121,7 +1256,7 @@ function inboxRow(e) {
 
   const chosen = ib.picks.get(e.key) ?? {};
   const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
-    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `${optionName(p.value)} in the export` });
+    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: p.value ? `${optionName(p.value)} in the export` : `the export doesn't say` });
     sel.value = chosen[p.field] ?? "";
     sel.classList.toggle("unset", !sel.value);
     sel.addEventListener("change", async () => {
@@ -1147,6 +1282,21 @@ function inboxRow(e) {
       ib.picks.set(e.key, chosen);
     });
     picks.push(sel);
+  }
+
+  // achievements can fill the milestones checklist, when ticked (off by default)
+  if (!skipped && e.milestones) {
+    const { field, count } = e.milestones;
+    const tick = h("input", { type: "checkbox", "aria-label": `add ${count} achievements as ${field} for ${r.title}` });
+    tick.checked = chosen[field] === "achievements";
+    tick.addEventListener("change", () => {
+      if (tick.checked) chosen[field] = "achievements";
+      else delete chosen[field];
+      if (Object.keys(chosen).length) ib.picks.set(e.key, chosen);
+      else ib.picks.delete(e.key);
+    });
+    picks.unshift(h("label", { class: "milestone-pick", title: `add its ${count} achievements as ${field}, ticked where you've earned them` },
+      tick, `${count} achievements as ${field}`));
   }
 
   const thumb = art(r.image || e.cover?.thumb || "", "");
@@ -1208,7 +1358,9 @@ function updateInboxBar() {
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
-    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
+    // "no status" only when it's fine for every one of them
+    const blankOk = unpicked.every((e) => e.picks.every((p) => p.field !== field || p.blankOk !== false));
+    const sel = pickMenu({ ...pick, blankOk }, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
     sel.addEventListener("change", async () => {
       // adding the export's own shelf fixes just the books on it, when the inbox reloads
       const ownShelf = sel.value.startsWith(ADD_IT);
@@ -1225,6 +1377,7 @@ function updateInboxBar() {
 }
 
 const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
+const NO_VALUE = "\u0001none"; // the "no status" item: kept with the field left blank (sent as null)
 
 /** shelf → shelves, status → statuses, list → lists */
 const plural = (w) => (/f$/.test(w) ? w.slice(0, -1) + "ves" : /(s|x|ch|sh)$/.test(w) ? w + "es" : w + "s");
@@ -1247,8 +1400,10 @@ function pickMenu(p, attrs, values = [p.value]) {
   return h("select", attrs,
     h("option", { value: "" }, `choose a ${p.field}…`),
     options.map((o) => h("option", { value: o }, optionName(o))),
+    // not for a watchlist record: with no status, the site would show it as seen
+    p.blankOk === false ? null : h("option", { value: NO_VALUE }, `no ${p.field}`),
     h("hr"),
-    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
+    values.filter((v) => v && !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
     h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
 }
 
@@ -1359,7 +1514,8 @@ async function keepSelected() {
     for (let i = 0; i < keys.length && c === state.collection; i += STEP) {
       inboxMessage(`keeping ${keys.length.toLocaleString()}… ${i ? `${i.toLocaleString()} done` : ""}`.trim());
       const part = keys.slice(i, i + STEP);
-      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, ib.picks.get(k)]));
+      const sent = (picks) => Object.fromEntries(Object.entries(picks).map(([f, v]) => [f, v === NO_VALUE ? null : v]));
+      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, sent(ib.picks.get(k))]));
       const results = await api("POST", `${c.id}/inbox/keep`, { keys: part, overrides });
       const ok = new Set(results.filter((r) => r.ok).map((r) => r.key));
       for (const r of results) if (!r.ok) ib.errors.set(r.key, r.error);
@@ -1411,18 +1567,9 @@ function inboxKey(ev) {
 const KEY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 6l3 3M14 8l2 2"/></svg>';
 const OUT_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>';
 
-/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
-function renderCatalogNote() {
-  const box = $("catalog-note");
-  const { note, setup } = state.collection.catalog ?? {};
-  if (!setup) {
-    // a catalog without setup details still gets its sentence
-    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
-    return;
-  }
-  const icon = h("span", { class: "callout-icon" });
-  icon.innerHTML = KEY_ICON;
-  const chip = (key) => h("button", {
+/** A key's name that copies `NAME=` for .env when clicked. */
+function keyChip(key) {
+  return h("button", {
     type: "button", class: "key-chip", title: `copy ${key}=`,
     onclick: async (ev) => {
       const b = ev.currentTarget;
@@ -1435,7 +1582,20 @@ function renderCatalogNote() {
       }
     },
   }, key);
-  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", chip(k)] : [chip(k)]));
+}
+
+/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
+function renderCatalogNote() {
+  const box = $("catalog-note");
+  const { note, setup } = state.collection.catalog ?? {};
+  if (!setup) {
+    // a catalog without setup details still gets its sentence
+    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
+    return;
+  }
+  const icon = h("span", { class: "callout-icon" });
+  icon.innerHTML = KEY_ICON;
+  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", keyChip(k)] : [keyChip(k)]));
   const [before, after = ""] = setup.body.split("{keys}");
   const link = h("a", { class: "callout-action", href: setup.link.href, target: "_blank", rel: "noopener" }, setup.link.label);
   link.insertAdjacentHTML("beforeend", OUT_ICON);
@@ -1448,8 +1608,11 @@ function renderCatalogNote() {
 
 // ---------- import: drop an export, or fetch an account ----------
 
-/** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
-const fileSources = () => state.config.sources.filter((s) => !s.account);
+/**
+ * What the admin can take: files, and accounts that need only keys (Steam).
+ * Accounts that need a username (ListenBrainz) are command-line only: `ownshelf import <name> --user …`.
+ */
+const fileSources = () => state.config.sources.filter((s) => !s.account || s.admin);
 
 /** "a, b or c" */
 const orList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
@@ -1475,7 +1638,7 @@ function sourceTiles(collection, { all = false } = {}) {
   const fits = sourcesFor(collection);
   const list = all ? fileSources() : fits;
   const wrap = h("div", { class: "sources" });
-  const tile = (s) => h("button", {
+  const tile = (s) => s.account ? accountTile(s, collection) : h("button", {
     type: "button", class: "source-tile", title: `${s.label}: ${s.export}`,
     onclick: () => {
       // a plain CSV fits any collection, so it goes in this one
@@ -1490,6 +1653,29 @@ function sourceTiles(collection, { all = false } = {}) {
       `show all sources (${more} more)`));
   }
   return wrap;
+}
+
+/**
+ * An account (Steam): a tile that fetches it, or, while .env lacks its keys,
+ * one that says which (click to copy) and where to get them.
+ */
+function accountTile(s, collection) {
+  // games go where games go: a collection of another kind (books, from "show all sources") is left for the server to pick
+  const into = () => {
+    const id = collection?.id || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+    const c = state.config.collections.find((x) => x.id === id);
+    return c && (!c.kind || !s.kinds.length || s.kinds.includes(c.kind)) ? id : undefined;
+  };
+  if (s.ready) {
+    return h("button", { type: "button", class: "source-tile", title: `${s.label}: ${s.export}`, onclick: () => sendImport({ source: s.id, into: into() }) },
+      h("b", {}, s.label), h("span", {}, `fetch ${s.export}`));
+  }
+  const keys = s.missing.flatMap((k, i) => (i ? [" and ", keyChip(k)] : [keyChip(k)]));
+  const link = s.keysLink ? h("a", { href: s.keysLink.href, target: "_blank", rel: "noopener" }, s.keysLink.label) : null;
+  return h("div", { class: "source-tile account-needs-keys" },
+    h("b", {}, s.label),
+    h("span", {}, s.export),
+    h("span", { class: "account-keys" }, "add ", ...keys, " to .env", link ? ", then restart. " : ", then restart", link));
 }
 
 let pickInto; // the collection a tile's file goes in, if it chose one
