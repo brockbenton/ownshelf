@@ -25,12 +25,16 @@
 
   <main id="main">
     <div class="page-head">
-      <div class="title-row">
-        <h1 id="page-title"></h1>
-        <div class="toggle views" id="views" role="group" aria-label="View" hidden>
-          <button type="button" data-view="library" aria-pressed="true">library</button>
-          <button type="button" data-view="inbox" aria-pressed="false">inbox <span class="count" id="inbox-count"></span></button>
+      <div class="page-heading">
+        <div class="title-row">
+          <h1 id="page-title"></h1>
+          <div class="toggle views" id="views" role="group" aria-label="View" hidden>
+            <button type="button" data-view="library" aria-pressed="true">library</button>
+            <button type="button" data-view="inbox" aria-pressed="false">inbox <span class="count" id="inbox-count"></span></button>
+          </div>
         </div>
+        <!-- what a link catalog takes, e.g. which video sites -->
+        <p class="page-about" id="page-about" hidden></p>
       </div>
       <div class="actions">
         <label class="search-field">

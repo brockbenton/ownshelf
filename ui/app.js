@@ -122,6 +122,9 @@ async function select(id, view = "library") {
     else b.removeAttribute("aria-current");
   }
   $("page-title").textContent = state.collection.label.toLowerCase();
+  const about = state.collection.catalog?.about;
+  $("page-about").textContent = about ?? "";
+  $("page-about").hidden = !about;
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
