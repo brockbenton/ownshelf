@@ -185,29 +185,59 @@ const byTitle = (get) => (a, b) => {
   return (!x - !y) || x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
 };
 
-/** The library's items in the chosen order (they arrive newest first). */
+/**
+ * The library's items in the chosen order. Ties (the same day, or no date, as
+ * with channels from a Takeout, which has none) go A–Z; undated ones go last
+ * whichever way the dates run.
+ */
 function sortItems(items, c) {
-  const newest = (a, b) => latestDate(b.data, c.fields).localeCompare(latestDate(a.data, c.fields));
+  const title = byTitle((it) => it.data[c.titleField] ?? it.id);
+  const byDate = (dir) => (a, b) => {
+    const [x, y] = [latestDate(a.data, c.fields), latestDate(b.data, c.fields)];
+    return (!x - !y) || dir * x.localeCompare(y) || title(a, b);
+  };
   switch (sortChoice()) {
-    case "oldest": return [...items].sort((a, b) => -newest(a, b));
-    case "title": return [...items].sort(byTitle((it) => it.data[c.titleField] ?? it.id));
+    case "oldest": return [...items].sort(byDate(1));
+    case "title": return [...items].sort(title);
     case "rating": {
       const r = ratingField(c);
-      return [...items].sort((a, b) => (Number(b.data[r]) || 0) - (Number(a.data[r]) || 0) || newest(a, b));
+      return [...items].sort((a, b) => (Number(b.data[r]) || 0) - (Number(a.data[r]) || 0) || byDate(-1)(a, b));
     }
-    default: return items;
+    default: return [...items].sort(byDate(-1));
   }
+}
+
+// ---------- filtering ----------
+
+// "cafe" finds "Café"; case and accents don't count
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Does the title, or another text (creator, site), match what's typed? At the
+ * start of a word, so "a" finds "Academy of Ideas" and "You Suck At Cooking",
+ * not every name with an a in it. From three letters a title also matches
+ * inside a word ("tube" finds "Techtube"), but the others don't, or "tube"
+ * would find every channel on YouTube.
+ */
+function matcher(typed) {
+  const q = fold(typed.trim());
+  if (!q) return () => true;
+  const start = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRe(q)}`, "u");
+  return (title, ...others) => {
+    const t = fold(title);
+    return start.test(t) || (q.length >= 3 && t.includes(q)) || others.some((o) => start.test(fold(o)));
+  };
 }
 
 function renderGrid() {
   const c = state.collection;
   const q = $("filter").value.trim().toLowerCase();
-  // nothing to put in order: no menu
-  $("sort-field").hidden = state.items.length < 2;
+  const match = matcher(q);
   const shown = sortItems(state.items.filter((it) =>
-    !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q)), c);
+    match(it.data[c.titleField], c.subtitleField && it.data[c.subtitleField])), c);
   const empty = q
-    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
+    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `nothing in ${c.label.toLowerCase()} matches “${q}”`)
     : fresh().length
       ? h("li", { class: "empty" }, h("b", {}, "nothing kept yet"),
         `${fresh().length.toLocaleString()} from your import are waiting. `,
@@ -801,7 +831,8 @@ const inGroup = (e, g) => (g === SKIPPED ? e.state === "skipped"
 function filterMatch() {
   const q = $("filter").value.trim().toLowerCase();
   const g = state.inbox.group;
-  return (e) => inGroup(e, g) && (!q || [e.record.title, e.record.creator].join(" ").toLowerCase().includes(q));
+  const match = matcher(q);
+  return (e) => inGroup(e, g) && match(e.record.title, e.record.creator);
 }
 
 /**
@@ -937,8 +968,6 @@ function renderInbox() {
   const match = filterMatch();
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
-  // counted in the category shown (not the filter, so typing doesn't hide it)
-  $("sort-field").hidden = ib.entries.filter((e) => inGroup(e, ib.group)).length < 2;
   const az = sortChoice() === "title";
   // A–Z has no "not watched yet" line: that marks a place in the suggested order
   let lined = viewingSkipped() || az;
