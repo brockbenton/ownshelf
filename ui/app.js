@@ -463,6 +463,7 @@ function checklist(items, set) {
   const bar = h("span", { class: "checklist-bar" }, h("span", {}));
   const find = h("input", { type: "search", class: "checklist-find", placeholder: "find a milestone…", "aria-label": "find a milestone" });
   find.addEventListener("input", () => { query = find.value.trim().toLowerCase(); shown = LIST_PAGE; draw(); });
+  find.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); }); // searching, not saving
   // both labels sit in one cell, so the button keeps the width of the longer one and the bar beside it never jumps
   const showAll = h("span", {}, `show all ${items.length.toLocaleString()}`);
   const hide = h("span", {}, "hide list");
@@ -547,6 +548,8 @@ function checklist(items, set) {
   const row = (it, i, searching) => {
     const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
     name.addEventListener("input", () => { it.name = name.value; set(items); });
+    // Enter would submit the editor and close it: here it confirms the name and moves to "+ add milestone", so Enter again adds the next
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add.focus(); } });
     const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
     done.checked = Boolean(it.done);
     done.addEventListener("change", () => { it.done = done.checked; set(items); counts(); });
