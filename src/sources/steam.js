@@ -16,9 +16,10 @@ const PRIVATE = "Steam returned no games: set Profile → Privacy → Game detai
 /** What the user put in STEAM_ID: { id } for a SteamID64, or { vanity } for a custom URL's name. */
 export function parseSteamId(raw) {
   const s = String(raw ?? "").trim().replace(/\/+$/, "");
-  let m = s.match(/(?:^|\/)profiles\/(\d{17})$/) || s.match(/^(\d{17})$/);
+  // anywhere in a link copied from Steam: /profiles/<id>/games, /<id>/inventory, ?id=…
+  let m = s.match(/(?:^|[^\d])(7656\d{13})(?!\d)/) || s.match(/^(\d{17})$/);
   if (m) return { id: m[1] };
-  m = s.match(/(?:^|\/)id\/([^/?#]+)$/);
+  m = s.match(/(?:^|\/)id\/([^/?#]+)/);
   if (m) return { vanity: decodeURIComponent(m[1]) };
   if (/^[\w-]{2,32}$/.test(s) && !/^\d+$/.test(s)) return { vanity: s };
   throw new ImportError("STEAM_ID should be your SteamID64 (17 digits) or your profile's URL (steamcommunity.com/id/<name> or /profiles/<id>)");

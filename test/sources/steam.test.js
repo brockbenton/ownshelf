@@ -50,6 +50,10 @@ test("steam: STEAM_ID as a SteamID64, a /profiles/ URL, a /id/ URL or a bare cus
   assert.deepEqual(parseSteamId("https://steamcommunity.com/id/lanternfan/"), { vanity: "lanternfan" });
   assert.deepEqual(parseSteamId("steamcommunity.com/id/lanternfan"), { vanity: "lanternfan" });
   assert.deepEqual(parseSteamId("lanternfan"), { vanity: "lanternfan" });
+  // links copied from a page of the profile, not its front
+  assert.deepEqual(parseSteamId(`https://steamcommunity.com/profiles/${ME}/games/?tab=all`), { id: ME });
+  assert.deepEqual(parseSteamId(`https://steamcommunity.com/${ME}/inventory`), { id: ME });
+  assert.deepEqual(parseSteamId("https://steamcommunity.com/id/lanternfan/badges/"), { vanity: "lanternfan" });
   assert.throws(() => parseSteamId("12345"), /STEAM_ID should be your SteamID64/);
 
   // a custom URL is resolved first, then used
