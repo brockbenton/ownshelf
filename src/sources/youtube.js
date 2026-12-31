@@ -75,7 +75,7 @@ function records(rows, watched) {
       title: r.title || r.id, creator: "", year: "",
       url,
       signals: {},
-      extra: { channel_id: r.id, url },
+      extra: { channel_id: r.id, url, site: "YouTube" },
       groups: [],
     };
     if (watched) {

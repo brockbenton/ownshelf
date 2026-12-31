@@ -45,7 +45,7 @@ Add a few things, then commit and push like any other change. Your library is at
 **Pages for your site.** `ownshelf init` adds four rooms under `/library/`:
 
 - **reading:** a timeline where covers grow with how much you've written, plus a page for every book with your notes
-- **watching:** shows you're watching or finished, films by the year you saw them, the YouTube channels you follow, as round avatars linked to each channel, and the videos you've featured
+- **watching:** shows you're watching or finished, films by the year you saw them, the channels you follow on YouTube, Rumble, Twitch and the like, as round avatars linked to each channel, and the videos you've featured
 - **listening:** SoundCloud tracks and mixes you've featured, podcasts you follow and albums by year, with square art. It only shows up in the nav once you've added one.
 - **playing:** games in progress with milestone progress, and finished games
 
@@ -100,20 +100,24 @@ ownshelf recognizes Goodreads and Letterboxd exports (the whole zip, or a single
 
 **YouTube** channels you subscribe to come from [Google Takeout](https://takeout.google.com): deselect everything, select **YouTube and YouTube Music**, and under its content options pick **subscriptions**. Import the zip, or the `subscriptions.csv` inside it. Takeout says nothing about which channels you watch, so every channel starts at even odds and you decide. Pick **history** too and the channels you've watched more than 20 videos from rank first, while ones you never watch rank low. The history can be hundreds of MB; ownshelf counts it as it reads and keeps only the counts. Avatars are downloaded from each channel's page when you keep it, not while you browse the inbox.
 
+Channels on other sites have no export, so add them in the **Channels** collection by pasting the channel's link into **add**: Rumble, Odysee, BitChute, Nebula, Twitch and Kick are known, and any other channel page that names itself in its meta tags (a PeerTube instance, say) works too.
+
 New sites get a **channels** collection. To add one to an existing site, add this to `collections` in `ownshelf.config.json` (on Hugo, Astro or Eleventy, use the data and image folders your other collections use):
 
 ```json
 {
   "id": "channels",
-  "label": "YouTube channels",
-  "catalog": "youtube",
+  "label": "Channels",
+  "catalog": "channels",
   "format": "json",
   "file": "_data/channels.json",
+  "subtitleField": "site",
   "images": { "dir": "assets/img/library/channels" },
   "fields": [
     { "name": "title", "from": "title" },
+    { "name": "site", "from": "site" },
     { "name": "url", "label": "link", "type": "url", "from": "url" },
-    { "name": "channel_id", "type": "hidden", "from": "id" },
+    { "name": "channel_id", "type": "hidden", "from": "channel_id" },
     { "name": "followed", "type": "date", "default": "today" },
     { "name": "avatar", "type": "image", "from": "image" }
   ]
@@ -161,10 +165,10 @@ The inbox lives in `.ownshelf/` in your site folder. It holds history you haven'
 | `igdb` without keys | games on the Steam store | none |
 | `musicbrainz` | albums, from [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), with art from the Cover Art Archive and Apple Music | none |
 | `applepodcasts` | podcasts, from the Apple Podcasts directory | none |
+| `channels` | doesn't search: paste a channel's link (YouTube `@handle`, `/channel/UC…` or one of its videos; Rumble, Odysee, BitChute, Nebula, Twitch, Kick, or any page that names itself in its meta tags), and it reads the channel's name and avatar from its page | none |
 | `oembed` | doesn't search: paste a YouTube, SoundCloud or Vimeo link, and it reads the title, creator and thumbnail from the provider's oEmbed | none |
-| `youtube` | doesn't search: paste a channel URL (`youtube.com/@handle`, `/channel/UC…`) or a video's, and it reads the channel's name and avatar from its page | none |
 
-The starter config has books, films, TV, albums, podcasts, games, YouTube channels and featured links. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
+The starter config has books, films, TV, albums, podcasts, games, channels and featured links. Delete any you don't want from `ownshelf.config.json`. Album, podcast and channel art shows square; set `aspect` to change any collection's shape.
 
 Keys go in `.env` in your site folder. `init` adds it to `.gitignore`, and ownshelf never sends it anywhere except the catalog it belongs to.
 
@@ -235,7 +239,7 @@ To drop a field you don't show on your site, like `started` or `finished`, delet
 | collection | |
 |---|---|
 | `id`, `label` | URL-safe id and display name |
-| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts`, `youtube`, `oembed` or `none` |
+| `catalog` | `openlibrary`, `tmdb`, `tmdb-tv`, `igdb`, `musicbrainz`, `applepodcasts`, `channels`, `oembed` or `none` |
 | `format` | `markdown` (one file per item, needs `dir`) or `json` (one array, needs `file`) |
 | `body` | label for the notes editor (default `notes`), or `false` to hide it. Markdown keeps notes in the file body, json in each item's `notes` key |
 | `insert` | json only: `start` (default, newest first) or `end` |
@@ -279,7 +283,7 @@ In the admin: `a` or `n` add, `/` filter, `⌘S` save, `esc` close. The button a
 ownshelf is a Node CLI with one dependency (`yaml`).
 
 - **`ownshelf`** starts a small local web server and opens the admin, a framework-free page that talks to it over a JSON API.
-- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz, Apple Podcasts, YouTube and oEmbed results into one shape, so a config's `from` fields work the same for every catalog.
+- **Catalog adapters** turn Open Library, TMDB, IGDB, Steam, MusicBrainz, Apple Podcasts, channel pages and oEmbed results into one shape, so a config's `from` fields work the same for every catalog.
 - **The store** reads and writes markdown front matter and JSON arrays in place: atomic writes, one write at a time per file, and a check that a JSON item hasn't moved since you opened it.
 - **`init`** detects your generator and copies its templates.
 - **Sources** read an export file (with ownshelf's own CSV and zip readers) or an account, turn it into the same record shape, and rank each record for the inbox with a few plain rules.

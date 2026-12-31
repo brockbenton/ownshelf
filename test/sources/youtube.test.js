@@ -60,7 +60,7 @@ test("youtube: the CSV gives one channel per row, linked over https, scored for 
   assert.equal(first.source, "youtube");
   assert.equal(first.sourceId, A);
   assert.equal(first.url, `https://www.youtube.com/channel/${A}`);
-  assert.deepEqual(first.extra, { channel_id: A, url: first.url });
+  assert.deepEqual(first.extra, { channel_id: A, url: first.url, site: "YouTube" });
   assert.deepEqual(scoreRecord(youtube, first), { score: 0.5, reasons: ["subscribed"] });
 });
 

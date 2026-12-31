@@ -5,7 +5,7 @@ import { getJson } from "./http.js";
 import { tmdbAuth } from "./tmdb.js";
 import { big } from "./applepodcasts.js";
 import { mbJson } from "./musicbrainz.js";
-import { channelPage, parseYouTube } from "./youtube.js";
+import { lookupChannel, parseChannel } from "./channels.js";
 import { parseLink, lookup } from "./oembed.js";
 
 // Spin-offs that search results are full of
@@ -153,11 +153,11 @@ async function applePodcastArt({ title }) {
 // ---------- channels ----------
 
 /** A channel's avatar, from its page; `url` is the record's link to the channel. */
-async function youtubeAvatar({ url }) {
-  const found = parseYouTube(url);
-  if (found?.type !== "channel") return [];
-  const c = await channelPage(found.url);
-  return c.image ? [{ image: c.image, thumb: c.image, source: "youtube", label: c.title }] : [];
+async function channelAvatar({ url }) {
+  const found = parseChannel(url);
+  if (!found?.url || found.type === "video") return [];
+  const c = await lookupChannel(found);
+  return c.image ? [{ image: c.image, thumb: c.image, source: c.site.toLowerCase(), label: c.title }] : [];
 }
 
 // ---------- featured links ----------
@@ -176,7 +176,7 @@ async function linkThumbnail({ url }) {
  * inbox's thumbnails: a channel page is about 1 MB, and a Takeout brings
  * hundreds of channels.
  */
-export const coverAtKeep = (catalog) => catalog === "youtube";
+export const coverAtKeep = (catalog) => catalog === "channels";
 
 const SOURCES = {
   openlibrary: [appleBooks, openLibraryEditions],
@@ -186,7 +186,7 @@ const SOURCES = {
   applepodcasts: [applePodcastArt],
   igdb: [steamArt],
   steam: [steamArt],
-  youtube: [youtubeAvatar],
+  channels: [channelAvatar],
   oembed: [linkThumbnail],
 };
 

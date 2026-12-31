@@ -32,10 +32,11 @@ const FEATURED = {
 test("starter config: valid, with a channels collection for every generator", () => {
   const config = normalize(structuredClone(STARTER), "/tmp/site");
   const channels = config.collections.find((c) => c.id === "channels");
-  assert.equal(channels.catalog, "youtube");
+  assert.equal(channels.catalog, "channels");
   assert.equal(channels.aspect, "1 / 1");
   assert.equal(channels.imageField, "avatar");
-  assert.equal(channels.label, "YouTube channels");
+  assert.equal(channels.label, "Channels");
+  assert.equal(channels.subtitleField, "site");
   // the link shows in the editor; the channel id stays out of sight; no rating
   assert.deepEqual(channels.fields.filter((f) => f.type === "url").map((f) => [f.name, f.label]), [["url", "link"]]);
   assert.deepEqual(channels.fields.filter((f) => f.type === "hidden").map((f) => f.name), ["channel_id"]);

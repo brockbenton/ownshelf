@@ -2,7 +2,7 @@
 // through the provider's oEmbed endpoint. No key, and no search: it takes
 // the link you paste.
 import { getJson } from "./http.js";
-import { parseYouTube } from "./youtube.js";
+import { parseYouTube } from "./channels.js";
 
 const HINT = "paste a YouTube, SoundCloud or Vimeo link";
 

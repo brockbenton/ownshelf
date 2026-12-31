@@ -7,11 +7,11 @@ import { musicbrainz } from "./musicbrainz.js";
 import { applepodcasts } from "./applepodcasts.js";
 import { igdb } from "./igdb.js";
 import { steam } from "./steam.js";
-import { youtube } from "./youtube.js";
+import { channels } from "./channels.js";
 import { oembed } from "./oembed.js";
 import { suggest } from "./spelling.js";
 
-const CATALOGS = { openlibrary, tmdb, "tmdb-tv": tmdbTv, igdb, steam, musicbrainz, applepodcasts, youtube, oembed };
+const CATALOGS = { openlibrary, tmdb, "tmdb-tv": tmdbTv, igdb, steam, musicbrainz, applepodcasts, channels, oembed };
 
 export class CatalogError extends Error {}
 
