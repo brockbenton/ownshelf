@@ -445,30 +445,77 @@ function stars(max, value, set, label) {
   return wrap;
 }
 
+// Long checklists (a game's achievements can run to hundreds) fold up and
+// get a search box; short ones show every row.
+const LONG_LIST = 12;
+const LIST_PAGE = 100;
+
 function checklist(items, set) {
   const wrap = h("div", { class: "checklist" });
-  const draw = () => {
-    const rows = items.map((it, i) => {
-      const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
-      name.addEventListener("input", () => { it.name = name.value; set(items); });
-      const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
-      done.checked = Boolean(it.done);
-      done.addEventListener("change", () => { it.done = done.checked; set(items); });
-      return h("div", { class: "check" },
-        done, name,
-        h("button", { type: "button", class: "ghost", title: "move up", "aria-label": `move ${it.name || "milestone"} up`, disabled: i === 0, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
-        h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
-      );
-    });
-    const add = h("button", { type: "button", class: "ghost", onclick: () => {
-      items.push({ name: "", done: false });
-      set(items);
-      draw();
-      wrap.querySelectorAll('input[type="text"]').item(items.length - 1)?.focus();
-    } }, "+ add milestone");
-    const done = items.filter((x) => x.done).length;
-    fill(wrap, ...rows, h("div", { class: "check" }, add, items.length ? h("span", { class: "handle" }, `${done} / ${items.length} done`) : null));
+  const list = h("div", { class: "checklist-list" });
+  let open = items.length <= LONG_LIST;
+  let shown = LIST_PAGE;
+  let query = "";
+  let found = null; // how many match the search, while there is one
+
+  // only for long lists: progress, a search box, and show all / fold up
+  const summary = h("span", { class: "checklist-sum" });
+  const bar = h("span", { class: "checklist-bar" }, h("span", {}));
+  const find = h("input", { type: "search", class: "checklist-find", placeholder: "find a milestone…", "aria-label": "find a milestone" });
+  find.addEventListener("input", () => { query = find.value.trim().toLowerCase(); shown = LIST_PAGE; draw(); });
+  const toggle = h("button", { type: "button", class: "link-btn checklist-toggle", onclick: () => { open = !open; shown = LIST_PAGE; draw(); } });
+  const head = h("div", { class: "checklist-head" }, h("span", { class: "checklist-progress" }, summary, bar), find, toggle);
+
+  const row = (it, i, searching) => {
+    const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
+    name.addEventListener("input", () => { it.name = name.value; set(items); });
+    const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
+    done.checked = Boolean(it.done);
+    done.addEventListener("change", () => { it.done = done.checked; set(items); counts(); });
+    return h("div", { class: "check" },
+      done, name,
+      // while searching, the row above may be hidden: moving would jump past what you can see, so it's not offered
+      h("button", { type: "button", class: `ghost${searching ? " checklist-still" : ""}`, title: "move up", "aria-label": `move ${it.name || "milestone"} up`, disabled: i === 0 || searching, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
+      h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
+    );
   };
+
+  const add = h("button", { type: "button", class: "ghost", onclick: () => {
+    items.push({ name: "", done: false });
+    set(items);
+    // the new row is at the end: show the whole list, without the search
+    open = true; query = ""; find.value = ""; shown = Math.max(LIST_PAGE, items.length);
+    draw();
+    list.querySelectorAll('input[type="text"]').item(list.querySelectorAll('input[type="text"]').length - 1)?.focus();
+  } }, "+ add milestone");
+  const tally = h("span", { class: "handle" });
+  const foot = h("div", { class: "check" }, add, tally);
+
+  /** The done counts, without redrawing the rows (so ticking keeps your place). */
+  function counts() {
+    const done = items.filter((x) => x.done).length;
+    tally.textContent = items.length && !long() ? `${done} / ${items.length} done` : "";
+    summary.textContent = `${done.toLocaleString()} of ${items.length.toLocaleString()} done${found === null ? "" : ` · ${found.toLocaleString()} found`}`;
+    bar.firstChild.style.width = `${items.length ? (done / items.length) * 100 : 0}%`;
+  }
+  const long = () => items.length > LONG_LIST;
+
+  function draw() {
+    const searching = Boolean(query);
+    const matches = items.map((it, i) => [it, i]).filter(([it]) => !searching || it.name.toLowerCase().includes(query));
+    const visible = open || searching ? matches.slice(0, shown) : [];
+    const rest = (open || searching ? matches.length : 0) - visible.length;
+    fill(list,
+      ...visible.map(([it, i]) => row(it, i, searching)),
+      searching && !matches.length ? h("p", { class: "checklist-none" }, `no milestone matches “${find.value.trim()}”`) : null,
+      rest > 0 ? h("button", { type: "button", class: "link-btn checklist-more", onclick: () => { shown += LIST_PAGE; draw(); } },
+        rest > LIST_PAGE ? `show ${LIST_PAGE} more (${rest.toLocaleString()} left)` : `show the last ${rest.toLocaleString()}`) : null);
+    toggle.textContent = open ? "fold up" : `show all ${items.length.toLocaleString()}`;
+    toggle.hidden = searching;
+    found = searching ? matches.length : null;
+    counts();
+    fill(wrap, long() ? head : null, list, foot);
+  }
   draw();
   return wrap;
 }
