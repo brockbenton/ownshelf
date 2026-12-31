@@ -87,7 +87,7 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
       return send(res, 200, await search(collection.catalog, url.searchParams.get("q"), env, { language: config.language }));
     }
     if (parts[2] === "covers" && req.method === "GET") {
-      const q = Object.fromEntries(["title", "creator", "year", "id"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, 200)]));
+      const q = Object.fromEntries(["title", "creator", "year", "id", "url"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, k === "url" ? 500 : 200)]));
       return send(res, 200, await findCovers(collection.catalog, q, env));
     }
     // a new option for a select field, e.g. a "to-read" shelf: POST /api/books/fields/shelf/options { option }
@@ -257,12 +257,12 @@ function publicConfig(config, env) {
         subtitleField: c.subtitleField,
         imageField: c.imageField,
         fields: c.fields,
-        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null },
+        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null, hint: chosen.catalog.hint ?? null, about: chosen.catalog.about ?? null },
       };
     }),
     // what the import dialog offers: files to drop, and accounts to fetch
     sources: SOURCES.map((s) => ({
-      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
+      id: s.id, label: s.label, short: s.short ?? s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
     })),
   };

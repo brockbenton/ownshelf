@@ -194,6 +194,9 @@ async function select(id, view = "library") {
     else b.removeAttribute("aria-current");
   }
   $("page-title").textContent = state.collection.label.toLowerCase();
+  const about = aboutLine(state.collection);
+  $("page-about").textContent = about;
+  $("page-about").hidden = !about;
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
@@ -216,13 +219,97 @@ async function loadItems() {
   renderGrid();
 }
 
+// ---------- sorting ----------
+
+// the same choices on every tab, and one choice for all of them (per view);
+// "rating" only shows where the collection has a rating field
+const SORTS = {
+  library: [["newest", "newest first"], ["oldest", "oldest first"], ["title", "A–Z"], ["rating", "highest rated"]],
+  inbox: [["suggested", "suggested"], ["title", "A–Z"]],
+};
+const viewName = () => (state.view === "inbox" ? "inbox" : "library");
+const ratingField = (c) => c.fields.find((f) => f.type === "rating")?.name;
+const sortOptions = () => SORTS[viewName()].filter(([k]) => k !== "rating" || ratingField(state.collection));
+const sortKey = () => `ownshelf-sort:${viewName()}`;
+
+/**
+ * The chosen order for this view, remembered in the browser and shared by
+ * every tab. A tab without that choice (rating, on channels) shows its first,
+ * and the choice stays for the others.
+ */
+function sortChoice() {
+  let saved = null;
+  try { saved = localStorage.getItem(sortKey()); } catch { /* storage off: the default */ }
+  return sortOptions().some(([k]) => k === saved) ? saved : sortOptions()[0][0];
+}
+
+function renderSort() {
+  fill($("sort"), ...sortOptions().map(([k, label]) => h("option", { value: k }, label)));
+  $("sort").value = sortChoice();
+}
+
+// "The Expanse" sorts under E, and "Episode 10" after "Episode 9"; invisible
+// characters (a channel named only a zero-width space) don't count, and a
+// title that's nothing goes last
+const titleKey = (s) => String(s ?? "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim().replace(/^(the|a|an)\s+/i, "");
+const byTitle = (get) => (a, b) => {
+  const [x, y] = [titleKey(get(a)), titleKey(get(b))];
+  return (!x - !y) || x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+};
+
+/**
+ * The library's items in the chosen order. Ties (the same day, or no date, as
+ * with channels from a Takeout, which has none) go A–Z; undated ones go last
+ * whichever way the dates run.
+ */
+function sortItems(items, c) {
+  const title = byTitle((it) => it.data[c.titleField] ?? it.id);
+  const byDate = (dir) => (a, b) => {
+    const [x, y] = [latestDate(a.data, c.fields), latestDate(b.data, c.fields)];
+    return (!x - !y) || dir * x.localeCompare(y) || title(a, b);
+  };
+  switch (sortChoice()) {
+    case "oldest": return [...items].sort(byDate(1));
+    case "title": return [...items].sort(title);
+    case "rating": {
+      const r = ratingField(c);
+      return [...items].sort((a, b) => (Number(b.data[r]) || 0) - (Number(a.data[r]) || 0) || byDate(-1)(a, b));
+    }
+    default: return [...items].sort(byDate(-1));
+  }
+}
+
+// ---------- filtering ----------
+
+// "cafe" finds "Café"; case and accents don't count
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Does the title, or another text (creator, site), match what's typed? At the
+ * start of a word, so "a" finds "Academy of Ideas" and "You Suck At Cooking",
+ * not every name with an a in it. From three letters a title also matches
+ * inside a word ("tube" finds "Techtube"), but the others don't, or "tube"
+ * would find every channel on YouTube.
+ */
+function matcher(typed) {
+  const q = fold(typed.trim());
+  if (!q) return () => true;
+  const start = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRe(q)}`, "u");
+  return (title, ...others) => {
+    const t = fold(title);
+    return start.test(t) || (q.length >= 3 && t.includes(q)) || others.some((o) => start.test(fold(o)));
+  };
+}
+
 function renderGrid() {
   const c = state.collection;
   const q = $("filter").value.trim().toLowerCase();
-  const shown = state.items.filter((it) =>
-    !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q));
+  const match = matcher(q);
+  const shown = sortItems(state.items.filter((it) =>
+    match(it.data[c.titleField], c.subtitleField && it.data[c.subtitleField])), c);
   const empty = q
-    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
+    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `nothing in ${c.label.toLowerCase()} matches “${q}”`)
     : fresh().length
       ? h("li", { class: "empty" }, h("b", {}, "nothing kept yet"),
         `${fresh().length.toLocaleString()} from your import are waiting. `,
@@ -248,7 +335,9 @@ function openSearch() {
   $("search-title").textContent = `add to ${c.label.toLowerCase()}`;
   $("search").value = "";
   $("results").replaceChildren();
-  $("source").textContent = c.catalog ? `searching ${c.catalog.name}` : "";
+  $("source").textContent = c.catalog ? c.catalog.hint ?? `searching ${c.catalog.name}` : "";
+  // catalogs that take a link (YouTube, oEmbed) say so in the box
+  $("search").placeholder = c.catalog?.hint ? `${c.catalog.hint}…` : "title, author or both…";
   $("search").disabled = !c.catalog;
   $("search-dialog").showModal();
   if (c.catalog) $("search").focus();
@@ -262,8 +351,12 @@ async function runSearch() {
   if (!q) return $("results").replaceChildren();
   $("source").textContent = `searching ${c.catalog.name}…`;
   try {
-    const { source, results, corrected, tooShort } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { source, results, corrected, tooShort, hint } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
+    if (hint) {
+      $("source").textContent = hint;
+      return $("results").replaceChildren();
+    }
     if (tooShort) {
       $("source").textContent = `keep typing: ${source} needs ${tooShort} letters`;
       return $("results").replaceChildren();
@@ -321,6 +414,9 @@ function openEditor(item, result) {
   renderNotes();
   disarmDelete();
   $("edit-dialog").showModal();
+  // the dialog is reused, so start each item at its top, not where the last one
+  // was left (after showModal: a closed dialog ignores scrollTop)
+  document.querySelector(".editor-scroll").scrollTop = 0;
   // only start typing in the title when there's no title yet (adding by hand);
   // otherwise focus the dialog, so a stray key doesn't edit anything
   const title = $("editor-fields").querySelector(".field.title input");
@@ -352,6 +448,8 @@ function coverCandidates(e) {
     creator: byFrom("creator"),
     year: byFrom("year"),
     id: e.catalogId ?? byFrom("id") ?? "",
+    // channels and featured links find their art from their link
+    url: byFrom("url"),
   });
   return api("GET", `${c.id}/covers?${params}`);
 }
@@ -452,7 +550,7 @@ function renderFields() {
   $("editor-fields").replaceChildren(...c.fields
     .filter((f) => f.type !== "image" && f.type !== "hidden")
     .map((f) => {
-      const full = ["textarea", "checklist"].includes(f.type) || f.name === c.titleField;
+      const full = ["textarea", "checklist", "url"].includes(f.type) || f.name === c.titleField;
       const label = h("span", { class: "label" }, f.label);
       const cls = ["field", full && "full", f.name === c.titleField && "title"].filter(Boolean).join(" ");
       // stars and checklists are several controls, so a <label> would click the first one
@@ -485,6 +583,17 @@ function input(f, value, set, label) {
     }
     case "rating": return stars(f.max ?? 5, Number(value) || 0, set, label);
     case "checklist": return checklist(Array.isArray(value) ? value.map((x) => ({ ...x })) : [], set);
+    case "url": {
+      // a link the item came from, with a way to open it
+      const el = h("input", { type: "url", spellcheck: "false" });
+      el.value = value ?? "";
+      const open = h("a", { class: "field-open", target: "_blank", rel: "noopener noreferrer" }, "open ↗");
+      label.append(open);
+      const show = () => { const ok = /^https?:\/\/\S+$/.test(el.value.trim()); open.hidden = !ok; if (ok) open.href = el.value.trim(); };
+      show();
+      el.addEventListener("input", () => { set(el.value); show(); });
+      return el;
+    }
     case "date": {
       // a native date input is fiddly to empty, so its label gets a clear link
       const el = h("input", { type: "date" });
@@ -794,7 +903,8 @@ const inGroup = (e, g) => (g === SKIPPED ? e.state === "skipped"
 function filterMatch() {
   const q = $("filter").value.trim().toLowerCase();
   const g = state.inbox.group;
-  return (e) => inGroup(e, g) && (!q || [e.record.title, e.record.creator].join(" ").toLowerCase().includes(q));
+  const match = matcher(q);
+  return (e) => inGroup(e, g) && match(e.record.title, e.record.creator);
 }
 
 /**
@@ -853,6 +963,7 @@ function renderViews() {
   $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
   $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
   $("filter").setAttribute("aria-label", inbox ? "filter the inbox" : "filter by title");
+  renderSort();
 }
 
 function setView(view) {
@@ -929,8 +1040,14 @@ function renderInbox() {
   const match = filterMatch();
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
-  let lined = viewingSkipped();
+  const az = sortChoice() === "title";
+  // A–Z has no "not watched yet" line: that marks a place in the suggested order
+  let lined = viewingSkipped() || az;
   const matching = ib.entries.filter(match);
+  const title = byTitle((e) => e.record.title);
+  // suggested: best first, then newest, then A–Z, as the server orders it (covers warm in that order)
+  const when = (r) => r.finished || r.watched || r.listened || r.started || "";
+  matching.sort(az ? title : (a, b) => b.score - a.score || when(b.record).localeCompare(when(a.record)) || title(a, b));
   for (const e of matching) {
     if (!lined && e.score < LINE) {
       // "not listened to yet" only when it's true of every row below; low scores have other reasons too
@@ -1334,6 +1451,18 @@ function renderCatalogNote() {
 /** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
 const fileSources = () => state.config.sources.filter((s) => !s.account);
 
+/** "a, b or c" */
+const orList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
+
+/**
+ * The line under a collection's name: what adding searches (or takes), and
+ * the exports made for it. The catch-all CSV fits everything, so it's left out.
+ */
+function aboutLine(collection) {
+  const from = state.config.sources.filter((s) => collection.kind && s.kinds.includes(collection.kind)).map((s) => s.short);
+  return [collection.catalog?.about, from.length && `import from ${orList(from)}`].filter(Boolean).join(" · ");
+}
+
 /** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
 const sourcesFor = (collection) => fileSources().filter((s) =>
   !collection || !collection.kind || !s.kinds.length || s.kinds.includes(collection.kind));
@@ -1386,12 +1515,24 @@ function openImport() {
   into.onchange = tiles;
   tiles();
   importStatus("");
+  $("import-notice").hidden = true;
   $("import-dialog").showModal();
 }
 
+/** Progress ("importing…") in the dialog's footer; starting one clears the last result. */
 function importStatus(text, error = false) {
   $("import-status").textContent = text;
   $("import-status").className = `status${error ? " error" : ""}`;
+  if (text) $("import-notice").hidden = true;
+}
+
+/** A result to read, at the top of the dialog: nothing new, or a problem. */
+function importNotice(title, text, error = false) {
+  importStatus("");
+  $("import-notice-title").textContent = title;
+  $("import-notice-text").textContent = text;
+  $("import-notice").classList.toggle("error", error);
+  $("import-notice").hidden = false;
 }
 
 /** `chosen`: the collection a tile picked the file for; otherwise the dialog's "put it in". */
@@ -1417,9 +1558,9 @@ async function importFile(file, chosen) {
 }
 
 /** Show a problem in the import dialog, opening it if it isn't. */
-function importProblem(text) {
+function importProblem(text, title = "couldn't import that") {
   if (!$("import-dialog").open) openImport();
-  importStatus(text, true);
+  importNotice(title, text, true);
 }
 
 async function sendImport(body) {
@@ -1432,7 +1573,7 @@ async function sendImport(body) {
     // a plain CSV could be anything, so ask where it goes, and send it again once picked
     if (/--into/.test(err.message) && body.file) {
       pendingImport = body;
-      return importProblem(`${body.name} could belong anywhere: pick a collection to put it in`);
+      return importProblem(`${body.name} could belong anywhere: pick a collection in "put it in", and it goes there.`, "where should it go?");
     }
     return importProblem(err.message);
   }
@@ -1448,7 +1589,16 @@ async function sendImport(body) {
   }), ...(r.notes ?? [])].join(". ");
   if (!all.some((x) => x.added || x.waiting)) {
     if (!$("import-dialog").open) openImport();
-    return importStatus(summary);
+    // nothing went to the inbox, so say why, plainly, where it can't be missed
+    const n = (x) => x.toLocaleString();
+    const file = body.name ?? "it";
+    const skipped = all.reduce((t, x) => t + (x.skippedBefore ?? 0), 0);
+    const already = all.filter((x) => x.already).map((x) => `${n(x.already)} in your ${x.label.toLowerCase()}`);
+    const lead = !already.length && !skipped ? `${file} had nothing to import.`
+      : !skipped ? `everything in ${file} is already there: ${already.join(", ")}.`
+      : `nothing in ${file} is new: ${[...already, `${n(skipped)} you skipped before (under "skipped" in the inbox)`].join(", ")}.`;
+    const text = [lead, ...(r.notes ?? [])].join(" ");
+    return importNotice("nothing new to add", text);
   }
   if ($("import-dialog").open) $("import-dialog").close();
   await select(r.collection, "inbox");
@@ -1499,6 +1649,11 @@ renderThemeButton();
 // ---------- wiring ----------
 
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
+$("sort").addEventListener("change", () => {
+  try { localStorage.setItem(sortKey(), $("sort").value); } catch { /* not remembered, still sorted */ }
+  if (state.view === "inbox") renderInbox();
+  else renderGrid();
+});
 $("add").addEventListener("click", openSearch);
 $("import").addEventListener("click", startImport);
 // only the file a tile asked for goes where that tile said; a cancelled

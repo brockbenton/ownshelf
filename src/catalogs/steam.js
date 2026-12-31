@@ -7,6 +7,8 @@ const CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps"
 export const steam = {
   ready: () => true,
   missing: null,
+  // what adding searches, for the line under the collection's name
+  about: "search the Steam store",
 
   async search(q) {
     const data = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(q)}&cc=us&l=en`);

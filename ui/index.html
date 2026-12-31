@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ownshelf-token" content="__OWNSHELF_TOKEN__">
+  <!-- covers load from catalogs' image hosts; some (YouTube's) refuse a localhost referrer -->
+  <meta name="referrer" content="no-referrer">
   <title>ownshelf</title>
   <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
@@ -37,6 +39,10 @@
           <input id="filter" type="search" placeholder="filter by title…" autocomplete="off" aria-label="Filter by title">
           <kbd>/</kbd>
         </label>
+        <label class="sort-field" id="sort-field" title="sort">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>
+          <select class="sort-select" id="sort" aria-label="Sort"></select>
+        </label>
         <button class="ghost" id="import" type="button" title="import an export or an account">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14"/></svg>
           import
@@ -46,6 +52,8 @@
           add
         </button>
       </div>
+      <!-- what adding searches and which exports it takes, under the title and actions -->
+      <p class="page-about" id="page-about" hidden></p>
     </div>
     <div class="callout" id="catalog-note" role="note" hidden></div>
     <ul class="grid" id="grid"></ul>
@@ -85,6 +93,11 @@
       <button class="ghost close" value="close" aria-label="Close"><kbd>esc</kbd></button>
     </form>
     <div class="import-body">
+      <!-- what the last import found when nothing went to the inbox, or what went wrong -->
+      <div class="import-notice" id="import-notice" role="status" hidden>
+        <b id="import-notice-title"></b>
+        <p id="import-notice-text"></p>
+      </div>
       <label class="drop" id="drop">
         <input type="file" id="import-file" hidden>
         <b>drop an export here, or choose a file</b>

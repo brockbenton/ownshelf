@@ -11,10 +11,14 @@ permalink: /library/watching/
 {%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status == "watching" %}{% if x.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set watchingNow = (_d | sort(true, false, "started")).concat(_u) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status != "watching" %}{% if x.finished %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set seen = (_d | sort(true, false, "finished")).concat(_u) -%}
 {%- set shows = watchingNow.concat(seen) -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (videos or []) %}{% if x.added %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set featured = (_d | sort(true, false, "added")).concat(_u) -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (channels or []) %}{% if x.followed %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set channels = (_d | sort(true, false, "followed")).concat(_u) -%}
 {%- set years = [] -%}
 {%- for f in films %}{% set y = (f.watched or "") | string %}{% set y = y.slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
 
 <div class="os-room">
+{{ os.featured(featured) }}
+
 {% if shows.length %}
 <section>
   <h2>shows <span class="os-count">{{ shows.length }}</span></h2>
@@ -22,6 +26,17 @@ permalink: /library/watching/
     {% for s in shows %}
     {{ os.poster(s.poster, s.title, s.title + (" (" + s.year + ")" if s.year else ""),
                  "watching" if s.status == "watching" else (os.date(s.finished) if s.finished else ""), s.status == "watching") }}
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if channels.length %}
+<section>
+  <h2>channels <span class="os-count">{{ channels.length }}</span></h2>
+  <ul class="os-posters os-avatars">
+    {% for c in channels %}
+    {{ os.channel(c.avatar, c.title, c.url) }}
     {% endfor %}
   </ul>
 </section>
@@ -40,5 +55,5 @@ permalink: /library/watching/
 </section>
 {% endfor %}
 
-{% if not (films.length or shows.length) %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film or a show.</p>{% endif %}
+{% if not (films.length or shows.length or channels.length or featured.length) %}<p class="os-empty">nothing logged yet. run <code>npx ownshelf</code> to add a film, a show or a channel.</p>{% endif %}
 </div>

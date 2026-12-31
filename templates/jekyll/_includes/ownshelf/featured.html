@@ -1,0 +1,21 @@
+{%- comment -%} Featured links, given as items=…: 16:9 thumbnails that open the video or track. Hidden when empty. {%- endcomment -%}
+{% assign n_featured = include.items | size %}
+{% if n_featured > 0 %}
+<section>
+  <h2>featured <span class="os-count">{{ n_featured }}</span></h2>
+  <ul class="os-featured">
+    {% for v in include.items %}
+    <li class="os-feature">
+      <a class="os-feature-link" href="{{ v.url | escape }}">
+        <span class="os-feature-art">
+          {% if v.thumbnail and v.thumbnail != "" %}<img src="{{ v.thumbnail | relative_url | escape }}" alt="" loading="lazy">{% else %}<span class="os-feature-none">{{ v.provider | escape }}</span>{% endif %}
+        </span>
+        <span class="os-feature-title">{{ v.title | escape }}</span>
+      </a>
+      {% if v.creator and v.creator != "" %}<span class="os-feature-by">{{ v.creator | escape }}</span>{% endif %}
+      {% if v.notes and v.notes != "" %}<p class="os-feature-note">{{ v.notes | markdownify | strip_html | truncatewords: 40 }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

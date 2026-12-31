@@ -3,8 +3,8 @@ import { getCollection } from "astro:content";
 
 export const url = (p: string) => import.meta.env.BASE_URL.replace(/\/$/, "") + p;
 
-// Films, shows, albums, podcasts and games live in src/data; any file may not exist yet.
-const data = import.meta.glob<any[]>("/src/data/{films,tv,albums,podcasts,games}.json", { eager: true, import: "default" });
+// Films, shows, albums, podcasts, games, channels and featured links live in src/data; any file may not exist yet.
+const data = import.meta.glob<any[]>("/src/data/{films,tv,albums,podcasts,games,channels,videos}.json", { eager: true, import: "default" });
 const file = (name: string): any[] => data[`/src/data/${name}.json`] ?? [];
 
 /** Newest first by a date, anything undated last. */
@@ -21,6 +21,15 @@ export const shows = [
 export const albums = newest(file("albums"), (a) => a.listened);
 export const podcasts = newest(file("podcasts"), (p) => p.started);
 export const games = file("games");
+export const channels = newest(file("channels"), (c) => c.followed);
+// featured links, in watching
+export const featuredVideos = newest(file("videos"), (v) => v.added);
+
+/** Markdown as a short plain line: links keep their words, marks go. */
+export function plain(md: string, max = 240): string {
+  const text = String(md ?? "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>~]+/g, "").replace(/\s+/g, " ").trim();
+  return text.length > max ? text.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : text;
+}
 
 export const books = () => getCollection("books");
 

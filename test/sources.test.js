@@ -82,7 +82,12 @@ test("sources: a kind picks its collection by catalog, --into overrides it", () 
   assert.equal(chooseCollection(config, "games").id, "games");
   assert.equal(chooseCollection(config, "podcasts").id, "podcasts");
   assert.equal(chooseCollection(config, "films", "tv").id, "tv");
-  assert.throws(() => chooseCollection(config, "channels"), /--into/);
+  assert.equal(chooseCollection(config, "channels").id, "channels");
+  // a site from before channels has none to put them in
+  const older = normalize({ collections: structuredClone(STARTER).collections.filter((c) => c.id !== "channels") }, "/tmp/site");
+  // so it says to add one, instead of offering to put channels anywhere
+  assert.throws(() => chooseCollection(older, "channels"), /no channels collection/);
+  assert.equal(chooseCollection(older, "channels", "films").id, "films"); // --into still overrides
   assert.throws(() => chooseCollection(config, "any"), /--into/);
 });
 

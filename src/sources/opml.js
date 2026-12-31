@@ -81,6 +81,7 @@ function shows(text) {
 export const opml = {
   id: "opml",
   label: "Podcast app (OPML)",
+  short: "a podcast app",
   kinds: ["podcasts"],
   export: "your podcast app's settings → Export OPML (Overcast: Account → All data)",
   groups: ["subscribed", "played", "no longer subscribed"],

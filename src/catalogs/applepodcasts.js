@@ -6,6 +6,8 @@ export const big = (url) => url?.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/, "/1200x
 export const applepodcasts = {
   ready: () => true,
   missing: null,
+  // what adding searches, for the line under the collection's name
+  about: "search Apple Podcasts",
 
   async search(q) {
     const params = new URLSearchParams({ term: q, media: "podcast", entity: "podcast", limit: "20" });
