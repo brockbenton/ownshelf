@@ -270,3 +270,12 @@ test("inbox: an empty pick left over after adding the shelf keeps the book's own
   assert.equal(r.ok, true);
   assert.equal((await new Store(books).get(r.id)).data.shelf, "to-read"); // not the default, currently-reading
 });
+
+test("inbox: picking no shelf keeps the book with the shelf left blank, not the default", async () => {
+  const { config, file, books } = await site();
+  await runImport({ config, file });
+  const toRead = (await listInbox(config, books)).find((e) => e.record.status === "to-read");
+  const [r] = await keep({ config, collection: books, keys: [toRead.key], overrides: { [toRead.key]: { status: null } }, covers: false });
+  assert.equal(r.ok, true);
+  assert.equal((await new Store(books).get(r.id)).data.shelf, undefined);
+});

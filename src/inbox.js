@@ -75,12 +75,12 @@ export function picksFor(collection, rec) {
   return picks;
 }
 
-/** Field overrides from triage, with "status" meaning the collection's status-like select. */
+/** Field overrides from triage, with "status" meaning the collection's status-like select, and null for none. */
 function fieldOverrides(collection, override = {}) {
   const out = {};
   for (const [k, v] of Object.entries(override ?? {})) {
-    // "" is "nothing picked": the record's own value stands, not the default
-    if (typeof v !== "string" || !v) continue;
+    // "" is "nothing picked": the record's own value stands, not the default; null is "no status", left blank
+    if (v !== null && (typeof v !== "string" || !v)) continue;
     const name = collection.fields.some((f) => f.name === k) ? k : k === "status" ? statusField(collection)?.name : null;
     if (name) out[name] = v;
   }

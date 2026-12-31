@@ -76,12 +76,13 @@ export function blockedFor(collection, rec) {
 
 /**
  * Map a record onto a collection's fields. `override` holds field values
- * chosen by hand (in triage), which win. Returns { values, body } or { skip }.
+ * chosen by hand (in triage), which win (null leaves a field blank). Returns { values, body } or { skip }.
  */
 export function toValues(collection, rec, override = {}) {
   const values = {};
   for (const f of collection.fields) {
     if (f.type === "image" || f.type === "checklist") continue;
+    if (Object.hasOwn(override, f.name) && override[f.name] === null) continue; // left blank by hand: no default either
     let x = Object.hasOwn(override, f.name) ? override[f.name] : rawValue(f, rec);
     if (!present(x) && f.default !== undefined && f.default !== "today") x = f.default;
     if (!present(x)) continue;

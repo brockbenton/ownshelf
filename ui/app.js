@@ -1180,6 +1180,7 @@ function updateInboxBar() {
 }
 
 const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
+const NO_VALUE = "\u0001none"; // the "no status" item: kept with the field left blank (sent as null)
 
 /** shelf → shelves, status → statuses, list → lists */
 const plural = (w) => (/f$/.test(w) ? w.slice(0, -1) + "ves" : /(s|x|ch|sh)$/.test(w) ? w + "es" : w + "s");
@@ -1202,6 +1203,7 @@ function pickMenu(p, attrs, values = [p.value]) {
   return h("select", attrs,
     h("option", { value: "" }, `choose a ${p.field}…`),
     options.map((o) => h("option", { value: o }, optionName(o))),
+    h("option", { value: NO_VALUE }, `no ${p.field}`),
     h("hr"),
     values.filter((v) => v && !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
     h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
@@ -1314,7 +1316,8 @@ async function keepSelected() {
     for (let i = 0; i < keys.length && c === state.collection; i += STEP) {
       inboxMessage(`keeping ${keys.length.toLocaleString()}… ${i ? `${i.toLocaleString()} done` : ""}`.trim());
       const part = keys.slice(i, i + STEP);
-      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, ib.picks.get(k)]));
+      const sent = (picks) => Object.fromEntries(Object.entries(picks).map(([f, v]) => [f, v === NO_VALUE ? null : v]));
+      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, sent(ib.picks.get(k))]));
       const results = await api("POST", `${c.id}/inbox/keep`, { keys: part, overrides });
       const ok = new Set(results.filter((r) => r.ok).map((r) => r.key));
       for (const r of results) if (!r.ok) ib.errors.set(r.key, r.error);
