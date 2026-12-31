@@ -122,8 +122,8 @@ async function select(id, view = "library") {
     else b.removeAttribute("aria-current");
   }
   $("page-title").textContent = state.collection.label.toLowerCase();
-  const about = state.collection.catalog?.about;
-  $("page-about").textContent = about ?? "";
+  const about = aboutLine(state.collection);
+  $("page-about").textContent = about;
   $("page-about").hidden = !about;
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
@@ -1286,6 +1286,18 @@ function renderCatalogNote() {
 
 /** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
 const fileSources = () => state.config.sources.filter((s) => !s.account);
+
+/** "a, b or c" */
+const orList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
+
+/**
+ * The line under a collection's name: what adding searches (or takes), and
+ * the exports made for it. The catch-all CSV fits everything, so it's left out.
+ */
+function aboutLine(collection) {
+  const from = state.config.sources.filter((s) => collection.kind && s.kinds.includes(collection.kind)).map((s) => s.short);
+  return [collection.catalog?.about, from.length && `import from ${orList(from)}`].filter(Boolean).join(" · ");
+}
 
 /** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
 const sourcesFor = (collection) => fileSources().filter((s) =>

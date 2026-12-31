@@ -176,11 +176,23 @@ test("server: a new shelf is added to the config, and books on it no longer need
   assert.equal((await api("POST", "books/fields/shelf/options", {})).status, 400);
 });
 
-test("server: link catalogs say what they take, for the line under the collection's name", async () => {
-  const { collections } = await (await api("GET", "config")).json();
-  const about = (id) => collections.find((c) => c.id === id).catalog.about;
-  assert.match(about("channels"), /YouTube, Rumble, Odysee, BitChute, Nebula, Twitch, Kick, PeerTube/);
-  assert.match(about("videos"), /YouTube and Vimeo videos, SoundCloud/);
-  // catalogs that search need no such line
-  assert.equal(about("books"), null);
+test("server: every catalog says what adding searches, and sources have short names, for the line under a collection's name", async () => {
+  const { collections, sources } = await (await api("GET", "config")).json();
+  const about = Object.fromEntries(collections.map((c) => [c.id, c.catalog.about]));
+  assert.deepEqual(about, {
+    books: "search Open Library",
+    films: "search TMDB",
+    tv: "search TMDB",
+    albums: "search MusicBrainz",
+    podcasts: "search Apple Podcasts",
+    // no IGDB keys here, so games search Steam
+    games: "search the Steam store",
+    channels: "paste a channel from YouTube, Rumble, Odysee, BitChute, Nebula, Twitch, Kick, PeerTube and more",
+    videos: "paste a YouTube or Vimeo video, or a SoundCloud track or set",
+  });
+  const short = Object.fromEntries(sources.map((s) => [s.id, s.short]));
+  assert.equal(short.goodreads, "Goodreads");
+  assert.equal(short["apple-music"], "Apple Music");
+  assert.equal(short.opml, "a podcast app");
+  assert.equal(short.youtube, "a YouTube Takeout");
 });

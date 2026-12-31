@@ -89,6 +89,7 @@ function records(rows, watched) {
 export const youtube = {
   id: "youtube",
   label: "YouTube subscriptions (Takeout)",
+  short: "a YouTube Takeout",
   kinds: ["channels"],
   export: "takeout.google.com → YouTube and YouTube Music → subscriptions (add history to rank the channels you watch)",
   groups: ["watched", "not watched"],

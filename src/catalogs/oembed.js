@@ -102,7 +102,7 @@ export const oembed = {
   missing: null,
   hint: HINT,
   // what it takes, shown under the collection's name
-  about: "YouTube and Vimeo videos, SoundCloud tracks and sets",
+  about: "paste a YouTube or Vimeo video, or a SoundCloud track or set",
   accepts: (q) => parseLink(q) !== null,
 
   async search(q) {

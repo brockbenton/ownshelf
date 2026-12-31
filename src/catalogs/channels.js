@@ -160,7 +160,7 @@ export const channels = {
   missing: null,
   hint: "paste a channel link: YouTube, Rumble, Odysee, Twitch, Nebula…",
   // what it takes, shown under the collection's name
-  about: "YouTube, Rumble, Odysee, BitChute, Nebula, Twitch, Kick, PeerTube and more",
+  about: "paste a channel from YouTube, Rumble, Odysee, BitChute, Nebula, Twitch, Kick, PeerTube and more",
   accepts: (q) => parseChannel(q) !== null,
 
   async search(q) {
