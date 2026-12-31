@@ -108,13 +108,13 @@ test("steam: owned games become records, with achievements for games played over
   assert.deepEqual(lantern.signals, { playtimeHours: 45.2, lastPlayed: "2024-12-24", achievements: { done: 9, total: 10 } });
   assert.equal(lantern.achievements.length, 10);
   assert.deepEqual(lantern.achievements[9], { name: "Long Night", done: false });
-  // 90% of achievements: finished; played in the past 60 days: playing; otherwise triage asks
+  // 90% of achievements: finished; played in the past 60 days: playing; never played: backlog; otherwise triage asks
   assert.deepEqual(records.map((r) => [r.title, r.status, Boolean(r.askStatus)]), [
     ["Lantern Keep", "finished", false],
     ["Orchard of Gears", "playing", false],
     ["Tidewater Rally", "", true],
     ["Paper Comet", "", true],
-    ["Quiet Harbor", "", true],
+    ["Quiet Harbor", "backlog", false],
   ]);
   // no achievements is "none", not an error
   assert.equal(by["Tidewater Rally"].signals.achievements, undefined);
@@ -164,7 +164,8 @@ test("steam: import to the inbox asks for a status Steam can't tell, and keeps a
 
     const inbox = Object.fromEntries((await listInbox(config, games)).map((e) => [e.record.title, e]));
     // no status from Steam: a pick with nothing chosen
-    assert.deepEqual(inbox["Tidewater Rally"].picks, [{ field: "status", value: "", fit: "", options: ["playing", "finished"] }]);
+    assert.deepEqual(inbox["Tidewater Rally"].picks, [{ field: "status", value: "", fit: "", options: ["playing", "finished", "backlog"] }]);
+    assert.equal(inbox["Quiet Harbor"].shelf.value, "backlog");
     assert.equal(inbox["Tidewater Rally"].milestones, undefined);
     assert.deepEqual(inbox["Lantern Keep"].picks, []);
     assert.equal(inbox["Lantern Keep"].shelf.value, "finished");

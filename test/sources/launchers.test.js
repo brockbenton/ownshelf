@@ -69,9 +69,12 @@ test("gog galaxy: platforms, playtime, last played, rating, finished tag; one re
   // two developers, joined; played in the past 60 days
   assert.equal(by["Signal Drift"].creator, "Low Orbit, Moth & Co.");
   assert.equal(by["Signal Drift"].status, "playing");
-  // nothing to go on: triage asks
-  assert.equal(by["Velvet Orbit"].status, "");
-  assert.equal(by["Velvet Orbit"].askStatus, true);
+  // owned, never started: the backlog
+  assert.equal(by["Velvet Orbit"].status, "backlog");
+  assert.equal(by["Velvet Orbit"].askStatus, undefined);
+  // played, but not lately: finished or put down? triage asks
+  assert.equal(by["Hidden Moss"].status, "");
+  assert.equal(by["Hidden Moss"].askStatus, true);
   assert.deepEqual(by["Hidden Moss"].groups, ["GOG", "hidden in Galaxy"]);
 
   const s = Object.fromEntries(records.map((r) => [r.title, scoreRecord(source, r)]));
@@ -103,7 +106,8 @@ test("launchers: both land in the games inbox, and a re-import finds the same en
     const again = await runImport({ config, buf: await bytes("gameDB.csv"), name: "gameDB.csv" });
     assert.deepEqual([again.added, again.waiting], [0, 4]);
     const inbox = Object.fromEntries((await listInbox(config, games)).map((e) => [e.record.title, e]));
-    assert.deepEqual(inbox["Velvet Orbit"].picks.map((p) => [p.field, p.fit]), [["status", ""]]);
+    assert.deepEqual(inbox["Hidden Moss"].picks.map((p) => [p.field, p.fit]), [["status", ""]]);
+    assert.equal(inbox["Velvet Orbit"].shelf.value, "backlog");
     assert.equal(inbox["Ember Lighthouse"].shelf.value, "finished");
   } finally {
     await rm(root, { recursive: true, force: true });

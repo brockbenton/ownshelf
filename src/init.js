@@ -117,7 +117,7 @@ export const STARTER = {
         { name: "developer", from: "creator" },
         { name: "year", label: "released", from: "year" },
         { name: "description", type: "textarea" },
-        { name: "status", type: "select", options: ["playing", "finished"], default: "playing" },
+        { name: "status", type: "select", options: ["playing", "finished", "backlog"], default: "playing" },
         { name: "started", type: "date", default: "today" },
         { name: "finished", type: "date" },
         { name: "rating", type: "rating", max: 5 },

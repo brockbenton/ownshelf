@@ -77,7 +77,8 @@ export function toRecord(g, ach, now = Date.now()) {
   const minutes = Number(g.playtime_forever) || 0;
   const last = Number(g.rtime_last_played) > 0 ? g.rtime_last_played * 1000 : 0;
   const share = ach?.total ? ach.done / ach.total : 0;
-  const status = share >= 0.9 ? "finished" : last && now - last <= 60 * DAY ? "playing" : "";
+  // owned but never started: the backlog
+  const status = share >= 0.9 ? "finished" : last && now - last <= 60 * DAY ? "playing" : !minutes ? "backlog" : "";
   return {
     kind: "games",
     source: "steam",

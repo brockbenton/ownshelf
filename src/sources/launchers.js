@@ -177,6 +177,7 @@ export const gogGalaxy = {
       if (r.status) continue;
       const last = r.signals.lastPlayed ? Date.parse(r.signals.lastPlayed) : 0;
       if (last && now - last <= 60 * DAY) r.status = "playing";
+      else if (r.signals.minutes === 0) r.status = "backlog"; // owned, never started
       else r.askStatus = true;
     }
     return records;
