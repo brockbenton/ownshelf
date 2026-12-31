@@ -406,7 +406,7 @@ function input(f, value, set, label) {
     case "select": {
       // keep a value the file already has even if it isn't one of the options
       const extra = value && !f.options.includes(value) ? [value] : [];
-      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
+      const el = h("select", {}, h("option", { value: "" }, `no ${(f.label || f.name).toLowerCase()}`), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
       el.value = value ?? "";
       el.addEventListener("change", () => set(el.value));
       return el;
@@ -458,13 +458,22 @@ function checklist(items, set) {
   let query = "";
   let found = null; // how many match the search, while there is one
 
-  // only for long lists: progress, a search box, and show all / fold up
+  // only for long lists: progress, a search box, and show all / hide list
   const summary = h("span", { class: "checklist-sum" });
   const bar = h("span", { class: "checklist-bar" }, h("span", {}));
   const find = h("input", { type: "search", class: "checklist-find", placeholder: "find a milestone…", "aria-label": "find a milestone" });
   find.addEventListener("input", () => { query = find.value.trim().toLowerCase(); shown = LIST_PAGE; draw(); });
-  const toggle = h("button", { type: "button", class: "link-btn checklist-toggle", onclick: () => { open = !open; shown = LIST_PAGE; draw(); } });
+  // both labels sit in one cell, so the button keeps the width of the longer one and the bar beside it never jumps
+  const showAll = h("span", {}, `show all ${items.length.toLocaleString()}`);
+  const hide = h("span", {}, "hide list");
+  const toggle = h("button", { type: "button", class: "ghost checklist-toggle", onclick: () => { open = !open; shown = LIST_PAGE; draw(); } }, showAll, hide);
   const head = h("div", { class: "checklist-head" }, h("span", { class: "checklist-progress" }, summary, bar), find, toggle);
+
+  const move = (i, by, word, glyph, searching) => h("button", {
+    type: "button", class: `ghost checklist-move${searching ? " checklist-still" : ""}`, title: `move ${word}`,
+    "aria-label": `move ${items[i].name || "milestone"} ${word}`, disabled: searching || !items[i + by],
+    onclick: () => { [items[i + by], items[i]] = [items[i], items[i + by]]; set(items); draw(); },
+  }, glyph);
 
   const row = (it, i, searching) => {
     const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
@@ -474,8 +483,9 @@ function checklist(items, set) {
     done.addEventListener("change", () => { it.done = done.checked; set(items); counts(); });
     return h("div", { class: "check" },
       done, name,
-      // while searching, the row above may be hidden: moving would jump past what you can see, so it's not offered
-      h("button", { type: "button", class: `ghost${searching ? " checklist-still" : ""}`, title: "move up", "aria-label": `move ${it.name || "milestone"} up`, disabled: i === 0 || searching, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
+      // while searching, the neighbouring rows may be hidden: moving would jump past what you can see, so it's not offered
+      move(i, -1, "up", "↑", searching),
+      move(i, 1, "down", "↓", searching),
       h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
     );
   };
@@ -510,8 +520,11 @@ function checklist(items, set) {
       searching && !matches.length ? h("p", { class: "checklist-none" }, `no milestone matches “${find.value.trim()}”`) : null,
       rest > 0 ? h("button", { type: "button", class: "link-btn checklist-more", onclick: () => { shown += LIST_PAGE; draw(); } },
         rest > LIST_PAGE ? `show ${LIST_PAGE} more (${rest.toLocaleString()} left)` : `show the last ${rest.toLocaleString()}`) : null);
-    toggle.textContent = open ? "fold up" : `show all ${items.length.toLocaleString()}`;
-    toggle.hidden = searching;
+    showAll.textContent = `show all ${items.length.toLocaleString()}`;
+    showAll.style.visibility = open ? "hidden" : "";
+    hide.style.visibility = open ? "" : "hidden";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.style.visibility = searching ? "hidden" : ""; // keeps its space, so the bar doesn't stretch while searching
     found = searching ? matches.length : null;
     counts();
     fill(wrap, long() ? head : null, list, foot);
