@@ -25,9 +25,9 @@ usage
                                                      Spotify, Apple Music, Audible via Libation, a Kindle
                                                      file from the admin's bookmarklet, a YouTube Takeout,
                                                      any CSV) or an account (listenbrainz --user <name>,
-                                                     steam); it lands in the
-                                                     admin's inbox to keep or skip. listenbrainz --boost adds
-                                                     play counts to albums already in the inbox
+                                                     steam); it lands in the admin's inbox to keep or skip.
+                                                     listenbrainz --boost adds play counts to albums already
+                                                     in the inbox
                                                      --direct writes straight to the collection instead
 
 options
