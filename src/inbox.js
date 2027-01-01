@@ -102,7 +102,7 @@ export async function listInbox(config, collection) {
   let entries = await read(inboxFile(config, collection));
   const library = await libraryIndex(collection);
   // books added since they were imported (by hand, or from another export) have no business here
-  const stale = new Set(entries.filter((e) => e.state === "new" && !appends(collection, e.record) && library.has(e.record)).map((e) => e.key));
+  const stale = new Set(entries.filter((e) => e.state === "new" && !appends(collection, e.record) && library.same(e.record)).map((e) => e.key));
   if (stale.size) {
     entries = await change(config, collection, (all) => {
       const left = all.filter((e) => !stale.has(e.key));
@@ -119,7 +119,12 @@ export async function listInbox(config, collection) {
       // adds notes to a book you have: one line saying so, and nothing to pick
       const item = library.find(e.record)?.item;
       const { into, ...rest } = e;
-      if (item) return { ...rest, into: { title: item.data[collection.titleField] }, reasons: [appendReason(e.record)], picks: [] };
+      if (item) {
+        const title = item.data[collection.titleField];
+        // say which book, when it isn't plain from the row ("Field Notes" for "Field Notes: A Year Outside")
+        const reason = norm(title) === norm(e.record.title) ? appendReason(e.record) : `${appendReason(e.record)} of "${title}"`;
+        return { ...rest, into: { title }, reasons: [reason], picks: [] };
+      }
       e = rest;
     }
     const blocked = blockedFor(collection, e.record);
@@ -245,9 +250,9 @@ function keepBoost(old, rec) {
  * the notes stay as they were.
  */
 export function withSection(body, section) {
-  section = String(section ?? "").trim();
+  section = String(section ?? "").replace(/\r\n?/g, "\n").trim();
   const heading = section.match(/^##\s+(.+)$/m)?.[1].trim().toLowerCase();
-  const text = String(body ?? "").replace(/\s+$/, "");
+  const text = String(body ?? "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
   const lines = text ? text.split("\n") : [];
   const isHeading = (l) => /^##\s+/.test(l) && l.replace(/^##\s+/, "").trim().toLowerCase() === heading;
   const start = heading ? lines.findIndex(isHeading) : -1;
@@ -260,13 +265,15 @@ export function withSection(body, section) {
   return [before, section, after].filter(Boolean).join("\n\n") + "\n";
 }
 
-const sameNotes = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
+// line endings aside: a file checked out with Windows ones holds the same notes
+const lf = (s) => String(s ?? "").replace(/\r\n?/g, "\n").trim();
+export const sameNotes = (a, b) => lf(a) === lf(b);
 
 /**
  * A record that adds to a book you have (`mode: "append-notes"`, like Kindle
  * highlights) rather than being one, in a collection that keeps notes.
  */
-const appends = (collection, rec) => rec.mode === "append-notes" && Boolean(collection.body) && Boolean(rec.notes);
+export const appends = (collection, rec) => rec.mode === "append-notes" && Boolean(collection.body) && Boolean(rec.notes);
 
 /**
  * Put records in the inbox. Returns counts: added (new entries), suggested
@@ -384,6 +391,7 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   const results = new Map();
   // a book's row brings its waiting highlights; they're answered for under the book's key
   const all = withFolded(collection, entries, keys);
+  const asked = new Set(keys);
   const gone = new Set(); // keys to take out of the inbox
   const todo = [];
   const notes = []; // entries that add notes to a book, once the books are in
@@ -401,6 +409,8 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
       notes.push({ key, entry });
       continue;
     }
+    // highlights that came with their book's row wait for the book: never a book of their own
+    if (!asked.has(key)) continue;
     if (library.has(entry.record)) {
       results.set(key, { key, ok: false, title, error: "already in your library" });
       gone.add(key);

@@ -76,11 +76,15 @@ export function looseDate(s) {
   return "";
 }
 
-/** Progress as a fraction from 0 to 1: "0.4", "40", "40%". */
+/**
+ * Progress as a fraction from 0 to 1. A whole number or "%" is a percent
+ * ("1" is 1%, not all of it); only a decimal up to 1 ("0.4") is a fraction.
+ */
 function fraction(s) {
   const n = number(s);
   if (n === undefined || n <= 0) return 0;
-  return n > 1 ? Math.min(1, n / 100) : n;
+  const fractional = !/%/.test(s) && n <= 1 && /[.,]/.test(String(s));
+  return fractional ? n : Math.min(1, n / 100);
 }
 
 export const audible = {
@@ -135,7 +139,9 @@ export const audible = {
         sourceId: asin || `${title.toLowerCase()}|${get(r, "author").toLowerCase()}`,
         title,
         creator: get(r, "author").trim(),
-        year: year(get(r, "published")),
+        // the audiobook's release, not the book's (Dune came out in 1965, its audiobook in 2007):
+        // no year, so it matches the Dune you have; the release stays in signals
+        year: "",
         rating: rating > 0 ? Math.min(5, rating) : undefined,
         status,
         shelf: status,
@@ -144,6 +150,7 @@ export const audible = {
         signals: {
           progress,
           ...(added && { added }),
+          ...(year(get(r, "published")) && { released: year(get(r, "published")) }),
           ...(plus && { plus: true }),
           ...(podcast && { podcast: true }),
           ...(number(get(r, "minutes")) > 0 && { minutes: number(get(r, "minutes")) }),

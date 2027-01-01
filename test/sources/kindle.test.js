@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp } from "node:fs/promises";
+import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { normalize } from "../../src/config.js";
 import { STARTER } from "../../src/init.js";
 import { Store } from "../../src/store.js";
 import { runImport } from "../../src/import/index.js";
-import { listInbox, keep, setState, inboxCounts, withSection } from "../../src/inbox.js";
+import { listInbox, keep, setState, inboxCounts, withSection, sameNotes, inboxFile } from "../../src/inbox.js";
 
 const fixturePath = (name) => fileURLToPath(new URL(`../fixtures/kindle/${name}`, import.meta.url));
 const fixture = (name) => readFile(fixturePath(name));
@@ -114,7 +114,8 @@ test("kindle highlights: for books you have, the inbox offers to add them to you
   assert.deepEqual(saltEntry.picks, []);
   assert.equal(saltEntry.shelf, undefined);
   assert.deepEqual(by["kindle-highlights:B0KEXAMPL7"].into, { title: "Field Notes" });
-  assert.deepEqual(by["kindle-highlights:B0KEXAMPL7"].reasons, ["add 1 highlight to your notes"]);
+  // matched by its title without the subtitle, so the row says which book
+  assert.deepEqual(by["kindle-highlights:B0KEXAMPL7"].reasons, ['add 1 highlight to your notes of "Field Notes"']);
 
   const results = await keep({ config, collection: books, keys: ["kindle-highlights:B0KEXAMPL1", "kindle-highlights:B0KEXAMPL7"], covers: false });
   assert.deepEqual(results.map((x) => [x.ok, x.added]), [[true, "notes"], [true, "notes"]]);
@@ -204,6 +205,64 @@ test("inbox: a book added since it was imported leaves the inbox; its highlights
   ]);
   // and it's gone from the file, not just hidden
   assert.equal((await inboxCounts(config)).books.new, entries.length);
+});
+
+test("kindle: when a book's row can't be kept, its highlights stay with it, never a book of their own", async () => {
+  const { config, books, store } = await site();
+  await runImport({ config, file: fixturePath("ownshelf-kindle.json") });
+  await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json") });
+  // a shelf this collection doesn't have: keeping the book needs a pick first
+  const file = inboxFile(config, books);
+  const all = JSON.parse(await readFile(file, "utf8"));
+  const book = all.find((e) => e.key === "kindle-library:B0KEXAMPL1");
+  book.record.status = book.record.shelf = "abandoned";
+  await writeFile(file, JSON.stringify(all));
+  const [result] = await keep({ config, collection: books, keys: [book.key], covers: false });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /pick a shelf/);
+  assert.equal((await store.list()).length, 0, "the highlights didn't become a book");
+  const left = (await listInbox(config, books)).find((e) => e.key === book.key);
+  assert.equal(left.withNotes, "kindle-highlights:B0KEXAMPL1", "both still waiting, as one row");
+});
+
+test("kindle: highlights go only into a book by the same author when just the main title matches", async () => {
+  const { config, books, store } = await site();
+  // "Field Notes: A Year Outside" by Ada Pell in the export; this one is someone else's
+  await store.create({ title: "Field Notes", author: "Someone Else", shelf: "read" }, "");
+  await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json") });
+  const field = (await listInbox(config, books)).find((e) => e.key === "kindle-highlights:B0KEXAMPL7");
+  assert.equal(field.into, undefined, "not offered to the other book");
+});
+
+test("kindle highlights: --direct adds them to the notes of books you have", async () => {
+  const { config, store } = await site();
+  await store.create({ title: "The Salt Road", author: "Lune Okafor", shelf: "read" }, "Mine.\n");
+  const dry = await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json"), direct: true, dryRun: true, covers: false });
+  assert.deepEqual(dry.notesAdded, ["The Salt Road"]);
+  const r = await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json"), direct: true, covers: false });
+  assert.deepEqual(r.notesAdded, ["The Salt Road"]);
+  assert.deepEqual(r.added, ["Field Notes: A Year Outside"]);
+  const salt = (await store.list()).filter((i) => i.data.title === "The Salt Road");
+  assert.equal(salt.length, 1, "no second copy");
+  assert.match(salt[0].body, /^Mine\.\n\n## Highlights\n\n> Salt keeps/);
+  // again: nothing changes
+  const again = await runImport({ config, file: fixturePath("ownshelf-kindle-highlights.json"), direct: true, covers: false });
+  assert.deepEqual(again.notesAdded, []);
+});
+
+test("notes: a file with Windows line endings holds the same highlights", () => {
+  const section = "## Highlights\n\n> new\n";
+  const crlf = "Mine.\r\n\r\n## Highlights\r\n\r\n> new\r\n";
+  assert.equal(withSection(crlf, section), "Mine.\n\n## Highlights\n\n> new\n");
+  assert.ok(sameNotes(withSection(crlf, section), crlf));
+});
+
+test("kindle: co-authors in one colon-joined string come out as names", async () => {
+  const buf = Buffer.from(JSON.stringify({ ownshelf: "kindle-library", version: 1, books: [
+    { asin: "B0KEXAMPL9", title: "Two Hands", authors: ["Quill, Mara:Ashby, Ted:"], percentRead: 0, origin: "purchase" },
+  ] }));
+  const { records } = await readFileSource(buf);
+  assert.equal(records[0].creator, "Mara Quill, Ted Ashby");
 });
 
 test("kindle highlights: a book you don't have comes in as a new book with them as its notes", async () => {

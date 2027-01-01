@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { normalize } from "../../src/config.js";
+import { STARTER } from "../../src/init.js";
+import { Store } from "../../src/store.js";
+import { runImport } from "../../src/import/index.js";
+import { listInbox } from "../../src/inbox.js";
 import { detectSource, getSource, readFileSource, scoreRecord } from "../../src/sources/index.js";
 import { looseDate } from "../../src/sources/audible.js";
 
@@ -27,7 +35,9 @@ test("audible: a Libation export gives books with narrators, ratings and finishe
   assert.equal(lantern.source, "audible");
   assert.equal(lantern.sourceId, "B0EXAMPLE1");
   assert.equal(lantern.creator, "Mara Quill, Ted Ashby");
-  assert.equal(lantern.year, "2021");
+  // the audiobook's release isn't the book's year, so it doesn't stop a match with the book you have
+  assert.equal(lantern.year, "");
+  assert.equal(lantern.signals.released, "2021");
   assert.equal(lantern.rating, 5);
   assert.equal(lantern.status, "read");
   assert.equal(lantern.image, "https://images-na.ssl-images-amazon.com/images/I/51AbCdEfGhL._SL500_.jpg");
@@ -59,7 +69,7 @@ test("audible: a Libation export gives books with narrators, ratings and finishe
 
 test("audible: a Libation export from a German computer (semicolons, day-first dates, decimal commas)", async () => {
   const { records } = await readFileSource(await fixture("libation-de.csv"));
-  assert.deepEqual(records.map((r) => [r.title, r.status, r.rating, r.year, r.signals.added, r.url]), [
+  assert.deepEqual(records.map((r) => [r.title, r.status, r.rating, r.signals.released, r.signals.added, r.url]), [
     ["Der Nachtzug", "read", 4.5, "2021", "2024-03-14", "https://www.audible.de/pd/B0EXAMPLE7"],
     ["Leise Felder", "to-read", undefined, "2019", "2025-02-01", "https://www.audible.de/pd/B0EXAMPLE8"],
   ]);
@@ -67,7 +77,7 @@ test("audible: a Libation export from a German computer (semicolons, day-first d
 
 test("audible: an OpenAudible export reads its field names; with no progress, everything is not started", async () => {
   const { records } = await readFileSource(await fixture("openaudible.csv"));
-  assert.deepEqual(records.map((r) => [r.sourceId, r.title, r.creator, r.extra.narrator, r.year, r.status, r.url]), [
+  assert.deepEqual(records.map((r) => [r.sourceId, r.title, r.creator, r.extra.narrator, r.signals.released, r.status, r.url]), [
     ["B0EXAMPLE1", "The Lantern Keeper", "Mara Quill, Ted Ashby", "Ines Dorado", "2021", "to-read", "https://www.audible.com/pd/B0EXAMPLE1"],
     ["B0EXAMPLE9", "Glass Orchard", "Pim Varga", "Rue Fenn", "2017", "to-read", "https://www.audible.com/pd/B0EXAMPLE9"],
   ]);
@@ -77,13 +87,41 @@ test("audible: an OpenAudible export reads its field names; with no progress, ev
 });
 
 test("audible: a progress column, when an export has one, says how far in you are", async () => {
-  const csv = "ASIN,Title,Author,Narrated By,Progress\nB01,Halfway Book,A. Writer,N. Reader,65%\nB02,Barely Begun,A. Writer,N. Reader,0.1\nB03,All Done,A. Writer,N. Reader,100\n";
+  const csv = "ASIN,Title,Author,Narrated By,Progress\nB01,Halfway Book,A. Writer,N. Reader,65%\nB02,Barely Begun,A. Writer,N. Reader,0.1\nB03,All Done,A. Writer,N. Reader,100\nB04,One Percent,A. Writer,N. Reader,1\n";
   const { records } = await readFileSource(Buffer.from(csv));
   assert.deepEqual(records.map((r) => [r.title, r.status, score(r).score, score(r).reasons]), [
     ["Halfway Book", "currently-reading", 0.6, ["65% listened"]],
     ["Barely Begun", "currently-reading", 0.4, ["10% listened"]],
     ["All Done", "read", 0.9, ["finished"]],
+    // a whole number is a percent: 1 is 1%, not finished
+    ["One Percent", "currently-reading", 0.4, ["1% listened"]],
   ]);
+});
+
+async function site() {
+  const root = await mkdtemp(path.join(tmpdir(), "ownshelf-audible-"));
+  const config = normalize(structuredClone(STARTER), root);
+  return { config, store: (id) => new Store(config.collections.find((c) => c.id === id)), collection: (id) => config.collections.find((c) => c.id === id) };
+}
+
+test("audible: a book you have, published long before its audiobook, counts as already there", async () => {
+  const { config, store } = await site();
+  await store("books").create({ title: "The Lantern Keeper", author: "Mara Quill", published: "1998", shelf: "read" }, "");
+  const r = await runImport({ config, file: fileURLToPath(new URL("../fixtures/audible/libation.csv", import.meta.url)) });
+  assert.ok(r.already >= 1);
+  const entries = await listInbox(config, config.collections.find((c) => c.id === "books"));
+  assert.ok(!entries.some((e) => e.record.title === "The Lantern Keeper"));
+});
+
+test("inbox: only the same title by the same creator drops a waiting row", async () => {
+  const { config, store, collection } = await site();
+  const csv = "title,artist\nGreatest Hits,ABBA\n";
+  await runImport({ config, buf: Buffer.from(csv), name: "albums.csv", into: "albums" });
+  await store("albums").create({ title: "Greatest Hits", artist: "Queen" }, "");
+  const entries = await listInbox(config, collection("albums"));
+  assert.deepEqual(entries.map((e) => [e.record.title, e.record.creator]), [["Greatest Hits", "ABBA"]], "ABBA's still waiting");
+  await store("albums").create({ title: "Greatest Hits", artist: "ABBA" }, "");
+  assert.equal((await listInbox(config, collection("albums"))).length, 0, "added since: gone");
 });
 
 test("audible: dates in every shape the two apps write", () => {

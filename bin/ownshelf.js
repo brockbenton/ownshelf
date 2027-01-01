@@ -179,6 +179,7 @@ if (command === "import") {
     for (const x of all) {
       console.log(`${x.source} → ${x.collection}: ${verb} ${x.added.length}`);
       if (x.duplicates.length) console.log(`  ${x.duplicates.length} already there, left alone`);
+      if (x.notesAdded?.length) console.log(`  ${opts["dry-run"] ? "would add" : "added"} highlights to the notes of ${x.notesAdded.length} you have: ${x.notesAdded.join("; ")}`);
       const reasons = new Map();
       for (const s of x.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
       for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);

@@ -76,7 +76,8 @@ export const kindleLibrary = {
         source: "kindle-library",
         sourceId: String(b.asin || bookTitle(b.title).toLowerCase()),
         title: bookTitle(b.title),
-        creator: (Array.isArray(b.authors) ? b.authors : [b.authors]).filter(Boolean).map(authorName).join(", "),
+        // co-authors may come as one "Pratchett, Terry:Gaiman, Neil:" string
+        creator: (Array.isArray(b.authors) ? b.authors : [b.authors]).flatMap((a) => String(a ?? "").split(":")).filter((a) => a.trim()).map(authorName).join(", "),
         year: "",
         status,
         shelf: status,
