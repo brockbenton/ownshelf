@@ -1686,6 +1686,7 @@ function kindleHelp(link) {
       "Kindle has no export. Drag this link to your bookmarks bar, then click it on ",
       h("span", { class: "kindle-url" }, "read.amazon.com/kindle-library"), " for your books or ",
       h("span", { class: "kindle-url" }, "read.amazon.com/notebook"), " for your highlights. Drop the file it saves here."));
+}
 
 /**
  * An account (Steam): a tile that fetches it, or, while .env lacks its keys,
