@@ -11,7 +11,7 @@
 // Saved albums and followed shows come in, and so do albums and shows you
 // played a lot without saving them. Only the files named above are read.
 import path from "node:path";
-import { readZip } from "../import/zip.js";
+import { readZip, zipNames } from "../import/zip.js";
 import { ImportError } from "../import/errors.js";
 import { isZip } from "./util.js";
 import { spread } from "./score.js";
@@ -183,7 +183,7 @@ export const spotify = {
   merge: true,
 
   detect(buf, name = "") {
-    if (isZip(buf)) return [...readZip(buf).keys()].some(ours);
+    if (isZip(buf)) return zipNames(buf).some(ours);
     const head = peek(buf);
     if (!/^\s*[[{]/.test(head)) return false;
     if (/"(ms_played|master_metadata_album_album_name)"/.test(head)) return true;

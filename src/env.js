@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
 
-export const KEYS = ["TMDB_TOKEN", "TMDB_API_KEY", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET"];
+export const KEYS = ["TMDB_TOKEN", "TMDB_API_KEY", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET", "STEAM_API_KEY", "STEAM_ID"];
 
 export async function loadEnv(root) {
   const env = {};

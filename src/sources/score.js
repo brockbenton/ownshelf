@@ -64,3 +64,27 @@ export function rankPlays(records) {
   return records;
 }
 
+
+const hours = (h) => (h >= 10 ? `${Math.round(h).toLocaleString("en-US")} h played` : `${Math.round(h * 10) / 10} h played`);
+
+/**
+ * Games: finished, or over half the achievements → 0.9; over 10 hours → 0.7;
+ * 1–10 hours → 0.5; under an hour → 0.3; never played → 0.1.
+ */
+export function scoreGame(r) {
+  const s = r.signals ?? {};
+  const h = s.playtimeHours;
+  const a = s.achievements;
+  const rules = [];
+  if (DONE.test(word(r.status))) rules.push([0.9, "finished"]);
+  if (a?.total > 0 && a.done / a.total > 0.5) rules.push([0.9, `${Math.round((a.done / a.total) * 100)}% of achievements`]);
+  if (typeof h === "number") {
+    if (h > 10) rules.push([0.7, hours(h)]);
+    else if (h >= 1) rules.push([0.5, hours(h)]);
+    else if (h > 0) rules.push([0.3, "under an hour played"]);
+    else rules.push([0.1, "never played"]);
+  }
+  if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating * 2) / 2}★`]);
+  if (!rules.length) return { ...NEUTRAL };
+  return { score: Math.max(...rules.map(([n]) => n)), reasons: rules.map(([, why]) => why) };
+}

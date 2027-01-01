@@ -7,11 +7,11 @@ export const CONFIG_FILE = "ownshelf.config.json";
 export const NOTES_KEY = "notes";
 
 const FIELD_TYPES = new Set([
-  "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden",
+  "text", "textarea", "number", "date", "select", "rating", "image", "checklist", "hidden", "url",
 ]);
-const CATALOGS = new Set(["openlibrary", "tmdb", "tmdb-tv", "igdb", "musicbrainz", "applepodcasts", "none"]);
-// cover shape, as a CSS aspect-ratio; album and podcast art is square
-const SQUARE = new Set(["musicbrainz", "applepodcasts"]);
+const CATALOGS = new Set(["openlibrary", "tmdb", "tmdb-tv", "igdb", "musicbrainz", "applepodcasts", "channels", "oembed", "none"]);
+// cover shape, as a CSS aspect-ratio; album, podcast and channel art is square
+const SQUARE = new Set(["musicbrainz", "applepodcasts", "channels"]);
 
 export class ConfigError extends Error {}
 
@@ -94,7 +94,11 @@ export function normalize(config, root) {
     };
   });
   const language = typeof config.language === "string" && /^[a-z]{2}$/.test(config.language) ? config.language : "en";
-  return { root, language, collections };
+  if (config.publish !== undefined && config.publish !== false && !["push", "commit"].includes(config.publish)) {
+    throw new ConfigError('`publish` must be "push" (commit and push saves), "commit" (commit only) or false');
+  }
+  const publish = config.publish || null;
+  return { root, language, publish, collections };
 }
 
 /** Resolve `rel` under `root`, refusing anything that escapes it. */

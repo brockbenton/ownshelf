@@ -1,0 +1,14 @@
+---
+// A channel's round avatar and name, linked to the channel when there's a link.
+import { url } from "./lib";
+const { src, title, href } = Astro.props;
+const Tag = href ? "a" : "span";
+---
+<li>
+  <Tag class="os-channel" href={href || undefined}>
+    <span class="os-poster">
+      {src ? <img src={url(src)} alt="" loading="lazy" /> : <span class="os-blank"><span>{[...(title ?? "")][0]}</span></span>}
+    </span>
+    <span class="os-channel-name">{title}</span>
+  </Tag>
+</li>

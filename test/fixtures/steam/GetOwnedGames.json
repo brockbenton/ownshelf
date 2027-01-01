@@ -1,0 +1,12 @@
+{
+  "response": {
+    "game_count": 5,
+    "games": [
+      { "appid": 900001, "name": "Lantern Keep™", "playtime_forever": 2710, "img_icon_url": "0a1b2c", "has_community_visible_stats": true, "playtime_windows_forever": 2710, "playtime_mac_forever": 0, "playtime_linux_forever": 0, "rtime_last_played": 1735000000, "playtime_disconnected": 0 },
+      { "appid": 900002, "name": "Orchard of Gears", "playtime_forever": 1450, "img_icon_url": "1b2c3d", "has_community_visible_stats": true, "playtime_windows_forever": 0, "playtime_mac_forever": 1450, "playtime_linux_forever": 0, "rtime_last_played": 1798000000, "playtime_disconnected": 0 },
+      { "appid": 900003, "name": "Tidewater Rally", "playtime_forever": 300, "img_icon_url": "2c3d4e", "playtime_windows_forever": 300, "playtime_mac_forever": 0, "playtime_linux_forever": 0, "rtime_last_played": 1690000000, "playtime_disconnected": 0 },
+      { "appid": 900004, "name": "Paper Comet", "playtime_forever": 35, "img_icon_url": "3d4e5f", "playtime_windows_forever": 35, "playtime_mac_forever": 0, "playtime_linux_forever": 0, "rtime_last_played": 1650000000, "playtime_disconnected": 0 },
+      { "appid": 900005, "name": "Quiet Harbor", "playtime_forever": 0, "img_icon_url": "4e5f60", "playtime_windows_forever": 0, "playtime_mac_forever": 0, "playtime_linux_forever": 0, "rtime_last_played": 0, "playtime_disconnected": 0 }
+    ]
+  }
+}

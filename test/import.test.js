@@ -89,10 +89,11 @@ test("letterboxd zip: latest diary date, ratings and one entry per film", async 
 test("any csv: column names, status words and 10-point ratings", async () => {
   const { root, config } = await site();
   const file = path.join(root, "games.csv");
-  await writeFile(file, "Name,Status,Rating,Completed\nHades,Completed,9,2026-05-02\nCeleste,Playing,,\nElden Ring,Backlog,,\n");
+  await writeFile(file, "Name,Status,Rating,Completed\nHades,Completed,9,2026-05-02\nCeleste,Playing,,\nElden Ring,Backlog,,\nTunic,Dropped,,\n");
   const r = await runImport({ config, env: {}, direct: true, file, into: "games", covers: false });
-  assert.deepEqual(r.added, ["Celeste", "Hades"]);
-  assert.deepEqual(r.skipped, [{ title: "Elden Ring", why: 'status "backlog"' }]);
+  assert.deepEqual(r.added, ["Celeste", "Elden Ring", "Hades"]);
+  // the starter games statuses have backlog, but nothing for dropped games
+  assert.deepEqual(r.skipped, [{ title: "Tunic", why: 'status "abandoned"' }]);
   const games = JSON.parse(await readFile(path.join(root, "_data", "games.json"), "utf8"));
   assert.deepEqual(games[0], { title: "Hades", status: "finished", finished: "2026-05-02", rating: 5 }); // 9/10 → 4.5 → 5
 

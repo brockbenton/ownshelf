@@ -2,9 +2,10 @@
 import { parseArgs } from "node:util";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { loadConfig, ConfigError } from "../src/config.js";
+import { loadConfig, ConfigError, CONFIG_FILE as CONFIG } from "../src/config.js";
 import { loadEnv, envNotIgnored, ownshelfNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
+import { createPublisher } from "../src/publish.js";
 import { createInterface } from "node:readline/promises";
 import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG, eleventyConfig } from "../src/init.js";
 import { pick } from "../src/catalogs/index.js";
@@ -22,8 +23,9 @@ usage
                 [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
                                                      Spotify, Apple Music, Audible via Libation, a Kindle
-                                                     file from the admin's bookmarklet, any CSV) or an account
-                                                     (listenbrainz --user <name>); it lands in the
+                                                     file from the admin's bookmarklet, a YouTube Takeout,
+                                                     any CSV) or an account (listenbrainz --user <name>,
+                                                     steam); it lands in the
                                                      admin's inbox to keep or skip. listenbrainz --boost adds
                                                      play counts to albums already in the inbox
                                                      --direct writes straight to the collection instead
@@ -39,6 +41,8 @@ API keys go in <site>/.env:
   IGDB_CLIENT_ID=...        games   (dev.twitch.tv/console/apps; Steam is used without these)
   IGDB_CLIENT_SECRET=...
   LISTENBRAINZ_USER=...     import listenbrainz   (or --user)
+  STEAM_API_KEY=...         import steam   (steamcommunity.com/dev/apikey)
+  STEAM_ID=...              your SteamID64 or profile URL; game details must be public
 `;
 
 const { values: opts, positionals } = parseArgs({
@@ -146,6 +150,11 @@ if (command === "import") {
         if (process.stdout.isTTY) process.stdout.write(`\r  covers ${n}/${total}`);
         progress = process.stdout.isTTY;
       },
+      // Steam's achievements, a request a game
+      onFetch: (n, total) => {
+        if (process.stdout.isTTY) process.stdout.write(`\r  achievements ${n}/${total}${n === total ? "\n" : ""}`);
+        progress = process.stdout.isTTY && n < total;
+      },
     });
     if (progress) process.stdout.write("\n");
     if (r.boost) {
@@ -202,10 +211,11 @@ if (await ownshelfNotIgnored(root)) {
   console.warn("warning: .ownshelf/ isn't in .gitignore, so your import inbox could get committed. add a line `.ownshelf/` to .gitignore.");
 }
 
+const publisher = createPublisher(config);
 let started;
 for (let port = Number(opts.port), tries = 0; tries < 20; port++, tries++) {
   try {
-    started = await startServer({ config, env, port });
+    started = await startServer({ config, env, port, publisher });
     break;
   } catch (e) {
     if (e.code !== "EADDRINUSE") throw e;
@@ -221,6 +231,31 @@ console.log(`→ ${started.url}  (ctrl+c to stop)`);
 for (const c of config.collections) {
   const note = pick(c.catalog, env)?.note;
   if (note) console.log(`  ${c.label}: ${note}`);
+}
+
+if (publisher.enabled) {
+  console.log(`  saves are ${publisher.mode === "push" ? "committed and pushed" : "committed"} automatically ("publish" in ${path.basename(CONFIG)})`);
+  await publisher.resume();
+  // ctrl+c: send what's waiting before stopping
+  // (under --watch the same ctrl+c arrives twice, from the terminal and the
+  // parent, so only a second press a moment later stops without waiting)
+  let stopping = 0;
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, async () => {
+    if (stopping) {
+      if (Date.now() - stopping > 1000) process.exit(1);
+      return;
+    }
+    stopping = Date.now();
+    // waiting, or mid-push: let it finish (and send anything saved meanwhile)
+    if (["waiting", "publishing"].includes(publisher.status().state)) {
+      console.log("\npublishing your last changes…");
+      const s = await Promise.race([publisher.flush(), new Promise((r) => setTimeout(() => r({ state: "failed", message: "timed out" }), 30_000))]);
+      console.log(s.state === "failed" ? `couldn't publish: ${s.message}` : s.message);
+    }
+    process.exit(0);
+  });
+} else {
+  console.log(`  tip: add "publish": "push" to ${path.basename(CONFIG)} to commit and push saves automatically`);
 }
 
 if (!opts["no-open"]) openBrowser(started.url);

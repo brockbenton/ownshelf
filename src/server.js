@@ -35,7 +35,8 @@ class HttpError extends Error {
   }
 }
 
-export function startServer({ config, env, port, host = "127.0.0.1", warm = warmCovers }) {
+export function startServer({ config, env, port, host = "127.0.0.1", warm = warmCovers, publisher = null }) {
+  const published = (message) => publisher?.note(message);
   const token = randomBytes(18).toString("base64url");
   // Site images are loaded by <img>, which can't send the token header, so
   // they check a SameSite=Strict cookie instead: other sites can't probe them.
@@ -70,6 +71,11 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
     if (req.headers["x-ownshelf-token"] !== token) throw new HttpError(403, "bad token");
 
     if (req.method === "GET" && parts[1] === "config") return send(res, 200, await publicConfig(config, env));
+    if (parts[1] === "publish" && parts.length === 2) {
+      if (req.method === "GET") return send(res, 200, publisher?.status() ?? { mode: null, state: "off" });
+      if (req.method === "POST") return send(res, 200, publisher ? await publisher.flush() : { mode: null, state: "off" });
+      throw new HttpError(405, "method not allowed");
+    }
     if (req.method === "POST" && parts[1] === "import" && parts.length === 2) {
       return send(res, 200, await runImport({ config, env, ...importPayload(await readJson(req, MAX_IMPORT)) }));
     }
@@ -82,7 +88,7 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
       return send(res, 200, await search(collection.catalog, url.searchParams.get("q"), env, { language: config.language }));
     }
     if (parts[2] === "covers" && req.method === "GET") {
-      const q = Object.fromEntries(["title", "creator", "year", "id"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, 200)]));
+      const q = Object.fromEntries(["title", "creator", "year", "id", "url"].map((k) => [k, (url.searchParams.get(k) || "").slice(0, k === "url" ? 500 : 200)]));
       return send(res, 200, await findCovers(collection.catalog, q, env));
     }
     // a new option for a select field, e.g. a "to-read" shelf: POST /api/books/fields/shelf/options { option }
@@ -90,7 +96,9 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
       if (req.method !== "POST") throw new HttpError(405, "method not allowed");
       const json = await readJson(req);
       if (!isObject(json) || typeof json.option !== "string") throw new HttpError(400, "send { option }");
-      return send(res, 200, await addOption(config, collection.id, parts[3], json.option));
+      const added = await addOption(config, collection.id, parts[3], json.option);
+      published(`Add "${added.option}" to ${collection.label.toLowerCase()} ${parts[3]} options`);
+      return send(res, 200, added);
     }
     if (parts[2] === "inbox") {
       if (req.method === "GET" && parts.length === 3) {
@@ -100,7 +108,11 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
       if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
       const { keys, overrides, covers, broken } = inboxPayload(await readJson(req));
       if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24), broken }));
-      if (parts[3] === "keep") return send(res, 200, await keep({ config, env, collection, keys, overrides, covers }));
+      if (parts[3] === "keep") {
+        const kept = await keep({ config, env, collection, keys, overrides, covers });
+        if (kept.some((x) => x?.ok)) published(describeKept(collection, kept));
+        return send(res, 200, kept);
+      }
       if (parts[3] === "skip") return send(res, 200, { changed: await setState(config, collection, keys, "skipped") });
       if (parts[3] === "unskip") return send(res, 200, { changed: await setState(config, collection, keys, "new") });
       throw new HttpError(404, "not found");
@@ -114,15 +126,21 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
     if (req.method === "POST" && !id) {
       const { values, body, image } = itemPayload(await readJson(req));
       await attachImage(collection, values, image);
-      return send(res, 201, await store.create(values, body));
+      const made = await store.create(values, body);
+      published(`Add ${made.data[collection.titleField]} to ${collection.label.toLowerCase()}`);
+      return send(res, 201, made);
     }
     if (req.method === "PUT" && id) {
       const { values, body, image, expect } = itemPayload(await readJson(req));
       await attachImage(collection, values, image);
-      return send(res, 200, await store.update(id, values, body, expect));
+      const saved = await store.update(id, values, body, expect);
+      published(`Update ${saved.data[collection.titleField]} in ${collection.label.toLowerCase()}`);
+      return send(res, 200, saved);
     }
     if (req.method === "DELETE" && id) {
+      const title = (await store.get(id).catch(() => null))?.data[collection.titleField];
       await store.remove(id, url.searchParams.get("expect") ?? undefined);
+      published(`Remove ${title ?? "an item"} from ${collection.label.toLowerCase()}`);
       return send(res, 200, { ok: true });
     }
     throw new HttpError(405, "method not allowed");
@@ -150,6 +168,15 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
       resolve({ server, url: `http://localhost:${server.address().port}/` });
     });
   });
+}
+
+/** A commit line for items kept from the inbox. */
+function describeKept(collection, kept) {
+  const titles = (Array.isArray(kept) ? kept : []).filter((x) => x?.ok).map((x) => x.title).filter(Boolean);
+  const label = collection.label.toLowerCase();
+  if (titles.length === 1) return `Add ${titles[0]} to ${label}`;
+  if (titles.length) return `Add ${titles.length} ${label} from an import: ${titles.slice(0, 5).join(", ")}${titles.length > 5 ? ", …" : ""}`;
+  return `Update ${label} from an import`;
 }
 
 const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -219,6 +246,7 @@ async function publicConfig(config, env) {
   for (const s of SOURCES) if (s.bookmarklet && !(s.bookmarklet in links)) links[s.bookmarklet] = await bookmarklet(s.bookmarklet);
   return {
     site: path.basename(config.root),
+    publish: config.publish,
     version,
     collections: config.collections.map((c) => {
       const chosen = pick(c.catalog, env);
@@ -234,14 +262,16 @@ async function publicConfig(config, env) {
         subtitleField: c.subtitleField,
         imageField: c.imageField,
         fields: c.fields,
-        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null },
+        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null, hint: chosen.catalog.hint ?? null, about: chosen.catalog.about ?? null },
       };
     }),
     // what the import dialog offers: files to drop, and accounts to fetch
     sources: SOURCES.map((s) => ({
-      id: s.id, label: s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
+      id: s.id, label: s.label, short: s.short ?? s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
       ...(s.bookmarklet && { bookmarklet: links[s.bookmarklet] }),
+      // accounts the dialog can fetch, and which of their keys .env lacks (names only)
+      admin: Boolean(s.admin), missing: (s.needs ?? []).filter((k) => !env[k]), keysLink: s.keysLink ?? null,
     })),
   };
 }

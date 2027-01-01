@@ -142,6 +142,18 @@ kbd {
 .tabs a:focus-visible { outline-offset: -4px; border-radius: 6px; }
 .site { display: flex; align-items: center; margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .theme { align-self: center; margin-left: -20px; padding: 0 8px; }
+/* after a save: "publishing in 12s", "published just now", "couldn't publish" */
+.publish-status {
+  align-self: center; margin-left: -16px; padding: 3px 8px;
+  font: 13px/18px var(--font); color: var(--muted); white-space: nowrap;
+  background: none; border: 1px solid transparent; border-radius: 6px;
+}
+.publish-status:disabled { cursor: default; }
+.publish-status:not(:disabled) { cursor: pointer; }
+.publish-status:not(:disabled):hover { color: var(--text); border-color: var(--rule-2); }
+.publish-status:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.publish-status[data-state="published"] { color: var(--text-2); }
+.publish-status[data-state="failed"] { color: var(--danger); }
 
 main {
   flex: 1; display: flex; flex-direction: column;
@@ -201,10 +213,16 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 
 /* ---------- page head: the title shares one center line with the controls ---------- */
 
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+/* the about line wraps onto its own row, the page's full width */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; margin-bottom: 32px; }
 .page-head h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
 .actions { display: flex; align-items: center; gap: 12px; }
 .actions .search-field { width: 260px; }
+/* the sort menu beside the filter: as wide as its words */
+.sort-field { position: relative; display: flex; align-items: center; }
+.sort-field[hidden] { display: none; }
+.sort-field .icon { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+.sort-select { width: auto; field-sizing: content; min-width: 0; padding-left: 36px; color: var(--text-2); }
 
 .note {
   margin: -12px 0 32px; padding: 12px 16px; border-radius: 10px;
@@ -412,6 +430,8 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 
 .link-btn { padding: 0; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--muted); transition: color 150ms var(--ease); }
 .link-btn:hover { color: var(--text); }
+.field-open { font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; transition: color 150ms var(--ease); }
+.field-open:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 .stars { display: flex; align-items: center; gap: 2px; height: 36px; }
 .stars button { padding: 2px; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--star-off); transition: color 120ms var(--ease); }
@@ -427,6 +447,31 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .check input[type="checkbox"]:checked + input[type="text"] { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rule-2); }
 .check .ghost { height: 28px; padding: 0 8px; }
 .check .handle { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.checklist-list { display: flex; flex-direction: column; gap: 4px; }
+.checklist-list:empty { display: none; }
+/* a long checklist's top line: how far along, a search, and show all / hide list */
+.checklist-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.checklist-progress { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 120px; }
+.checklist-sum { font-size: 13px; line-height: 16px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.checklist-bar { display: block; height: 4px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+.checklist-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.checklist-find { flex: 0 1 220px; min-width: 0; height: 32px; padding: 0 10px; font-size: 13px; }
+.checklist-toggle { flex: none; display: inline-grid; height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; background: var(--field); border: 1px solid var(--field-border); }
+.checklist-toggle:hover { background: var(--raised); border-color: var(--field-border-hover); }
+.checklist-toggle > span { grid-area: 1 / 1; text-align: center; }
+/* a row's drag handle: six dots, a grab cursor, and the arrow keys */
+.check .checklist-grip { width: 20px; padding: 0; margin-right: -4px; cursor: grab; touch-action: none; color: var(--muted); }
+.check .checklist-grip > span { display: block; width: 8px; height: 14px; margin: 0 auto; background: radial-gradient(circle, currentColor 1.5px, transparent 1.6px) 0 0 / 4px 4.67px; }
+.check .checklist-grip:hover { color: var(--text); background: none; }
+.check .checklist-grip:disabled { cursor: default; opacity: 0.4; }
+.checklist-sorting, .checklist-sorting * { cursor: grabbing !important; user-select: none; }
+.checklist-sorting .check { transition: transform 0.15s ease; }
+.checklist-sorting .check.checklist-dragging { transition: none; position: relative; z-index: 1; border-radius: 8px; background: var(--panel); box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.35); }
+.checklist-more { align-self: flex-start; margin: 4px 0 0 28px; font-size: 13px; color: var(--muted); }
+.checklist-more:hover { color: var(--text); }
+.checklist-none { margin: 4px 0; font-size: 13px; color: var(--muted); }
+/* moving is off while searching: keep the space so rows line up, but show nothing to press */
+.check .checklist-still { visibility: hidden; }
 
 .editor-notes { padding: 0 24px 24px; }
 .notes-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -454,6 +499,8 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* ---------- inbox: a long list of rows, ranked, with a line where suggestions end ---------- */
 
 .title-row { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.page-about { flex-basis: 100%; margin: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.page-about[hidden] { display: none; }
 .views .count { margin-left: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .views button[aria-pressed="true"] .count { color: var(--text-2); }
 
@@ -496,17 +543,20 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .inbox-note {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
   width: fit-content; max-width: 100%;
-  margin: 0 0 12px; padding: 4px 4px 4px 12px; border: 1px solid var(--rule); border-radius: 8px;
+  margin: 0 0 12px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 8px;
   background: var(--panel); font-size: 13px; line-height: 20px; color: var(--text);
 }
 #inbox-action { display: flex; align-items: center; gap: 8px; }
+.inbox-note:has(.close-note) { padding: 4px 4px 4px 12px; } /* the × sits close to the edge, like a tag */
+#inbox-status { font-variant-numeric: tabular-nums; }
 .close-note { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; font-size: 15px; line-height: 1; color: var(--muted); }
 .close-note:hover { background: var(--raised); color: var(--text); }
 .inbox-note .status { margin: 0; color: var(--text); }
 .inbox-note .status.error { color: var(--danger); }
 .inbox-note .link-btn { font-size: 13px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 #bulk-pick:empty, #inbox-action:empty { display: none; }
-#bulk-pick select { width: auto; max-width: 260px; height: 28px; padding: 0 28px 0 10px; font-size: 13px; border-color: var(--accent); background-color: var(--panel); field-sizing: content; }
+/* as wide as its longest choice, so "choose a status…" is never cut short */
+#bulk-pick select { width: auto; max-width: 260px; height: 28px; padding: 0 28px 0 10px; font-size: 13px; background-color: var(--panel); }
 #inbox-action { margin-left: auto; }
 .inbox-note .link-btn { padding: 2px 0; white-space: nowrap; }
 .skipped-set { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
@@ -535,8 +585,11 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .entry.skipped .t, .entry.skipped .s, .entry.blocked .t { color: var(--muted); }
 .entry.skipped .art, .entry.blocked .art { opacity: 0.5; }
 .picks { display: flex; justify-content: flex-end; gap: 6px; flex: none; min-width: 180px; }
-.picks select { width: auto; max-width: 220px; height: 32px; padding: 0 32px 0 12px; font-size: 14px; field-sizing: content; }
+.picks select { width: auto; max-width: 220px; height: 32px; padding: 0 32px 0 12px; font-size: 14px; }
 .picks select.unset { color: var(--muted); }
+/* "10 achievements as milestones": a tick that fills the checklist when kept */
+.milestone-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px; font-size: 13px; color: var(--text-2); white-space: nowrap; cursor: pointer; }
+.milestone-pick input { width: 14px; height: 14px; margin: 0; }
 /* a shelf that already fits: quiet until you reach for it */
 .picks select.quiet { border-color: transparent; background-color: transparent; color: var(--text-2); }
 .picks select.quiet:hover, .picks select.quiet:focus-visible { border-color: var(--rule-2); background-color: var(--panel); color: var(--text); }
@@ -550,6 +603,13 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* ---------- import dialog ---------- */
 
 .import-body { display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 24px; }
+/* the last import's result, above the drop area */
+.import-notice { padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--raised); }
+.import-notice[hidden] { display: none; }
+.import-notice b { display: block; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
+.import-notice p { margin: 2px 0 0; font-size: 14px; line-height: 22px; color: var(--text-2); }
+.import-notice.error { border-color: var(--danger); }
+.import-notice.error b { color: var(--danger); }
 .drop {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 36px 24px; border: 1.5px dashed var(--rule-2); border-radius: 12px;
@@ -595,16 +655,26 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .kindle-bookmarklet:hover { border-color: var(--field-border-hover); }
 .kindle-bookmarklet:active { cursor: grabbing; }
 .kindle-bookmarklet:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* an account whose keys aren't in .env yet: says which, and isn't a button */
+.source-tile.account-needs-keys:hover { border-color: var(--rule); background: var(--panel); }
+.source-tile .account-keys { margin-top: 4px; color: var(--text-2); line-height: 24px; }
+.account-keys .key-chip { font-size: 12px; line-height: 18px; }
+.account-keys a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .sources .more-sources { display: block; margin: 24px auto 0; font-size: 12px; color: var(--muted); }
 .sources .more-sources:hover { color: var(--text); }
 
 @media (max-width: 720px) {
   .top { gap: 16px; padding: 0 16px; }
   .site { display: none; }
+  .publish-status { margin-left: auto; }
+  .publish-status:not([hidden]) + .theme { margin-left: 0; }
   .theme { margin-left: auto; }
   .brand span { display: none; }
   main { padding: 24px 16px 64px; }
   .page-head { flex-direction: column; align-items: stretch; gap: 16px; }
+  /* stacked: the about line stays under the title, above the actions */
+  .page-about { order: 1; margin-top: -12px; }
+  .page-head .actions { order: 2; }
   .actions .search-field { flex: 1; width: auto; }
   .search-field kbd { display: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 24px 16px; }

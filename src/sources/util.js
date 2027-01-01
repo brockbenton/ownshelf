@@ -21,3 +21,16 @@ export const isZip = (buf) => buf.length >= 4 && buf.readUInt32LE(0) === 0x04034
 
 /** A stable id from a title and year, for sources without their own ids. */
 export const titleKey = (title, year) => `${String(title ?? "").toLowerCase().trim()}${year ? ` (${year})` : ""}`;
+
+/** fn over items, `size` at a time, results in order. */
+export async function pool(items, size, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  }));
+  return out;
+}

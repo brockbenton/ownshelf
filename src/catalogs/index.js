@@ -7,9 +7,11 @@ import { musicbrainz } from "./musicbrainz.js";
 import { applepodcasts } from "./applepodcasts.js";
 import { igdb } from "./igdb.js";
 import { steam } from "./steam.js";
+import { channels } from "./channels.js";
+import { oembed } from "./oembed.js";
 import { suggest } from "./spelling.js";
 
-const CATALOGS = { openlibrary, tmdb, "tmdb-tv": tmdbTv, igdb, steam, musicbrainz, applepodcasts };
+const CATALOGS = { openlibrary, tmdb, "tmdb-tv": tmdbTv, igdb, steam, musicbrainz, applepodcasts, channels, oembed };
 
 export class CatalogError extends Error {}
 
@@ -46,7 +48,11 @@ export async function search(name, query, env, options = {}) {
   // too short for this catalog: no request, and the admin says to keep typing
   const min = chosen.catalog.minLength ?? 1;
   if (q.length < min) return { source: chosen.name, results: [], tooShort: min };
-  const key = `${chosen.name}\n${options.language ?? ""}\n${q.toLowerCase().replace(/\s+/g, " ")}`;
+  // catalogs that take a pasted link say what to paste
+  if (chosen.catalog.accepts && !chosen.catalog.accepts(q)) return { source: chosen.name, results: [], hint: chosen.catalog.hint };
+  // a pasted link keeps its case: YouTube ids are case-sensitive
+  const typed = chosen.catalog.accepts ? q : q.toLowerCase().replace(/\s+/g, " ");
+  const key = `${chosen.name}\n${options.language ?? ""}\n${typed}`;
   const hit = recent.get(key);
   if (hit && Date.now() - hit.at < searchCache.ttl) return remember(key, hit.value);
   const found = await searchCatalog(chosen, q, env, options);
@@ -60,7 +66,7 @@ async function searchCatalog(chosen, q, env, options) {
   } catch (e) {
     throw new CatalogError(`${chosen.name} search failed: ${e.message}`);
   }
-  if (results.length) return { source: chosen.name, results };
+  if (results.length || chosen.catalog.accepts) return { source: chosen.name, results };
 
   // Nothing found: maybe it's misspelled. Try the likely spelling once.
   try {

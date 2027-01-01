@@ -21,8 +21,79 @@ async function api(method, path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  // a save may have queued a publish
+  if (method !== "GET" && path !== "publish" && state.config?.publish) refreshPublish();
   return data;
 }
+
+// ---------- publishing: the header says whether saves reached the site ----------
+
+let publishTimer = null;
+let publishInfo = null;
+
+async function refreshPublish() {
+  clearTimeout(publishTimer);
+  try {
+    publishInfo = await api("GET", "publish");
+  } catch {
+    publishInfo = null;
+  }
+  renderPublish();
+  const busy = publishInfo && (publishInfo.state === "waiting" || publishInfo.state === "publishing");
+  publishTimer = setTimeout(refreshPublish, busy ? 1000 : 30_000);
+}
+
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 45) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const hr = Math.round(m / 60);
+  return hr < 24 ? `${hr} h ago` : new Date(t).toLocaleDateString();
+}
+
+function renderPublish() {
+  const el = $("publish-status");
+  const p = publishInfo;
+  if (!p?.mode || p.state === "off" || (p.state === "idle")) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  el.dataset.state = p.state;
+  const verb = p.mode === "push" ? "publish" : "commit";
+  let text = "", title = "", clickable = false;
+  if (p.state === "waiting") {
+    const s = Math.max(1, Math.ceil(((p.due ?? Date.now()) - Date.now()) / 1000));
+    text = `${verb}ing in ${s}s`;
+    title = `your changes go out together in ${s}s; click to ${verb} now`;
+    clickable = true;
+  } else if (p.state === "publishing") {
+    text = `${verb}ing…`;
+  } else if (p.state === "published") {
+    text = `${p.message === "up to date" || p.message === "nothing to commit" ? "up to date" : p.mode === "push" ? "published" : "committed"} ${ago(p.at)}`;
+    title = p.mode === "push" ? "saved, committed and pushed to your site's repository" : "saved and committed";
+  } else if (p.state === "failed") {
+    text = `couldn't ${verb} · retry`;
+    title = `${p.message}\n\nyour changes are saved; click to try again`;
+    clickable = true;
+  }
+  el.textContent = text;
+  el.title = title;
+  el.disabled = !clickable;
+}
+
+$("publish-status").addEventListener("click", async () => {
+  publishInfo = { ...publishInfo, state: "publishing" };
+  renderPublish();
+  try {
+    publishInfo = await api("POST", "publish");
+  } catch (e) {
+    publishInfo = { ...publishInfo, state: "failed", message: e.message, at: Date.now() };
+  }
+  renderPublish();
+  refreshPublish();
+});
 
 /** h("div", { class: "x", onclick }, child, "text", ...) */
 function h(tag, attrs = {}, ...children) {
@@ -100,6 +171,7 @@ async function boot() {
   state.config = await api("GET", "config");
   $("version").textContent = state.config.version ? `v${state.config.version}` : "";
   $("site").textContent = state.config.site;
+  if (state.config.publish) refreshPublish();
   const tabs = $("tabs");
   for (const c of state.config.collections) {
     tabs.append(h("a", { href: `#${c.id}`, "data-id": c.id }, c.label.toLowerCase()));
@@ -122,6 +194,9 @@ async function select(id, view = "library") {
     else b.removeAttribute("aria-current");
   }
   $("page-title").textContent = state.collection.label.toLowerCase();
+  const about = aboutLine(state.collection);
+  $("page-about").textContent = about;
+  $("page-about").hidden = !about;
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
   document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
@@ -144,13 +219,97 @@ async function loadItems() {
   renderGrid();
 }
 
+// ---------- sorting ----------
+
+// the same choices on every tab, and one choice for all of them (per view);
+// "rating" only shows where the collection has a rating field
+const SORTS = {
+  library: [["newest", "newest first"], ["oldest", "oldest first"], ["title", "A–Z"], ["rating", "highest rated"]],
+  inbox: [["suggested", "suggested"], ["title", "A–Z"]],
+};
+const viewName = () => (state.view === "inbox" ? "inbox" : "library");
+const ratingField = (c) => c.fields.find((f) => f.type === "rating")?.name;
+const sortOptions = () => SORTS[viewName()].filter(([k]) => k !== "rating" || ratingField(state.collection));
+const sortKey = () => `ownshelf-sort:${viewName()}`;
+
+/**
+ * The chosen order for this view, remembered in the browser and shared by
+ * every tab. A tab without that choice (rating, on channels) shows its first,
+ * and the choice stays for the others.
+ */
+function sortChoice() {
+  let saved = null;
+  try { saved = localStorage.getItem(sortKey()); } catch { /* storage off: the default */ }
+  return sortOptions().some(([k]) => k === saved) ? saved : sortOptions()[0][0];
+}
+
+function renderSort() {
+  fill($("sort"), ...sortOptions().map(([k, label]) => h("option", { value: k }, label)));
+  $("sort").value = sortChoice();
+}
+
+// "The Expanse" sorts under E, and "Episode 10" after "Episode 9"; invisible
+// characters (a channel named only a zero-width space) don't count, and a
+// title that's nothing goes last
+const titleKey = (s) => String(s ?? "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim().replace(/^(the|a|an)\s+/i, "");
+const byTitle = (get) => (a, b) => {
+  const [x, y] = [titleKey(get(a)), titleKey(get(b))];
+  return (!x - !y) || x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+};
+
+/**
+ * The library's items in the chosen order. Ties (the same day, or no date, as
+ * with channels from a Takeout, which has none) go A–Z; undated ones go last
+ * whichever way the dates run.
+ */
+function sortItems(items, c) {
+  const title = byTitle((it) => it.data[c.titleField] ?? it.id);
+  const byDate = (dir) => (a, b) => {
+    const [x, y] = [latestDate(a.data, c.fields), latestDate(b.data, c.fields)];
+    return (!x - !y) || dir * x.localeCompare(y) || title(a, b);
+  };
+  switch (sortChoice()) {
+    case "oldest": return [...items].sort(byDate(1));
+    case "title": return [...items].sort(title);
+    case "rating": {
+      const r = ratingField(c);
+      return [...items].sort((a, b) => (Number(b.data[r]) || 0) - (Number(a.data[r]) || 0) || byDate(-1)(a, b));
+    }
+    default: return [...items].sort(byDate(-1));
+  }
+}
+
+// ---------- filtering ----------
+
+// "cafe" finds "Café"; case and accents don't count
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Does the title, or another text (creator, site), match what's typed? At the
+ * start of a word, so "a" finds "Academy of Ideas" and "You Suck At Cooking",
+ * not every name with an a in it. From three letters a title also matches
+ * inside a word ("tube" finds "Techtube"), but the others don't, or "tube"
+ * would find every channel on YouTube.
+ */
+function matcher(typed) {
+  const q = fold(typed.trim());
+  if (!q) return () => true;
+  const start = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRe(q)}`, "u");
+  return (title, ...others) => {
+    const t = fold(title);
+    return start.test(t) || (q.length >= 3 && t.includes(q)) || others.some((o) => start.test(fold(o)));
+  };
+}
+
 function renderGrid() {
   const c = state.collection;
   const q = $("filter").value.trim().toLowerCase();
-  const shown = state.items.filter((it) =>
-    !q || [it.data[c.titleField], c.subtitleField && it.data[c.subtitleField]].join(" ").toLowerCase().includes(q));
+  const match = matcher(q);
+  const shown = sortItems(state.items.filter((it) =>
+    match(it.data[c.titleField], c.subtitleField && it.data[c.subtitleField])), c);
   const empty = q
-    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `no ${c.label.toLowerCase()} with “${q}” in the title`)
+    ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `nothing in ${c.label.toLowerCase()} matches “${q}”`)
     : fresh().length
       ? h("li", { class: "empty" }, h("b", {}, "nothing kept yet"),
         `${fresh().length.toLocaleString()} from your import are waiting. `,
@@ -176,7 +335,9 @@ function openSearch() {
   $("search-title").textContent = `add to ${c.label.toLowerCase()}`;
   $("search").value = "";
   $("results").replaceChildren();
-  $("source").textContent = c.catalog ? `searching ${c.catalog.name}` : "";
+  $("source").textContent = c.catalog ? c.catalog.hint ?? `searching ${c.catalog.name}` : "";
+  // catalogs that take a link (YouTube, oEmbed) say so in the box
+  $("search").placeholder = c.catalog?.hint ? `${c.catalog.hint}…` : "title, author or both…";
   $("search").disabled = !c.catalog;
   $("search-dialog").showModal();
   if (c.catalog) $("search").focus();
@@ -190,8 +351,12 @@ async function runSearch() {
   if (!q) return $("results").replaceChildren();
   $("source").textContent = `searching ${c.catalog.name}…`;
   try {
-    const { source, results, corrected, tooShort } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { source, results, corrected, tooShort, hint } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
+    if (hint) {
+      $("source").textContent = hint;
+      return $("results").replaceChildren();
+    }
     if (tooShort) {
       $("source").textContent = `keep typing: ${source} needs ${tooShort} letters`;
       return $("results").replaceChildren();
@@ -249,6 +414,9 @@ function openEditor(item, result) {
   renderNotes();
   disarmDelete();
   $("edit-dialog").showModal();
+  // the dialog is reused, so start each item at its top, not where the last one
+  // was left (after showModal: a closed dialog ignores scrollTop)
+  document.querySelector(".editor-scroll").scrollTop = 0;
   // only start typing in the title when there's no title yet (adding by hand);
   // otherwise focus the dialog, so a stray key doesn't edit anything
   const title = $("editor-fields").querySelector(".field.title input");
@@ -280,6 +448,8 @@ function coverCandidates(e) {
     creator: byFrom("creator"),
     year: byFrom("year"),
     id: e.catalogId ?? byFrom("id") ?? "",
+    // channels and featured links find their art from their link
+    url: byFrom("url"),
   });
   return api("GET", `${c.id}/covers?${params}`);
 }
@@ -380,7 +550,7 @@ function renderFields() {
   $("editor-fields").replaceChildren(...c.fields
     .filter((f) => f.type !== "image" && f.type !== "hidden")
     .map((f) => {
-      const full = ["textarea", "checklist"].includes(f.type) || f.name === c.titleField;
+      const full = ["textarea", "checklist", "url"].includes(f.type) || f.name === c.titleField;
       const label = h("span", { class: "label" }, f.label);
       const cls = ["field", full && "full", f.name === c.titleField && "title"].filter(Boolean).join(" ");
       // stars and checklists are several controls, so a <label> would click the first one
@@ -406,13 +576,24 @@ function input(f, value, set, label) {
     case "select": {
       // keep a value the file already has even if it isn't one of the options
       const extra = value && !f.options.includes(value) ? [value] : [];
-      const el = h("select", {}, h("option", { value: "" }, "—"), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
+      const el = h("select", {}, h("option", { value: "" }, `no ${(f.label || f.name).toLowerCase()}`), ...[...f.options, ...extra].map((o) => h("option", { value: o }, optionName(o))));
       el.value = value ?? "";
       el.addEventListener("change", () => set(el.value));
       return el;
     }
     case "rating": return stars(f.max ?? 5, Number(value) || 0, set, label);
     case "checklist": return checklist(Array.isArray(value) ? value.map((x) => ({ ...x })) : [], set);
+    case "url": {
+      // a link the item came from, with a way to open it
+      const el = h("input", { type: "url", spellcheck: "false" });
+      el.value = value ?? "";
+      const open = h("a", { class: "field-open", target: "_blank", rel: "noopener noreferrer" }, "open ↗");
+      label.append(open);
+      const show = () => { const ok = /^https?:\/\/\S+$/.test(el.value.trim()); open.hidden = !ok; if (ok) open.href = el.value.trim(); };
+      show();
+      el.addEventListener("input", () => { set(el.value); show(); });
+      return el;
+    }
     case "date": {
       // a native date input is fiddly to empty, so its label gets a clear link
       const el = h("input", { type: "date" });
@@ -445,30 +626,165 @@ function stars(max, value, set, label) {
   return wrap;
 }
 
+// Long checklists (a game's achievements can run to hundreds) fold up and
+// get a search box; short ones show every row.
+const LONG_LIST = 12;
+const LIST_PAGE = 100;
+
 function checklist(items, set) {
   const wrap = h("div", { class: "checklist" });
-  const draw = () => {
-    const rows = items.map((it, i) => {
-      const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
-      name.addEventListener("input", () => { it.name = name.value; set(items); });
-      const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
-      done.checked = Boolean(it.done);
-      done.addEventListener("change", () => { it.done = done.checked; set(items); });
-      return h("div", { class: "check" },
-        done, name,
-        h("button", { type: "button", class: "ghost", title: "move up", "aria-label": `move ${it.name || "milestone"} up`, disabled: i === 0, onclick: () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; set(items); draw(); } }, "↑"),
-        h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
-      );
-    });
-    const add = h("button", { type: "button", class: "ghost", onclick: () => {
-      items.push({ name: "", done: false });
-      set(items);
-      draw();
-      wrap.querySelectorAll('input[type="text"]').item(items.length - 1)?.focus();
-    } }, "+ add milestone");
-    const done = items.filter((x) => x.done).length;
-    fill(wrap, ...rows, h("div", { class: "check" }, add, items.length ? h("span", { class: "handle" }, `${done} / ${items.length} done`) : null));
+  const list = h("div", { class: "checklist-list" });
+  let open = items.length <= LONG_LIST;
+  let shown = LIST_PAGE;
+  let query = "";
+  let found = null; // how many match the search, while there is one
+
+  // only for long lists: progress, a search box, and show all / hide list
+  const summary = h("span", { class: "checklist-sum" });
+  const bar = h("span", { class: "checklist-bar" }, h("span", {}));
+  const find = h("input", { type: "search", class: "checklist-find", placeholder: "find a milestone…", "aria-label": "find a milestone" });
+  find.addEventListener("input", () => { query = find.value.trim().toLowerCase(); shown = LIST_PAGE; draw(); });
+  find.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); }); // searching, not saving
+  // both labels sit in one cell, so the button keeps the width of the longer one and the bar beside it never jumps
+  const showAll = h("span", {}, `show all ${items.length.toLocaleString()}`);
+  const hide = h("span", {}, "hide list");
+  const toggle = h("button", { type: "button", class: "ghost checklist-toggle", onclick: () => { open = !open; shown = LIST_PAGE; draw(); } }, showAll, hide);
+  const head = h("div", { class: "checklist-head" }, h("span", { class: "checklist-progress" }, summary, bar), find, toggle);
+
+  /** Move item `from` to `to` and redraw, keeping focus on the moved row's handle when asked. */
+  const reorder = (from, to, focus) => {
+    if (to === from || to < 0 || to >= items.length) return;
+    items.splice(to, 0, ...items.splice(from, 1));
+    set(items);
+    draw();
+    if (focus) list.querySelectorAll(".checklist-grip")[to]?.focus();
   };
+
+  // drag a row by its handle: the row follows the pointer and the others slide out of its way
+  function drag(e, grip) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const rows = [...list.querySelectorAll(".check")];
+    const el = grip.closest(".check");
+    const from = rows.indexOf(el);
+    const step = rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top : el.offsetHeight;
+    const scroller = (() => { for (let n = list.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && ["auto", "scroll"].includes(getComputedStyle(n).overflowY)) return n; return null; })();
+    const listTop = () => list.getBoundingClientRect().top;
+    const start = e.clientY - listTop();
+    let y = e.clientY, to = from, raf = 0;
+    el.classList.add("checklist-dragging");
+    list.classList.add("checklist-sorting");
+    grip.setPointerCapture(e.pointerId);
+    const place = () => {
+      const dy = Math.max(-from * step, Math.min((rows.length - 1 - from) * step, y - listTop() - start));
+      el.style.transform = `translateY(${dy}px)`;
+      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+      rows.forEach((r, i) => {
+        if (r === el) return;
+        const shift = from < to && i > from && i <= to ? -step : from > to && i < from && i >= to ? step : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    // near the top or bottom of the editor, scroll it so a row can travel past what's on screen
+    const edge = () => {
+      if (!scroller) return;
+      const box = scroller.getBoundingClientRect();
+      const by = y < box.top + 48 ? -12 : y > box.bottom - 48 ? 12 : 0;
+      if (by) { scroller.scrollTop += by; place(); }
+      raf = requestAnimationFrame(edge);
+    };
+    raf = requestAnimationFrame(edge);
+    const moveTo = (ev) => { y = ev.clientY; place(); };
+    const end = (ev) => {
+      cancelAnimationFrame(raf);
+      grip.removeEventListener("pointermove", moveTo);
+      grip.removeEventListener("pointerup", end);
+      grip.removeEventListener("pointercancel", end);
+      list.classList.remove("checklist-sorting");
+      rows.forEach((r) => { r.style.transform = ""; });
+      el.classList.remove("checklist-dragging");
+      if (ev.type === "pointerup") reorder(from, to, true);
+    };
+    grip.addEventListener("pointermove", moveTo);
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+  }
+
+  // while searching, the neighbouring rows may be hidden: moving would jump past what you can see, so it's not offered
+  const grip = (it, i, searching) => {
+    const b = h("button", {
+      type: "button", class: `ghost checklist-grip${searching ? " checklist-still" : ""}`, disabled: searching || items.length < 2,
+      title: "drag to move", "aria-label": `move ${it.name || "milestone"}: drag, or press the up and down arrow keys`,
+    }, h("span", { "aria-hidden": "true" }));
+    b.addEventListener("pointerdown", (e) => drag(e, b));
+    b.addEventListener("keydown", (e) => {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      reorder(i, i + by, true);
+    });
+    return b;
+  };
+
+  const row = (it, i, searching) => {
+    const name = h("input", { type: "text", value: it.name, "aria-label": `milestone ${i + 1}` });
+    name.addEventListener("input", () => { it.name = name.value; set(items); });
+    // Enter would submit the editor and close it: here it confirms the name and moves to "+ add milestone", so Enter again adds the next
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add.focus(); } });
+    const done = h("input", { type: "checkbox", "aria-label": `done: ${it.name}` });
+    done.checked = Boolean(it.done);
+    done.addEventListener("change", () => { it.done = done.checked; set(items); counts(); });
+    return h("div", { class: "check" },
+      grip(it, i, searching), done, name,
+      h("button", { type: "button", class: "ghost", title: "remove", "aria-label": `remove ${it.name || "milestone"}`, onclick: () => { items.splice(i, 1); set(items); draw(); } }, "×"),
+    );
+  };
+
+  const add = h("button", { type: "button", class: "ghost", onclick: () => {
+    items.push({ name: "", done: false });
+    set(items);
+    // the new row is at the end: show the whole list, without the search
+    open = true; query = ""; find.value = ""; shown = Math.max(LIST_PAGE, items.length);
+    draw();
+    list.querySelectorAll('input[type="text"]').item(list.querySelectorAll('input[type="text"]').length - 1)?.focus();
+  } }, "+ add milestone");
+  const tally = h("span", { class: "handle" });
+  const foot = h("div", { class: "check" }, add, tally);
+
+  /** The done counts, without redrawing the rows (so ticking keeps your place). */
+  function counts() {
+    const done = items.filter((x) => x.done).length;
+    // the short list's tally, when the head (which has its own) isn't showing
+    tally.textContent = items.length && !long() && !query ? `${done} / ${items.length} done` : "";
+    summary.textContent = `${done.toLocaleString()} of ${items.length.toLocaleString()} done${found === null ? "" : ` · ${found.toLocaleString()} found`}`;
+    bar.firstChild.style.width = `${items.length ? (done / items.length) * 100 : 0}%`;
+  }
+  const long = () => items.length > LONG_LIST;
+
+  // built once: putting the search box back on every redraw would take the cursor out of it after each letter
+  wrap.append(head, list, foot);
+
+  function draw() {
+    // a list that's no longer long (a row removed) opens, so nothing stays folded away with no way to show it
+    if (!long()) open = true;
+    const searching = Boolean(query);
+    const matches = items.map((it, i) => [it, i]).filter(([it]) => !searching || it.name.toLowerCase().includes(query));
+    const visible = open || searching ? matches.slice(0, shown) : [];
+    const rest = (open || searching ? matches.length : 0) - visible.length;
+    fill(list,
+      ...visible.map(([it, i]) => row(it, i, searching)),
+      searching && !matches.length ? h("p", { class: "checklist-none" }, `no milestone matches “${find.value.trim()}”`) : null,
+      rest > 0 ? h("button", { type: "button", class: "link-btn checklist-more", onclick: () => { shown += LIST_PAGE; draw(); } },
+        rest > LIST_PAGE ? `show ${LIST_PAGE} more (${rest.toLocaleString()} left)` : `show the last ${rest.toLocaleString()}`) : null);
+    showAll.textContent = `show all ${items.length.toLocaleString()}`;
+    showAll.style.visibility = open ? "hidden" : "";
+    hide.style.visibility = open ? "" : "hidden";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.style.visibility = searching ? "hidden" : ""; // keeps its space, so the bar doesn't stretch while searching
+    found = searching ? matches.length : null;
+    counts();
+    head.hidden = !long() && !searching; // kept while searching, so the search can still be cleared
+  }
   draw();
   return wrap;
 }
@@ -722,7 +1038,8 @@ const inGroup = (e, g) => (g === SKIPPED ? e.state === "skipped"
 function filterMatch() {
   const q = $("filter").value.trim().toLowerCase();
   const g = state.inbox.group;
-  return (e) => inGroup(e, g) && (!q || [e.record.title, e.record.creator].join(" ").toLowerCase().includes(q));
+  const match = matcher(q);
+  return (e) => inGroup(e, g) && match(e.record.title, e.record.creator);
 }
 
 /**
@@ -781,6 +1098,7 @@ function renderViews() {
   $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
   $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
   $("filter").setAttribute("aria-label", inbox ? "filter the inbox" : "filter by title");
+  renderSort();
 }
 
 function setView(view) {
@@ -870,8 +1188,14 @@ function renderInbox() {
   const match = filterMatch();
   // rows in order, with a marker where the not-yet-watched (or read…) ones start
   const rows = [];
-  let lined = viewingSkipped();
+  const az = sortChoice() === "title";
+  // A–Z has no "not watched yet" line: that marks a place in the suggested order
+  let lined = viewingSkipped() || az;
   const matching = ib.entries.filter(match);
+  const title = byTitle((e) => e.record.title);
+  // suggested: best first, then newest, then A–Z, as the server orders it (covers warm in that order)
+  const when = (r) => r.finished || r.watched || r.listened || r.started || "";
+  matching.sort(az ? title : (a, b) => b.score - a.score || when(b.record).localeCompare(when(a.record)) || title(a, b));
   for (const e of matching) {
     if (!lined && e.score < LINE) {
       // "not listened to yet" only when it's true of every row below; low scores have other reasons too
@@ -945,7 +1269,7 @@ function inboxRow(e) {
 
   const chosen = ib.picks.get(e.key) ?? {};
   const picks = skipped || e.blocked ? [] : (e.picks ?? []).map((p) => {
-    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: `${optionName(p.value)} in the export` });
+    const sel = pickMenu(p, { "aria-label": `${p.field} for ${r.title}`, title: p.value ? `${optionName(p.value)} in the export` : `the export doesn't say` });
     sel.value = chosen[p.field] ?? "";
     sel.classList.toggle("unset", !sel.value);
     sel.addEventListener("change", async () => {
@@ -971,6 +1295,21 @@ function inboxRow(e) {
       ib.picks.set(e.key, chosen);
     });
     picks.push(sel);
+  }
+
+  // achievements can fill the milestones checklist, when ticked (off by default)
+  if (!skipped && e.milestones) {
+    const { field, count } = e.milestones;
+    const tick = h("input", { type: "checkbox", "aria-label": `add ${count} achievements as ${field} for ${r.title}` });
+    tick.checked = chosen[field] === "achievements";
+    tick.addEventListener("change", () => {
+      if (tick.checked) chosen[field] = "achievements";
+      else delete chosen[field];
+      if (Object.keys(chosen).length) ib.picks.set(e.key, chosen);
+      else ib.picks.delete(e.key);
+    });
+    picks.unshift(h("label", { class: "milestone-pick", title: `add its ${count} achievements as ${field}, ticked where you've earned them` },
+      tick, `${count} achievements as ${field}`));
   }
 
   // the export's own cover, unless it failed to load once: then the catalog's
@@ -1034,7 +1373,9 @@ function updateInboxBar() {
   $("inbox-note").hidden = !text;
   // one picker for all of them, so a whole category can go on one shelf
   fill($("bulk-pick"), pick ? (() => {
-    const sel = pickMenu(pick, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
+    // "no status" only when it's fine for every one of them
+    const blankOk = unpicked.every((e) => e.picks.every((p) => p.field !== field || p.blankOk !== false));
+    const sel = pickMenu({ ...pick, blankOk }, { class: "unset", "aria-label": `${field} for the ${unpicked.length} selected without one` }, values);
     sel.addEventListener("change", async () => {
       // adding the export's own shelf fixes just the books on it, when the inbox reloads
       const ownShelf = sel.value.startsWith(ADD_IT);
@@ -1051,6 +1392,7 @@ function updateInboxBar() {
 }
 
 const ADD_IT = "\u0001add", ADD_NEW = "\u0001new"; // menu items that add a shelf
+const NO_VALUE = "\u0001none"; // the "no status" item: kept with the field left blank (sent as null)
 
 /** shelf → shelves, status → statuses, list → lists */
 const plural = (w) => (/f$/.test(w) ? w.slice(0, -1) + "ves" : /(s|x|ch|sh)$/.test(w) ? w + "es" : w + "s");
@@ -1073,8 +1415,10 @@ function pickMenu(p, attrs, values = [p.value]) {
   return h("select", attrs,
     h("option", { value: "" }, `choose a ${p.field}…`),
     options.map((o) => h("option", { value: o }, optionName(o))),
+    // not for a watchlist record: with no status, the site would show it as seen
+    p.blankOk === false ? null : h("option", { value: NO_VALUE }, `no ${p.field}`),
     h("hr"),
-    values.filter((v) => !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
+    values.filter((v) => v && !options.includes(v)).map((v) => h("option", { value: ADD_IT + v }, `new ${p.field}: ${optionName(v)}`)),
     h("option", { value: ADD_NEW }, `new ${p.field}, named…`));
 }
 
@@ -1185,7 +1529,8 @@ async function keepSelected() {
     for (let i = 0; i < keys.length && c === state.collection; i += STEP) {
       inboxMessage(`keeping ${keys.length.toLocaleString()}… ${i ? `${i.toLocaleString()} done` : ""}`.trim());
       const part = keys.slice(i, i + STEP);
-      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, ib.picks.get(k)]));
+      const sent = (picks) => Object.fromEntries(Object.entries(picks).map(([f, v]) => [f, v === NO_VALUE ? null : v]));
+      const overrides = Object.fromEntries(part.filter((k) => ib.picks.has(k)).map((k) => [k, sent(ib.picks.get(k))]));
       const results = await api("POST", `${c.id}/inbox/keep`, { keys: part, overrides });
       const ok = new Set(results.filter((r) => r.ok).map((r) => r.key));
       for (const r of results) if (!r.ok) ib.errors.set(r.key, r.error);
@@ -1237,18 +1582,9 @@ function inboxKey(ev) {
 const KEY_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 6l3 3M14 8l2 2"/></svg>';
 const OUT_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>';
 
-/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
-function renderCatalogNote() {
-  const box = $("catalog-note");
-  const { note, setup } = state.collection.catalog ?? {};
-  if (!setup) {
-    // a catalog without setup details still gets its sentence
-    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
-    return;
-  }
-  const icon = h("span", { class: "callout-icon" });
-  icon.innerHTML = KEY_ICON;
-  const chip = (key) => h("button", {
+/** A key's name that copies `NAME=` for .env when clicked. */
+function keyChip(key) {
+  return h("button", {
     type: "button", class: "key-chip", title: `copy ${key}=`,
     onclick: async (ev) => {
       const b = ev.currentTarget;
@@ -1261,7 +1597,20 @@ function renderCatalogNote() {
       }
     },
   }, key);
-  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", chip(k)] : [chip(k)]));
+}
+
+/** What's missing for this collection's search, as a callout: what, which keys (click to copy), and where to get them. */
+function renderCatalogNote() {
+  const box = $("catalog-note");
+  const { note, setup } = state.collection.catalog ?? {};
+  if (!setup) {
+    // a catalog without setup details still gets its sentence
+    fill(box, note ? h("div", { class: "callout-text" }, h("p", {}, note)) : null);
+    return;
+  }
+  const icon = h("span", { class: "callout-icon" });
+  icon.innerHTML = KEY_ICON;
+  const keys = setup.keys.flatMap((k, i) => (i ? [" and ", keyChip(k)] : [keyChip(k)]));
   const [before, after = ""] = setup.body.split("{keys}");
   const link = h("a", { class: "callout-action", href: setup.link.href, target: "_blank", rel: "noopener" }, setup.link.label);
   link.insertAdjacentHTML("beforeend", OUT_ICON);
@@ -1274,8 +1623,23 @@ function renderCatalogNote() {
 
 // ---------- import: drop an export, or fetch an account ----------
 
-/** Files the admin can take. Accounts (ListenBrainz) are command-line only: `ownshelf import <name> --user …`. */
-const fileSources = () => state.config.sources.filter((s) => !s.account);
+/**
+ * What the admin can take: files, and accounts that need only keys (Steam).
+ * Accounts that need a username (ListenBrainz) are command-line only: `ownshelf import <name> --user …`.
+ */
+const fileSources = () => state.config.sources.filter((s) => !s.account || s.admin);
+
+/** "a, b or c" */
+const orList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
+
+/**
+ * The line under a collection's name: what adding searches (or takes), and
+ * the exports made for it. The catch-all CSV fits everything, so it's left out.
+ */
+function aboutLine(collection) {
+  const from = state.config.sources.filter((s) => collection.kind && s.kinds.includes(collection.kind)).map((s) => s.short);
+  return [collection.catalog?.about, from.length && `import from ${orList(from)}`].filter(Boolean).join(" · ");
+}
 
 /** File sources that fit a collection: ones that yield its kind, and the catch-all CSV. All of them without one. */
 const sourcesFor = (collection) => fileSources().filter((s) =>
@@ -1289,7 +1653,7 @@ function sourceTiles(collection, { all = false } = {}) {
   const fits = sourcesFor(collection);
   const list = all ? fileSources() : fits;
   const wrap = h("div", { class: "sources" });
-  const tile = (s) => h("button", {
+  const tile = (s) => s.account ? accountTile(s, collection) : h("button", {
     type: "button", class: "source-tile", title: `${s.label}: ${s.export}`,
     onclick: () => {
       // a plain CSV fits any collection, so it goes in this one
@@ -1322,6 +1686,28 @@ function kindleHelp(link) {
       "Kindle has no export. Drag this link to your bookmarks bar, then click it on ",
       h("span", { class: "kindle-url" }, "read.amazon.com/kindle-library"), " for your books or ",
       h("span", { class: "kindle-url" }, "read.amazon.com/notebook"), " for your highlights. Drop the file it saves here."));
+
+/**
+ * An account (Steam): a tile that fetches it, or, while .env lacks its keys,
+ * one that says which (click to copy) and where to get them.
+ */
+function accountTile(s, collection) {
+  // games go where games go: a collection of another kind (books, from "show all sources") is left for the server to pick
+  const into = () => {
+    const id = collection?.id || ($("import-dialog").open ? $("import-into").value || undefined : undefined);
+    const c = state.config.collections.find((x) => x.id === id);
+    return c && (!c.kind || !s.kinds.length || s.kinds.includes(c.kind)) ? id : undefined;
+  };
+  if (s.ready) {
+    return h("button", { type: "button", class: "source-tile", title: `${s.label}: ${s.export}`, onclick: () => sendImport({ source: s.id, into: into() }) },
+      h("b", {}, s.label), h("span", {}, `fetch ${s.export}`));
+  }
+  const keys = s.missing.flatMap((k, i) => (i ? [" and ", keyChip(k)] : [keyChip(k)]));
+  const link = s.keysLink ? h("a", { href: s.keysLink.href, target: "_blank", rel: "noopener" }, s.keysLink.label) : null;
+  return h("div", { class: "source-tile account-needs-keys" },
+    h("b", {}, s.label),
+    h("span", {}, s.export),
+    h("span", { class: "account-keys" }, "add ", ...keys, " to .env", link ? ", then restart. " : ", then restart", link));
 }
 
 let pickInto; // the collection a tile's file goes in, if it chose one
@@ -1347,12 +1733,24 @@ function openImport() {
   into.onchange = tiles;
   tiles();
   importStatus("");
+  $("import-notice").hidden = true;
   $("import-dialog").showModal();
 }
 
+/** Progress ("importing…") in the dialog's footer; starting one clears the last result. */
 function importStatus(text, error = false) {
   $("import-status").textContent = text;
   $("import-status").className = `status${error ? " error" : ""}`;
+  if (text) $("import-notice").hidden = true;
+}
+
+/** A result to read, at the top of the dialog: nothing new, or a problem. */
+function importNotice(title, text, error = false) {
+  importStatus("");
+  $("import-notice-title").textContent = title;
+  $("import-notice-text").textContent = text;
+  $("import-notice").classList.toggle("error", error);
+  $("import-notice").hidden = false;
 }
 
 /** `chosen`: the collection a tile picked the file for; otherwise the dialog's "put it in". */
@@ -1378,9 +1776,9 @@ async function importFile(file, chosen) {
 }
 
 /** Show a problem in the import dialog, opening it if it isn't. */
-function importProblem(text) {
+function importProblem(text, title = "couldn't import that") {
   if (!$("import-dialog").open) openImport();
-  importStatus(text, true);
+  importNotice(title, text, true);
 }
 
 async function sendImport(body) {
@@ -1393,7 +1791,7 @@ async function sendImport(body) {
     // a plain CSV could be anything, so ask where it goes, and send it again once picked
     if (/--into/.test(err.message) && body.file) {
       pendingImport = body;
-      return importProblem(`${body.name} could belong anywhere: pick a collection to put it in`);
+      return importProblem(`${body.name} could belong anywhere: pick a collection in "put it in", and it goes there.`, "where should it go?");
     }
     return importProblem(err.message);
   }
@@ -1409,7 +1807,16 @@ async function sendImport(body) {
   }), ...(r.notes ?? [])].join(". ");
   if (!all.some((x) => x.added || x.waiting)) {
     if (!$("import-dialog").open) openImport();
-    return importStatus(summary);
+    // nothing went to the inbox, so say why, plainly, where it can't be missed
+    const n = (x) => x.toLocaleString();
+    const file = body.name ?? "it";
+    const skipped = all.reduce((t, x) => t + (x.skippedBefore ?? 0), 0);
+    const already = all.filter((x) => x.already).map((x) => `${n(x.already)} in your ${x.label.toLowerCase()}`);
+    const lead = !already.length && !skipped ? `${file} had nothing to import.`
+      : !skipped ? `everything in ${file} is already there: ${already.join(", ")}.`
+      : `nothing in ${file} is new: ${[...already, `${n(skipped)} you skipped before (under "skipped" in the inbox)`].join(", ")}.`;
+    const text = [lead, ...(r.notes ?? [])].join(" ");
+    return importNotice("nothing new to add", text);
   }
   if ($("import-dialog").open) $("import-dialog").close();
   await select(r.collection, "inbox");
@@ -1460,6 +1867,11 @@ renderThemeButton();
 // ---------- wiring ----------
 
 $("filter").addEventListener("input", () => (state.view === "inbox" ? renderInbox() : renderGrid()));
+$("sort").addEventListener("change", () => {
+  try { localStorage.setItem(sortKey(), $("sort").value); } catch { /* not remembered, still sorted */ }
+  if (state.view === "inbox") renderInbox();
+  else renderGrid();
+});
 $("add").addEventListener("click", openSearch);
 $("import").addEventListener("click", startImport);
 // only the file a tile asked for goes where that tile said; a cancelled
