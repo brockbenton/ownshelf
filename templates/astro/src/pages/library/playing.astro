@@ -53,6 +53,6 @@ const finished = games
         </ul>
       </section>
     )}
-    {games.length === 0 && <p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>}
+    {playing.length === 0 && finished.length === 0 && <p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>}
   </div>
 </Layout>

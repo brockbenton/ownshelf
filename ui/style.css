@@ -271,6 +271,8 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   list-style: none; margin: 0; padding: 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 32px 24px;
 }
+/* 16:9 thumbnails need wider columns than covers to be seen at all */
+.grid.wide-art { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .grid > li { display: flex; content-visibility: auto; contain-intrinsic-size: auto 320px; }
 .card { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; }
 .card .art { width: 100%; aspect-ratio: var(--art, 2 / 3); border-radius: 6px; overflow: hidden; box-shadow: var(--cover-shadow); }
@@ -591,7 +593,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .milestone-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px; font-size: 13px; color: var(--text-2); white-space: nowrap; cursor: pointer; }
 .milestone-pick input { width: 14px; height: 14px; margin: 0; }
 /* a shelf that already fits: quiet until you reach for it */
-.picks select.quiet { border-color: transparent; background-color: transparent; color: var(--text-2); }
+.picks select.quiet { field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-2); }
 .picks select.quiet:hover, .picks select.quiet:focus-visible { border-color: var(--rule-2); background-color: var(--panel); color: var(--text); }
 
 .inbox .line {
@@ -611,11 +613,14 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .import-notice.error { border-color: var(--danger); }
 .import-notice.error b { color: var(--danger); }
 .drop {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 36px 24px; border: 1.5px dashed var(--rule-2); border-radius: 12px;
   text-align: center; cursor: pointer;
   transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
 }
+/* there but not seen, so the keyboard can reach it */
+.drop-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.drop:focus-within:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
 .drop b { font-size: 15px; font-weight: 600; }
 .drop span { font-size: 13px; color: var(--text-2); }
@@ -681,9 +686,13 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   /* stacked: the about line stays under the title, above the actions */
   .page-about { order: 1; margin-top: -12px; }
   .page-head .actions { order: 2; }
-  .actions .search-field { flex: 1; width: auto; }
+  /* the filter on its own row, so "add" isn't pushed off the side */
+  .page-head .actions { flex-wrap: wrap; }
+  .actions .search-field { flex: 1 0 100%; width: auto; }
+  .actions .primary { margin-left: auto; }
   .search-field kbd { display: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 24px 16px; }
+  .grid.wide-art { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
   .stamp .rated { margin-left: 0; }
   .editor-body { flex-direction: column; gap: 20px; padding: 20px 16px; }
   .editor-image { width: 140px; }
@@ -699,8 +708,11 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   .group { width: auto; white-space: nowrap; background: var(--raised); }
   .inbox-bar { flex-wrap: wrap; top: 56px; }
   .inbox-bar .status { order: 1; flex-basis: 100%; margin-left: 0; }
-  .entry { flex-wrap: wrap; padding-right: 0; }
-  .picks { padding: 0 12px 10px 44px; }
+  /* the menus drop under the title when there's no room beside it */
+  .entry { flex-wrap: wrap; gap: 0 4px; padding-right: 0; }
+  .entry-main { flex: 1 1 200px; gap: 12px; padding: 10px 8px; }
+  .picks { flex-wrap: wrap; min-width: 0; margin-left: auto; }
+  .inbox-bar .primary { margin-left: auto; }
   .import-body { padding: 16px; }
 }
 

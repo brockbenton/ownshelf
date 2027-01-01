@@ -31,6 +31,6 @@
 </section>
 {{ end }}
 
-{{ if not $books }}<p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>{{ end }}
+{{ if not (where $books "Params.shelf" "in" (slice "currently-reading" "read")) }}<p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>{{ end }}
 </div>
 {{ end }}

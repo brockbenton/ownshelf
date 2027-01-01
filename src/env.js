@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
 
-export const KEYS = ["TMDB_TOKEN", "TMDB_API_KEY", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET", "STEAM_API_KEY", "STEAM_ID"];
+export const KEYS = ["TMDB_TOKEN", "TMDB_API_KEY", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET", "STEAM_API_KEY", "STEAM_ID", "LISTENBRAINZ_USER", "LISTENBRAINZ_TOKEN"];
 
 export async function loadEnv(root) {
   const env = {};
@@ -12,7 +12,8 @@ export async function loadEnv(root) {
     for (const line of text.split(/\r?\n/)) {
       const m = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
       if (!m) continue;
-      env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2");
+      const quoted = m[2].match(/^(['"])(.*?)\1\s*(?:#.*)?$/);
+      env[m[1]] = quoted ? quoted[2] : m[2].replace(/(^|\s+)#.*$/, ""); // KEY=value # a note
     }
   } catch {
     // no .env is fine
@@ -25,7 +26,7 @@ export async function loadEnv(root) {
 export function tidy(env) {
   for (const [k, v] of Object.entries(env)) {
     // unfilled template lines like "paste-your-key" or "<token>"
-    if (!v || /^(paste|your[-_ ]|<|xxx|changeme|todo)/i.test(v)) delete env[k];
+    if (!v || /^(paste[-_ ]|your[-_ ]|<|xxx+$|changeme$|todo$)/i.test(v)) delete env[k];
   }
   // TMDB's short v3 "API Key" pasted where the read access token goes
   if (env.TMDB_TOKEN && /^[0-9a-f]{32}$/i.test(env.TMDB_TOKEN) && !env.TMDB_API_KEY) {

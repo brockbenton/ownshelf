@@ -11,7 +11,7 @@ import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG, elevent
 import { pick } from "../src/catalogs/index.js";
 import { runImport, ImportError } from "../src/import/index.js";
 import { SOURCES } from "../src/sources/index.js";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 
 const HELP = `ownshelf: a local admin for the books, films and games on your site
 
@@ -20,7 +20,7 @@ usage
   ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
                                                      set up a site: config, .gitignore, library pages
   ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
-                [--direct] [--dry-run] [--no-covers]
+                [--boost] [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
                                                      Spotify, Apple Music, Audible via Libation, a Kindle
                                                      file from the admin's bookmarklet, a YouTube Takeout,
@@ -34,6 +34,7 @@ options
   --dir     the site folder (default: current folder)
   --port    port to listen on (default: 4321, or the next free one)
   --no-open don't open a browser
+  --version print the version
   --watch   restart the admin when ownshelf's own code changes (for working on ownshelf)
 
 API keys go in <site>/.env:
@@ -45,7 +46,7 @@ API keys go in <site>/.env:
   STEAM_ID=...              your SteamID64 or profile URL; game details must be public
 `;
 
-const { values: opts, positionals } = parseArgs({
+const { values: opts, positionals } = parseArgsOrExit({
   allowPositionals: true,
   options: {
     dir: { type: "string", default: "." },
@@ -61,8 +62,14 @@ const { values: opts, positionals } = parseArgs({
     boost: { type: "boolean", default: false },
     "no-covers": { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
+    version: { type: "boolean", short: "v", default: false },
   },
 });
+
+if (opts.version) {
+  console.log(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+  process.exit(0);
+}
 
 const root = path.resolve(opts.dir);
 const command = positionals[0] ?? "serve";
@@ -71,6 +78,9 @@ if (opts.help || command === "help") {
   process.stdout.write(HELP);
   process.exit(0);
 }
+
+if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) fail(`there's no folder at ${root}`);
+if (!/^\d+$/.test(opts.port) || Number(opts.port) > 65535) fail(`--port must be a number up to 65535, not "${opts.port}"`);
 
 // --watch: run the admin under node --watch, restarting it when ownshelf's
 // code changes. This process stays as the parent: it opens the browser once,
@@ -214,7 +224,7 @@ if (await ownshelfNotIgnored(root)) {
 
 const publisher = createPublisher(config);
 let started;
-for (let port = Number(opts.port), tries = 0; tries < 20; port++, tries++) {
+for (let port = Number(opts.port), tries = 0; tries < 20 && port <= 65535; port++, tries++) {
   try {
     started = await startServer({ config, env, port, publisher });
     break;
@@ -260,6 +270,20 @@ if (publisher.enabled) {
 }
 
 if (!opts["no-open"]) openBrowser(started.url);
+}
+
+function fail(message) {
+  console.error(`ownshelf: ${message}`);
+  process.exit(1);
+}
+
+/** parseArgs, with a mistyped option as one line instead of a stack trace. */
+function parseArgsOrExit(config) {
+  try {
+    return parseArgs(config);
+  } catch (e) {
+    fail(`${e.message.split(". ")[0]}. see \`ownshelf --help\``);
+  }
 }
 
 function openBrowser(url) {

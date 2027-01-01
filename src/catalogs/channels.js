@@ -159,6 +159,7 @@ export async function lookupChannel(found) {
 
 export const channels = {
   ready: () => true,
+  label: "the channel's page",
   missing: null,
   hint: "paste a channel link: YouTube, Rumble, Odysee, Twitch, Nebula…",
   // what it takes, shown under the collection's name

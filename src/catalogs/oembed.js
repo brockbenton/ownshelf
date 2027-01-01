@@ -90,6 +90,7 @@ export async function lookup(link) {
 
 export const oembed = {
   ready: () => true,
+  label: "the link",
   missing: null,
   hint: HINT,
   // what it takes, shown under the collection's name

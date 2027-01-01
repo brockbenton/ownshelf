@@ -59,6 +59,7 @@ export const musicbrainz = {
   ready: () => true,
   missing: null,
   // what adding searches, for the line under the collection's name
+  label: "MusicBrainz",
   about: "search MusicBrainz",
 
   async search(q) {

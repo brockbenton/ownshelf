@@ -4,9 +4,9 @@ import { wrote } from "./written.js";
 import path from "node:path";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { slugify } from "./store.js";
+import { slugify, freeName } from "./store.js";
 
-const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+const TYPES = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
 const MAX_BYTES = 15 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 
@@ -21,12 +21,12 @@ export async function saveImage(collection, source, name) {
   if (!collection.images) throw new ImageError(`${collection.id} has no images folder configured`);
   const { bytes, type } = source.startsWith("data:") ? fromDataUrl(source) : await fromUrl(source);
   const ext = TYPES[type];
-  if (!ext) throw new ImageError(`not an image (${type || "unknown type"})`);
+  if (!ext) throw new ImageError(`covers can be JPEG, PNG, WebP, GIF or AVIF, not ${type || "a file of unknown type"}`);
   if (bytes.length > MAX_BYTES) throw new ImageError("image is over 15 MB");
   if (bytes.length < 200) throw new ImageError("image is empty");
 
   await mkdir(collection.images.dir, { recursive: true });
-  const file = await freeName(collection.images.dir, slugify(name), ext);
+  const file = `${freeName(await readdir(collection.images.dir), slugify(name), ext)}.${ext}`;
   await writeFile(path.join(collection.images.dir, file), bytes);
   wrote(path.join(collection.images.dir, file));
   return `${collection.images.url}/${file}`;
@@ -53,7 +53,12 @@ async function fromUrl(url, { allowPrivate = false } = {}) {
   for (let hop = 0; ; hop++) {
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new ImageError("only http(s) image URLs work");
     if (!allowPrivate) await assertPublic(u.hostname);
-    const res = await fetch(u, { headers: { "User-Agent": "ownshelf" }, redirect: "manual", signal });
+    let res;
+    try {
+      res = await fetch(u, { headers: { "User-Agent": "ownshelf" }, redirect: "manual", signal });
+    } catch {
+      throw new ImageError(`couldn't download the cover: ${u.hostname} ${signal.aborted ? "took too long" : "didn't answer"}`);
+    }
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       await res.body?.cancel();
       if (hop >= MAX_REDIRECTS) throw new ImageError("too many redirects");
@@ -110,10 +115,4 @@ export function isPrivate(ip) {
   const v6 = ip.toLowerCase();
   return v6 === "::" || v6 === "::1" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith("ff")
     || /^::ffff:[0-9a-f]+:[0-9a-f]+$/.test(v6); // IPv4-mapped in hex form: refuse rather than decode
-}
-
-async function freeName(dir, base, ext) {
-  const taken = new Set(await readdir(dir).catch(() => []));
-  if (!taken.has(`${base}.${ext}`)) return `${base}.${ext}`;
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}.${ext}`)) return `${base}-${n}.${ext}`;
 }

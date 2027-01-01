@@ -11,7 +11,7 @@
 // finished it; neither says how far into one you are, though a progress
 // column is read if one turns up.
 import { csvObjects } from "../import/csv.js";
-import { isZip } from "./util.js";
+import { isZip, delimiter, firstLine } from "./util.js";
 
 /** "Is Audible Plus?" → "isaudibleplus": a header compared without case, spaces or punctuation. */
 const key = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9#]/g, "");
@@ -39,10 +39,6 @@ const COLUMNS = {
 
 // Libation's locale codes, to link back to the right store
 const STORES = { us: "audible.com", uk: "audible.co.uk", de: "audible.de", fr: "audible.fr", ca: "audible.ca", au: "audible.com.au", it: "audible.it", es: "audible.es", jp: "audible.co.jp", in: "audible.in", br: "audible.com.br" };
-
-const firstLine = (buf) => buf.toString("utf8", 0, 4000).replace(/^\uFEFF/, "").split(/\r?\n/)[0];
-/** The delimiter the header uses most: Libation follows the computer's locale. */
-const delimiter = (line) => [",", ";", "\t"].map((d) => [d, line.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
 
 function which(line) {
   const cols = line.split(delimiter(line)).map((h) => key(h.replace(/^"|"$/g, "")));
@@ -90,6 +86,7 @@ function fraction(s) {
 export const audible = {
   id: "audible",
   label: "Audible (Libation or OpenAudible)",
+  short: "Audible",
   kinds: ["books"],
   export: "Libation: Export library (or OpenAudible: File → Export to CSV)",
   groups: ["finished", "in progress", "not started", "Audible Plus", "podcasts"],

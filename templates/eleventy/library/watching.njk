@@ -6,10 +6,10 @@ permalink: /library/watching/
 {% import "ownshelf/macros.njk" as os %}
 {% set room = "watching" %}{% include "ownshelf/nav.njk" %}
 {#- films.json is newest first; ownshelf adds new films at the top. -#}
-{#- newest first, by date; anything undated goes last. shows you're watching come first -#}
-{%- set _d = [] %}{% set _u = [] %}{% for x in (films or []) %}{% if x.watched %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set films = (_d | sort(true, false, "watched")).concat(_u) -%}
+{#- newest first, by date; anything undated goes last. shows you're watching come first, and your watchlist stays off the page -#}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (films or []) %}{% if x.status != "watchlist" %}{% if x.watched %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set films = (_d | sort(true, false, "watched")).concat(_u) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status == "watching" %}{% if x.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set watchingNow = (_d | sort(true, false, "started")).concat(_u) -%}
-{%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status != "watching" %}{% if x.finished %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set seen = (_d | sort(true, false, "finished")).concat(_u) -%}
+{%- set _d = [] %}{% set _u = [] %}{% for x in (tv or []) %}{% if x.status != "watching" and x.status != "watchlist" %}{% if x.finished %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endif %}{% endfor %}{% set seen = (_d | sort(true, false, "finished")).concat(_u) -%}
 {%- set shows = watchingNow.concat(seen) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (videos or []) %}{% if x.added %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set featured = (_d | sort(true, false, "added")).concat(_u) -%}
 {%- set _d = [] %}{% set _u = [] %}{% for x in (channels or []) %}{% if x.followed %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set channels = (_d | sort(true, false, "followed")).concat(_u) -%}

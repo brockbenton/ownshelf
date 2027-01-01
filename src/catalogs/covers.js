@@ -7,11 +7,12 @@ import { big } from "./applepodcasts.js";
 import { mbJson } from "./musicbrainz.js";
 import { lookupChannel, parseChannel } from "./channels.js";
 import { parseLink, lookup } from "./oembed.js";
+import { norm as plainText } from "../sources/util.js";
 
 // Spin-offs that search results are full of
 const JUNK = /\b(summary|study guide|analysis of|reader'?s guide|workbook|sparknotes|cliffs ?notes|quicklet|lesson plans?|box ?set|bundle|collection|books? \d+\s*[-–]\s*\d+)\b/i;
 
-const norm = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").split(":")[0].replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s) => plainText(String(s ?? "").split(":")[0].replace(/\(.*?\)/g, ""));
 
 /** Does a candidate's title look like the book we're after? */
 function sameTitle(candidate, wanted) {

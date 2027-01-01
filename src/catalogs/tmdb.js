@@ -17,6 +17,7 @@ function catalog(kind) {
   return {
     ready: (env) => Boolean(env.TMDB_TOKEN || env.TMDB_API_KEY),
     // what adding searches, for the line under the collection's name
+    label: "TMDB",
     about: "search TMDB",
     missing: `${tv ? "TV" : "film"} search needs a free TMDB key. add TMDB_TOKEN to .env (themoviedb.org → settings → API).`,
     // the same, for the admin to show as a callout

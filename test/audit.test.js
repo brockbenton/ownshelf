@@ -1,0 +1,158 @@
+// Regressions: each of these once lost data, mixed titles up, or failed without saying why.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { normalize } from "../src/config.js";
+import { Store, Invalid, slugify, freeName, clean } from "../src/store.js";
+import { libraryIndex } from "../src/import/index.js";
+import { parseCsv } from "../src/import/csv.js";
+import { htmlToMarkdown } from "../src/import/html.js";
+import { csv } from "../src/sources/csv.js";
+import { isoDate, norm } from "../src/sources/util.js";
+import { loadEnv, tidy } from "../src/env.js";
+import { createPublisher, git } from "../src/publish.js";
+import { startServer } from "../src/server.js";
+
+const fields = [
+  { name: "title" }, { name: "author", from: "creator" }, { name: "finished", type: "date" },
+  { name: "rating", type: "rating" }, { name: "pages", type: "number" },
+];
+async function site(under = "") {
+  const top = await mkdtemp(path.join(tmpdir(), "ownshelf-audit-"));
+  const root = path.join(top, under);
+  await mkdir(path.join(root, "_books"), { recursive: true });
+  await mkdir(path.join(root, "_data"));
+  const config = normalize({ publish: "commit", collections: [
+    { id: "books", dir: "_books", fields },
+    { id: "films", format: "json", file: "_data/films.json", fields },
+  ] }, root);
+  const [books, films] = config.collections;
+  return { top, root, config, books: new Store(books), films: new Store(films), c: books };
+}
+
+test("saving leaves untouched values the form can't show as they were", async () => {
+  const { root, books } = await site();
+  const file = path.join(root, "_books/x.md");
+  await writeFile(file, "---\ntitle: A\nauthor: [B, C]\nfinished: 2026-11\nrating: 4.5\npages: about 300\n---\n");
+  const { data } = await books.get("x");
+  await books.update("x", { ...data, title: "A2" }, "note");
+  const after = await books.get("x");
+  assert.deepEqual(after.data, { ...data, title: "A2" });
+});
+
+test("checklist items keep keys added by hand", () => {
+  assert.deepEqual(clean({ type: "checklist" }, [{ name: "Boss", done: true, on: "2026-01-02" }]), [{ name: "Boss", done: true, on: "2026-01-02" }]);
+});
+
+test("a new book never takes a file that differs only by case", async () => {
+  const { root, books } = await site();
+  await writeFile(path.join(root, "_books/Dune.md"), "---\ntitle: Dune\n---\nmy notes\n");
+  assert.equal((await books.create({ title: "Dune" }, "")).id, "dune-2");
+  assert.match(await readFile(path.join(root, "_books/Dune.md"), "utf8"), /my notes/);
+  assert.equal(freeName(["DUNE.JPG", "dune-2.jpg"], "dune", "jpg"), "dune-3");
+});
+
+test("titles in other scripts get their own file names and aren't each other's duplicates", async () => {
+  assert.equal(slugify("Идиот"), "идиот");
+  assert.equal(slugify("Amélie"), "amelie");
+  assert.equal(slugify("÷"), "untitled");
+  assert.notEqual(norm("÷"), norm("×"));
+  const { root, books, c } = await site();
+  await books.create({ title: "Мастер и Маргарита" }, "");
+  assert.deepEqual(await readdir(path.join(root, "_books")), ["мастер-и-маргарита.md"].map((n) => n.normalize("NFC")));
+  const index = await libraryIndex(c);
+  assert.ok(index.has({ title: "Мастер и Маргарита" }));
+  assert.ok(!index.has({ title: "Идиот" }));
+});
+
+test("files that can't be read are named, and never treated as empty", async () => {
+  const { root, books, films } = await site();
+  await writeFile(path.join(root, "_books/bad.md"), '---\ntitle: "a\nb: [\n---\n');
+  await assert.rejects(books.list(), (e) => e instanceof Invalid && /bad\.md/.test(e.message));
+  const json = path.join(root, "_data/films.json");
+  await writeFile(json, "[{oops");
+  await assert.rejects(films.create({ title: "Heat" }), (e) => e instanceof Invalid && /films\.json/.test(e.message));
+  assert.equal(await readFile(json, "utf8"), "[{oops");
+  await writeFile(json, "\n");
+  assert.deepEqual(await films.list(), []);
+});
+
+test("an item whose title is a number can be saved and deleted", async () => {
+  const { root, films } = await site();
+  await writeFile(path.join(root, "_data/films.json"), '[{"title":1917}]');
+  await films.update("0", { title: 1917, rating: 4 }, undefined, "1917");
+  await films.remove("0", "1917");
+  assert.deepEqual(await films.list(), []);
+});
+
+test("CSV: an inch mark is a character, and ; or tab files are read", () => {
+  assert.equal(parseCsv('title,x\n7" single,1\nDune,2').length, 3);
+  for (const sep of [";", "\t"]) {
+    const [r] = csv.read(Buffer.from(["Title", "Rating"].join(sep) + "\n" + ["Dune", "4"].join(sep)));
+    assert.equal(r.title, "Dune");
+  }
+});
+
+test("CSV: a finish date with no status means finished", () => {
+  const read = (text) => csv.read(Buffer.from(text))[0].status;
+  assert.equal(read("title,finished\nDune,2024-03-14"), "finished");
+  assert.equal(read("title,finished\nDune,"), "");
+  assert.equal(read("title,finished,status\nDune,2024-03-14,dropped").length > 0, true);
+  assert.notEqual(read("title,finished,status\nDune,2024-03-14,dropped"), "finished");
+});
+
+test("dates: day first when it can't be month first", () => {
+  assert.equal(isoDate("14/03/2024"), "2024-03-14");
+  assert.equal(isoDate("03/14/2024"), "2024-03-14");
+  assert.equal(isoDate("14/14/2024"), "");
+});
+
+test("HTML: a character code that doesn't exist is left as text", () => {
+  assert.match(htmlToMarkdown("a &#99999999; b"), /a .*b/);
+});
+
+test(".env: notes after a value are dropped, and names like placeholders are kept", async () => {
+  const { root } = await site();
+  await writeFile(path.join(root, ".env"), 'STEAM_ID=abc # mine\nSTEAM_API_KEY="k#1" # key\n');
+  const env = await loadEnv(root);
+  if (!process.env.STEAM_ID) assert.equal(env.STEAM_ID, "abc");
+  if (!process.env.STEAM_API_KEY) assert.equal(env.STEAM_API_KEY, "k#1");
+  assert.deepEqual(tidy({ LISTENBRAINZ_USER: "todorov", TMDB_TOKEN: "your-tmdb-key" }), { LISTENBRAINZ_USER: "todorov" });
+});
+
+test("publish: works when the site is a folder inside its repository", async () => {
+  const { top, config, books } = await site("site");
+  await git(top, ["init", "-q"]);
+  for (const [k, v] of [["user.name", "Test"], ["user.email", "test@example.com"], ["commit.gpgsign", "false"]]) await git(top, ["config", k, v]);
+  const p = createPublisher(config, { delay: 60_000, log: { warn() {} } });
+  await books.create({ title: "Dune" }, "");
+  p.note("Add Dune to books");
+  const s = await p.flush();
+  assert.notEqual(s.state, "failed", s.message);
+  assert.equal((await git(top, ["show", "--name-only", "--format="])).trim(), "site/_books/dune.md");
+});
+
+test("server: a port another server has on ::1 counts as taken", async (t) => {
+  const other = createServer();
+  const up = await new Promise((ok) => other.once("error", () => ok(false)).listen(0, "::1", () => ok(true)));
+  if (!up) return t.skip("no IPv6 here");
+  const { config } = await site();
+  await assert.rejects(startServer({ config, env: {}, port: other.address().port, warm: null }), { code: "EADDRINUSE" });
+  other.close();
+});
+
+test("CLI: mistakes get one line, not a stack trace", async () => {
+  const bin = fileURLToPath(new URL("../bin/ownshelf.js", import.meta.url));
+  const run = (...args) => new Promise((ok) => execFile(process.execPath, [bin, ...args], (e, out, err) => ok({ code: e?.code ?? 0, out, err })));
+  for (const args of [["--nope"], ["--port", "abc"], ["--dir", "/no/such/folder"]]) {
+    const { code, err } = await run(...args);
+    assert.equal(code, 1, args.join(" "));
+    assert.doesNotMatch(err, /\n\s+at /);
+  }
+  assert.match((await run("--version")).out, /^\d+\.\d+\.\d+\s*$/);
+});

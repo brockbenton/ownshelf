@@ -1,5 +1,6 @@
 // The local admin server: a small JSON API plus the UI in ../ui.
 import { createServer } from "node:http";
+import { connect } from "node:net";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -35,7 +36,7 @@ class HttpError extends Error {
   }
 }
 
-export function startServer({ config, env, port, host = "127.0.0.1", warm = warmCovers, publisher = null }) {
+export async function startServer({ config, env, port, host = "127.0.0.1", warm = warmCovers, publisher = null }) {
   const published = (message) => publisher?.note(message);
   const token = randomBytes(18).toString("base64url");
   // Site images are loaded by <img>, which can't send the token header, so
@@ -161,12 +162,26 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
     }
   });
 
+  if (port && await answersOnIPv6(port)) throw Object.assign(new Error(`port ${port} is taken`), { code: "EADDRINUSE" });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => {
       cookieName = `ownshelf-${server.address().port}`; // one per running admin
       resolve({ server, url: `http://localhost:${server.address().port}/` });
     });
+  });
+}
+
+/**
+ * Whether something else has this port on ::1. Astro's dev server does, on the
+ * same 4321: ours would still start on 127.0.0.1, and localhost would open theirs.
+ */
+function answersOnIPv6(port) {
+  return new Promise((resolve) => {
+    const socket = connect({ port, host: "::1" });
+    const done = (taken) => { socket.destroy(); resolve(taken); };
+    socket.setTimeout(500, () => done(false));
+    socket.once("connect", () => done(true)).once("error", () => done(false));
   });
 }
 
@@ -262,7 +277,7 @@ async function publicConfig(config, env) {
         subtitleField: c.subtitleField,
         imageField: c.imageField,
         fields: c.fields,
-        catalog: chosen && { name: chosen.name, note: chosen.note, setup: chosen.setup ?? null, hint: chosen.catalog.hint ?? null, about: chosen.catalog.about ?? null },
+        catalog: chosen && { name: chosen.name, label: chosen.catalog.label ?? chosen.name, note: chosen.note, setup: chosen.setup ?? null, hint: chosen.catalog.hint ?? null, about: chosen.catalog.about ?? null },
       };
     }),
     // what the import dialog offers: files to drop, and accounts to fetch

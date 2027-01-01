@@ -18,8 +18,8 @@ export function parseCsv(text, sep = ",") {
       } else {
         field += ch;
       }
-    } else if (ch === '"') {
-      quoted = true;
+    } else if (ch === '"' && field === "") {
+      quoted = true; // a quote only opens a field at its start: in 7" single it's just a character
     } else if (ch === sep) {
       row.push(field);
       field = "";
