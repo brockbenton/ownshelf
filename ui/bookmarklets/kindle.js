@@ -7,10 +7,9 @@
 //   read.amazon.com/kindle-library → ownshelf-kindle.json
 //   read.amazon.com/notebook       → ownshelf-kindle-highlights.json
 //
-// UNVERIFIED: the requests below follow what open-source Kindle exporters
-// use. Amazon documents none of them. Check them against the live pages (the
-// network panel while the library scrolls, and while the notebook opens a
-// book), then remove this note.
+// Amazon documents none of the requests below; they follow what open-source
+// Kindle exporters use, and were checked on read.amazon.com on 2026-12-31. If
+// Amazon changes its pages, the overlay says which request failed.
 //
 // This file is one function expression, called with the page's window. Keep
 // it that way: no imports, no line comments at the end of a code line (the
