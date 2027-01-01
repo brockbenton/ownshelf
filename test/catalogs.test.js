@@ -184,3 +184,17 @@ test("search: a query shorter than the catalog takes isn't sent", async (t) => {
   assert.deepEqual(await search("openlibrary", "ab", {}), { source: "openlibrary", results: [], tooShort: 3 });
   assert.equal(calls, 0);
 });
+
+test("openlibrary: the work's cover, unless the best edition is a translation", async (t) => {
+  const { openlibrary } = await import("../src/catalogs/openlibrary.js");
+  t.mock.method(globalThis, "fetch", async () => Response.json({ docs: [
+    // same title: another country's printing, so the work's own cover
+    { key: "/works/OL1W", title: "Digital Minimalism", cover_i: 1, editions: { docs: [{ title: "Digital Minimalism", cover_i: 2 }] } },
+    // a translated title: its cover is the one wanted
+    { key: "/works/OL2W", title: "The Lord of the Rings", cover_i: 3, editions: { docs: [{ title: "Der Herr der Ringe", cover_i: 4 }] } },
+    // no work cover: the edition's is better than none
+    { key: "/works/OL3W", title: "Dune", editions: { docs: [{ title: "Dune", cover_i: 5 }] } },
+  ] }));
+  const covers = (await openlibrary.search("x", {})).map((r) => r.image.match(/\/id\/(\d+)-/)[1]);
+  assert.deepEqual(covers, ["1", "4", "5"]);
+});

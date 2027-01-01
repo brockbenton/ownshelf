@@ -12,6 +12,7 @@ import { findCovers } from "./catalogs/covers.js";
 import { runImport, ImportError, kindOfCollection } from "./import/index.js";
 import { listInbox, keep, setState, coversFor, warmCovers } from "./inbox.js";
 import { SOURCES } from "./sources/index.js";
+import { bookmarklet } from "./bookmarklet.js";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ui");
 // for the admin's footer
@@ -69,7 +70,7 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
     // which this server never approves.
     if (req.headers["x-ownshelf-token"] !== token) throw new HttpError(403, "bad token");
 
-    if (req.method === "GET" && parts[1] === "config") return send(res, 200, publicConfig(config, env));
+    if (req.method === "GET" && parts[1] === "config") return send(res, 200, await publicConfig(config, env));
     if (parts[1] === "publish" && parts.length === 2) {
       if (req.method === "GET") return send(res, 200, publisher?.status() ?? { mode: null, state: "off" });
       if (req.method === "POST") return send(res, 200, publisher ? await publisher.flush() : { mode: null, state: "off" });
@@ -105,8 +106,8 @@ export function startServer({ config, env, port, host = "127.0.0.1", warm = warm
         return send(res, 200, await listInbox(config, collection));
       }
       if (req.method !== "POST" || parts.length !== 4) throw new HttpError(405, "method not allowed");
-      const { keys, overrides, covers } = inboxPayload(await readJson(req));
-      if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24) }));
+      const { keys, overrides, covers, broken } = inboxPayload(await readJson(req));
+      if (parts[3] === "covers") return send(res, 200, await coversFor({ config, env, collection, keys: keys.slice(0, 24), broken }));
       if (parts[3] === "keep") {
         const kept = await keep({ config, env, collection, keys, overrides, covers });
         if (kept.some((x) => x?.ok)) published(describeKept(collection, kept));
@@ -197,10 +198,11 @@ function itemPayload(json) {
 /** { keys: [...], overrides?: { [key]: { field: value } }, covers?: false } */
 function inboxPayload(json) {
   if (!isObject(json)) throw new HttpError(400, "expected a JSON object");
-  const { keys, overrides = {}, covers = true } = json;
+  const { keys, overrides = {}, covers = true, broken = [] } = json;
   if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) throw new HttpError(400, "keys must be a list of text");
+  if (!Array.isArray(broken) || !broken.every((k) => typeof k === "string")) throw new HttpError(400, "broken must be a list of text");
   if (!isObject(overrides) || !Object.values(overrides).every(isObject)) throw new HttpError(400, "overrides must map keys to objects");
-  return { keys, overrides, covers: covers !== false };
+  return { keys, overrides, covers: covers !== false, broken };
 }
 
 /**
@@ -238,7 +240,10 @@ async function attachImage(collection, values, image) {
 }
 
 /** What the UI needs: collections and fields, without absolute paths. */
-function publicConfig(config, env) {
+async function publicConfig(config, env) {
+  // sources read from a file a bookmarklet makes (Kindle) hand the bookmarklet out
+  const links = {};
+  for (const s of SOURCES) if (s.bookmarklet && !(s.bookmarklet in links)) links[s.bookmarklet] = await bookmarklet(s.bookmarklet);
   return {
     site: path.basename(config.root),
     publish: config.publish,
@@ -264,6 +269,7 @@ function publicConfig(config, env) {
     sources: SOURCES.map((s) => ({
       id: s.id, label: s.label, short: s.short ?? s.label, kinds: s.kinds, export: s.export ?? "", groups: s.groups ?? [], more: s.more ?? "", names: s.names ?? {},
       account: Boolean(s.fetch), ready: !(s.needs ?? []).some((k) => !env[k]), needs: s.needs ?? [],
+      ...(s.bookmarklet && { bookmarklet: links[s.bookmarklet] }),
       // accounts the dialog can fetch, and which of their keys .env lacks (names only)
       admin: Boolean(s.admin), missing: (s.needs ?? []).filter((k) => !env[k]), keysLink: s.keysLink ?? null,
     })),

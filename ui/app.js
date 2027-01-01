@@ -1118,6 +1118,7 @@ let rowObserver;
 // (and remembers the answer). A few at a time, only for rows you can see.
 
 const coverWanted = new Set();
+const coverBrokenKeys = new Set(); // rows whose export cover didn't load: the server looks past it
 let coverObserver = null;
 let coverWorkers = 0;
 
@@ -1132,6 +1133,16 @@ function wantCover(el, key) {
   }, { rootMargin: "300px" });
   el.dataset.key = key;
   coverObserver.observe(el);
+}
+
+/** An export's cover link that doesn't load (moved, or never there): find one in the catalog instead. */
+function coverBroken(e) {
+  if (e.imageBroken) return;
+  e.imageBroken = true;
+  e.cover = undefined;
+  coverBrokenKeys.add(e.key);
+  coverWanted.add(e.key);
+  loadCovers();
 }
 
 function resetCovers() {
@@ -1152,7 +1163,9 @@ async function coverWorker() {
     while (coverWanted.size && c === state.collection) {
       const keys = [...coverWanted].slice(0, 4);
       for (const k of keys) coverWanted.delete(k);
-      const got = await api("POST", `${c.id}/inbox/covers`, { keys });
+      const broken = keys.filter((k) => coverBrokenKeys.has(k));
+      for (const k of broken) coverBrokenKeys.delete(k);
+      const got = await api("POST", `${c.id}/inbox/covers`, { keys, broken });
       if (c !== state.collection) break;
       for (const [key, thumb] of Object.entries(got)) {
         const e = state.inbox.entries.find((x) => x.key === key);
@@ -1299,8 +1312,10 @@ function inboxRow(e) {
       tick, `${count} achievements as ${field}`));
   }
 
-  const thumb = art(r.image || e.cover?.thumb || "", "");
-  if (!r.image && e.cover === undefined) wantCover(thumb, e.key);
+  // the export's own cover, unless it failed to load once: then the catalog's
+  const own = e.imageBroken ? "" : r.image;
+  const thumb = art(own || e.cover?.thumb || "", "", own ? () => coverBroken(e) : undefined);
+  if (!own && e.cover === undefined) wantCover(thumb, e.key);
   return h("li", { class: `entry${skipped ? " skipped" : ""}${e.blocked ? " blocked" : ""}`, "data-key": e.key },
     h("label", { class: "entry-main" },
       box,
@@ -1647,12 +1662,30 @@ function sourceTiles(collection, { all = false } = {}) {
     },
   }, h("b", {}, s.label), h("span", {}, s.export));
   wrap.append(h("div", { class: "source-grid" }, list.map(tile)));
+  // Kindle has no export: a bookmarklet makes the file, on read.amazon.com
+  const marked = list.find((s) => s.bookmarklet);
+  if (marked) wrap.append(kindleHelp(marked.bookmarklet));
   const more = fileSources().length - fits.length;
   if (!all && more > 0) {
     wrap.append(h("button", { type: "button", class: "link-btn more-sources", onclick: () => wrap.replaceWith(sourceTiles(collection, { all: true })) },
       `show all sources (${more} more)`));
   }
   return wrap;
+}
+
+/** The Kindle bookmarklet, to drag to the bookmarks bar, and how to use it. */
+function kindleHelp(link) {
+  return h("div", { class: "kindle-help" },
+    h("a", {
+      class: "kindle-bookmarklet", href: link, draggable: "true",
+      title: "drag this to your bookmarks bar",
+      // here it would only say it runs on read.amazon.com
+      onclick: (e) => { e.preventDefault(); importStatus("drag the Kindle link to your bookmarks bar, then click it on read.amazon.com"); },
+    }, "ownshelf: Kindle"),
+    h("p", {},
+      "Kindle has no export. Drag this link to your bookmarks bar, then click it on ",
+      h("span", { class: "kindle-url" }, "read.amazon.com/kindle-library"), " for your books or ",
+      h("span", { class: "kindle-url" }, "read.amazon.com/notebook"), " for your highlights. Drop the file it saves here."));
 }
 
 /**

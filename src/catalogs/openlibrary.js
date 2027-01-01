@@ -7,6 +7,8 @@ const FIELDS = [
   "editions", "editions.title", "editions.cover_i", "editions.isbn", "editions.number_of_pages",
 ].join(",");
 
+const norm = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
 const LATIN = /^[\p{Script=Latin}\s.,'’\-()]+$/u;
 // languages written in another script keep authors' names as catalogued
 const NON_LATIN = new Set(["ru", "uk", "be", "bg", "sr", "mk", "el", "zh", "ja", "ko", "ar", "fa", "he", "hi", "bn", "th", "ka", "hy"]);
@@ -29,7 +31,10 @@ export const openlibrary = {
       const latin = !NON_LATIN.has(language) ? authors.filter((a) => LATIN.test(a)) : [];
       const named = latin.length ? latin : authors;
       const isbns = ed.isbn?.length ? ed.isbn : d.isbn ?? [];
-      const cover = ed.cover_i ?? d.cover_i;
+      // the edition's cover only when it's a translation: one in the same words is often
+      // another country's printing (a Czech or Spanish cover on an English search)
+      const translated = ed.title && norm(ed.title) !== norm(d.title);
+      const cover = (translated ? ed.cover_i : d.cover_i) ?? d.cover_i ?? ed.cover_i;
       return {
         id: d.key,
         title: ed.title ?? d.title,

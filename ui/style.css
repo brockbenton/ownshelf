@@ -640,6 +640,21 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 #import-sources .source-grid > .source-tile { min-width: 0; }
 /* the footer only holds the import's result: no empty strip before there is one */
 #import-dialog .sheet-foot:has(.status:empty) { display: none; }
+/* Kindle: a link to drag to the bookmarks bar, beside how to use it */
+.kindle-help {
+  display: flex; align-items: center; gap: 12px; margin-top: 12px;
+  padding: 10px 12px; border: 1px dashed var(--rule-2); border-radius: 10px;
+}
+.kindle-help p { margin: 0; font-size: 12px; line-height: 17px; color: var(--muted); text-align: left; }
+.kindle-url { font-weight: 600; color: var(--text-2); }
+.kindle-bookmarklet {
+  flex: none; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 999px;
+  background: var(--raised); color: var(--text); font-size: 12px; font-weight: 600;
+  text-decoration: none; white-space: nowrap; cursor: grab;
+}
+.kindle-bookmarklet:hover { border-color: var(--field-border-hover); }
+.kindle-bookmarklet:active { cursor: grabbing; }
+.kindle-bookmarklet:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* an account whose keys aren't in .env yet: says which, and isn't a button */
 .source-tile.account-needs-keys:hover { border-color: var(--rule); background: var(--panel); }
 .source-tile .account-keys { margin-top: 4px; color: var(--text-2); line-height: 24px; }
@@ -648,6 +663,12 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .sources .more-sources { display: block; margin: 24px auto 0; font-size: 12px; color: var(--muted); }
 .sources .more-sources:hover { color: var(--text); }
 
+/* too narrow for the title and the actions side by side: stack them, the about line under the title */
+@media (max-width: 1000px) {
+  .page-head { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .page-about { order: 1; margin-top: -12px; }
+  .page-head .actions { order: 2; }
+}
 @media (max-width: 720px) {
   .top { gap: 16px; padding: 0 16px; }
   .site { display: none; }

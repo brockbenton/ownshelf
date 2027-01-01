@@ -216,6 +216,31 @@ test("inbox: covers are looked up once, and remembered, even when none is found"
   assert.equal(entries.find((e) => e.key === "goodreads:101").cover, null);
 });
 
+test("inbox: an export's cover that doesn't load is looked up in the catalog instead, once", async () => {
+  const { config, books } = await site();
+  await runImport({ config, file: fileURLToPath(new URL("fixtures/audible/libation.csv", import.meta.url)) });
+  const asked = [];
+  const find = async (catalog, q) => {
+    asked.push(q.title);
+    return { image: "https://covers.example/lk-L.jpg", thumb: "https://covers.example/lk-M.jpg" };
+  };
+  const keys = ["audible:B0EXAMPLE1"];
+  const own = "https://images-na.ssl-images-amazon.com/images/I/51AbCdEfGhL._SL500_.jpg";
+  // the export has a cover: that's the one, with no lookup
+  assert.deepEqual(await coversFor({ config, collection: books, keys, find }), { "audible:B0EXAMPLE1": own });
+  assert.deepEqual(asked, []);
+  // the page says it didn't load: ask the catalog, and remember both
+  assert.deepEqual(await coversFor({ config, collection: books, keys, broken: keys, find }), { "audible:B0EXAMPLE1": "https://covers.example/lk-M.jpg" });
+  assert.deepEqual(await coversFor({ config, collection: books, keys, broken: keys, find }), { "audible:B0EXAMPLE1": "https://covers.example/lk-M.jpg" });
+  assert.deepEqual(asked, ["The Lantern Keeper"]);
+  const entry = (await listInbox(config, books)).find((e) => e.key === "audible:B0EXAMPLE1");
+  assert.equal(entry.imageBroken, true);
+  assert.deepEqual(entry.cover, { image: "https://covers.example/lk-L.jpg", thumb: "https://covers.example/lk-M.jpg" });
+  // a key the page calls broken that has no export cover changes nothing
+  await coversFor({ config, collection: books, keys: ["audible:B0EXAMPLE3"], broken: ["audible:B0EXAMPLE3"], find });
+  assert.equal((await listInbox(config, books)).find((e) => e.key === "audible:B0EXAMPLE3").imageBroken, undefined);
+});
+
 test("inbox: covers warm up in the background, and a failed lookup is tried again", async () => {
   const { config, file, books } = await site();
   await runImport({ config, file });

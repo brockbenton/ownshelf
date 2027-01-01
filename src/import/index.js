@@ -11,7 +11,7 @@ import { isBacklog } from "../sources/score.js";
 import { pool } from "../sources/util.js";
 
 export { pool };
-import { fillInbox, boostInbox } from "../inbox.js";
+import { fillInbox, boostInbox, appends, withSection, sameNotes } from "../inbox.js";
 
 export { ImportError };
 
@@ -120,32 +120,72 @@ export function chooseCollection(config, kind, into) {
  */
 export async function libraryIndex(collection) {
   const yearField = collection.fields.find((f) => f.from === "year")?.name;
+  const creatorField = collection.fields.find((f) => f.from === "creator")?.name;
   const idFields = collection.fields.filter((f) => f.type === "hidden" || f.type === "url").map((f) => f.name);
   // channels and links: the same name on another site is another item
   const linked = collection.fields.some((f) => f.type === "url");
   const titles = new Map();
   const ids = new Set();
-  const add = (title, year, data) => {
+  const items = []; // { item, title, short, year, creator, ids }, for find() and same()
+  // "Foo: A Novel" and "Foo" are the same book, when finding one to add notes to
+  const short = (t) => norm(String(t ?? "").split(/:\s/)[0]);
+  const add = (title, year, data, item = null, creator = "") => {
     const key = norm(title);
     if (!titles.has(key)) titles.set(key, new Set());
     titles.get(key).add(String(year ?? ""));
-    for (const name of idFields) if (present(data[name])) ids.add(`${name}=${data[name]}`);
+    const mine = idFields.filter((name) => present(data[name])).map((name) => `${name}=${data[name]}`);
+    for (const id of mine) ids.add(id);
+    items.push({ item, title: key, short: short(title), year: String(year ?? ""), creator: norm(creator), ids: mine });
   };
-  for (const { data } of await new Store(collection).list()) add(data[collection.titleField], yearField && data[yearField], data);
+  for (const item of await new Store(collection).list()) {
+    add(item.data[collection.titleField], yearField && item.data[yearField], item.data, item, creatorField && item.data[creatorField]);
+  }
+  const recIds = (rec) => idFields.filter((name) => present(rec.extra?.[name] ?? rec[name])).map((name) => `${name}=${rec.extra?.[name] ?? rec[name]}`);
   return {
     has(rec) {
-      const given = idFields.filter((name) => present(rec.extra?.[name] ?? rec[name]));
-      if (given.some((name) => ids.has(`${name}=${rec.extra?.[name] ?? rec[name]}`))) return true;
+      const given = recIds(rec);
+      if (given.some((id) => ids.has(id))) return true;
       if (linked && given.length) return false;
       const years = titles.get(norm(rec.title));
       return Boolean(years) && (!rec.year || years.has("") || years.has(String(rec.year)));
     },
+    /**
+     * The item a record is, for adding to it: by id, then by title, then by
+     * title without its subtitle. { item: { id, data, body } }, with `item`
+     * null for one added in this run; undefined when there's none.
+     */
+    find(rec) {
+      const theirs = recIds(rec);
+      const fits = (x) => (!rec.year || !x.year || x.year === String(rec.year)) && sameCreator(x, rec);
+      return items.find((x) => x.ids.some((id) => theirs.includes(id)))
+        ?? items.find((x) => x.title === norm(rec.title) && fits(x))
+        // "Sapiens: A Graphic History" is another book than "Sapiens: A Brief History": only by the same author
+        ?? items.find((x) => x.short && x.short === short(rec.title) && fits(x) && x.creator && norm(rec.creator));
+    },
+    /**
+     * Stricter than has(): the same id, or the same title by the same creator
+     * (when both name one). For dropping inbox rows without asking.
+     */
+    same(rec) {
+      const theirs = recIds(rec);
+      if (items.some((x) => x.ids.some((id) => theirs.includes(id)))) return true;
+      if (linked && theirs.length) return false;
+      return items.some((x) => x.title === norm(rec.title) && (!rec.year || !x.year || x.year === String(rec.year)) && sameCreator(x, rec));
+    },
     add(rec) {
       const data = {};
       for (const name of idFields) data[name] = rec.extra?.[name] ?? rec[name];
-      add(rec.title, rec.year, data);
+      add(rec.title, rec.year, data, null, rec.creator);
     },
   };
+}
+
+// the same creator, or one side doesn't say; "Newport, Cal" and "Cal Newport" both count
+function sameCreator(x, rec) {
+  const theirs = norm(rec.creator);
+  if (!x.creator || !theirs) return true;
+  const words = (s) => s.split(/\s+/).filter(Boolean).sort().join(" ");
+  return x.creator === theirs || words(x.creator) === words(theirs) || x.creator.includes(theirs) || theirs.includes(x.creator);
 }
 
 /** Try the record's own image, then catalog candidates, until one downloads. Returns the site URL or null. */
@@ -264,10 +304,18 @@ async function importInto({ config, env, source, collection, records, direct, dr
   }
 
   const library = await libraryIndex(collection);
-  const result = { source: source.id, collection: collection.id, added: [], duplicates: [], skipped: [], missingCovers: [] };
+  const result = { source: source.id, collection: collection.id, added: [], duplicates: [], skipped: [], missingCovers: [], notesAdded: [] };
   const todo = [];
+  const notes = []; // highlights for books you have: into their notes
   for (const rec of records) {
     if (!rec.title) continue;
+    const target = appends(collection, rec) ? library.find(rec)?.item : undefined;
+    if (target) {
+      const body = withSection(target.body, rec.notes);
+      if (sameNotes(body, target.body)) result.duplicates.push(rec.title);
+      else notes.push({ rec, target, body });
+      continue;
+    }
     if (library.has(rec)) {
       result.duplicates.push(rec.title);
       continue;
@@ -291,10 +339,20 @@ async function importInto({ config, env, source, collection, records, direct, dr
 
   if (dryRun) {
     result.added = todo.map((t) => t.rec.title);
+    result.notesAdded = notes.map((n) => n.target.data[collection.titleField]);
     return result;
   }
 
   const store = new Store(collection);
+  for (const { target, body } of notes) {
+    const title = target.data[collection.titleField];
+    try {
+      await store.update(target.id, {}, body, title);
+    } catch (e) {
+      throw new ImportError(`stopped adding notes to "${title}" (${e.message})`);
+    }
+    result.notesAdded.push(title);
+  }
   const wantCovers = covers && collection.imageField;
   let done = 0;
   const images = wantCovers

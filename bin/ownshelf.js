@@ -22,10 +22,12 @@ usage
   ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
                 [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
-                                                     Spotify, Apple Music, a YouTube Takeout, any CSV) or an account
-                                                     (listenbrainz --user <name>, steam); it lands in the
-                                                     admin's inbox to keep or skip. listenbrainz --boost adds
-                                                     play counts to albums already in the inbox
+                                                     Spotify, Apple Music, Audible via Libation, a Kindle
+                                                     file from the admin's bookmarklet, a YouTube Takeout,
+                                                     any CSV) or an account (listenbrainz --user <name>,
+                                                     steam); it lands in the admin's inbox to keep or skip.
+                                                     listenbrainz --boost adds play counts to albums already
+                                                     in the inbox
                                                      --direct writes straight to the collection instead
 
 options
@@ -177,6 +179,7 @@ if (command === "import") {
     for (const x of all) {
       console.log(`${x.source} → ${x.collection}: ${verb} ${x.added.length}`);
       if (x.duplicates.length) console.log(`  ${x.duplicates.length} already there, left alone`);
+      if (x.notesAdded?.length) console.log(`  ${opts["dry-run"] ? "would add" : "added"} highlights to the notes of ${x.notesAdded.length} you have: ${x.notesAdded.join("; ")}`);
       const reasons = new Map();
       for (const s of x.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
       for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);

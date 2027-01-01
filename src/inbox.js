@@ -99,15 +99,76 @@ function fieldOverrides(collection, override = {}, rec = {}) {
  * checklist. Sorted.
  */
 export async function listInbox(config, collection) {
-  const entries = await read(inboxFile(config, collection));
+  let entries = await read(inboxFile(config, collection));
+  const library = await libraryIndex(collection);
+  // books added since they were imported (by hand, or from another export) have no business here
+  const stale = new Set(entries.filter((e) => e.state === "new" && !appends(collection, e.record) && library.same(e.record)).map((e) => e.key));
+  if (stale.size) {
+    entries = await change(config, collection, (all) => {
+      const left = all.filter((e) => !stale.has(e.key));
+      return { entries: left, result: left };
+    });
+  }
   const status = statusField(collection);
   const list = checklistField(collection);
-  return sortEntries(entries).map((e) => {
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  const folded = foldedNotes(collection, entries);
+  const notesOf = new Map([...folded].map(([note, book]) => [book, byKey.get(note)]));
+  return sortEntries(entries).filter((e) => !folded.has(e.key)).map((e) => {
+    if (appends(collection, e.record)) {
+      // adds notes to a book you have: one line saying so, and nothing to pick
+      const item = library.find(e.record)?.item;
+      const { into, ...rest } = e;
+      if (item) {
+        const title = item.data[collection.titleField];
+        // say which book, when it isn't plain from the row ("Field Notes" for "Field Notes: A Year Outside")
+        const reason = norm(title) === norm(e.record.title) ? appendReason(e.record) : `${appendReason(e.record)} of "${title}"`;
+        return { ...rest, into: { title }, reasons: [reason], picks: [] };
+      }
+      e = rest;
+    }
     const blocked = blockedFor(collection, e.record);
     const picks = blocked ? [] : picksFor(collection, e.record);
     const count = list && !blocked && Array.isArray(e.record.achievements) ? e.record.achievements.length : 0;
-    return { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)), ...(count && { milestones: { field: list.name, count } }) };
+    const out = { ...e, picks, ...(blocked && { blocked }), ...(!blocked && shelfOf(status, e.record, picks)), ...(count && { milestones: { field: list.name, count } }) };
+    // its highlights, waiting too, come with it
+    const notes = notesOf.get(e.key);
+    if (notes) Object.assign(out, { reasons: [...(e.reasons ?? []), appendReason(notes.record)], withNotes: notes.key });
+    return out;
   });
+}
+
+const appendReason = (rec) => SOURCES.find((x) => x.id === rec.source)?.appendReason?.(rec) ?? "add to your notes";
+
+// "Field Notes: A Year Outside" and "Field Notes" are the same book
+const bookKeys = (rec) => [...new Set([norm(rec.title), norm(String(rec.title ?? "").split(/:\s/)[0])])].filter(Boolean);
+
+/**
+ * Notes for a book (Kindle highlights) waiting beside that book's own entry
+ * (from the Kindle library, Audible…): they show and go as one row, the
+ * book's, when both are waiting (or both skipped). Returns Map(notes key → book key).
+ */
+export function foldedNotes(collection, entries) {
+  // skipped together, they come back together
+  const books = new Map();
+  for (const e of entries) {
+    if (appends(collection, e.record)) continue;
+    for (const k of bookKeys(e.record)) if (!books.has(`${e.state}|${k}`)) books.set(`${e.state}|${k}`, e.key);
+  }
+  const out = new Map();
+  for (const e of entries) {
+    if (!appends(collection, e.record)) continue;
+    const book = bookKeys(e.record).map((k) => books.get(`${e.state}|${k}`)).find(Boolean);
+    if (book) out.set(e.key, book);
+  }
+  return out;
+}
+
+/** The keys with the notes folded into them added, for keeping or skipping a row. */
+function withFolded(collection, entries, keys) {
+  const wanted = new Set(keys);
+  const more = [...foldedNotes(collection, entries)].filter(([note, book]) => wanted.has(book) && !wanted.has(note)).map(([note]) => note);
+  return [...keys, ...more];
 }
 
 const checklistField = (collection) => collection.fields.find((f) => f.type === "checklist") ?? null;
@@ -184,6 +245,37 @@ function keepBoost(old, rec) {
 }
 
 /**
+ * Notes with `section` (markdown starting "## Heading") in them: in place of
+ * a section under the same heading, or after everything else. The rest of
+ * the notes stay as they were.
+ */
+export function withSection(body, section) {
+  section = String(section ?? "").replace(/\r\n?/g, "\n").trim();
+  const heading = section.match(/^##\s+(.+)$/m)?.[1].trim().toLowerCase();
+  const text = String(body ?? "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  const lines = text ? text.split("\n") : [];
+  const isHeading = (l) => /^##\s+/.test(l) && l.replace(/^##\s+/, "").trim().toLowerCase() === heading;
+  const start = heading ? lines.findIndex(isHeading) : -1;
+  if (start < 0) return [text, section].filter(Boolean).join("\n\n") + "\n";
+  // the section runs to the next heading of its level or above
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2}\s/.test(l));
+  if (end < 0) end = lines.length;
+  const before = lines.slice(0, start).join("\n").trimEnd();
+  const after = lines.slice(end).join("\n").trim();
+  return [before, section, after].filter(Boolean).join("\n\n") + "\n";
+}
+
+// line endings aside: a file checked out with Windows ones holds the same notes
+const lf = (s) => String(s ?? "").replace(/\r\n?/g, "\n").trim();
+export const sameNotes = (a, b) => lf(a) === lf(b);
+
+/**
+ * A record that adds to a book you have (`mode: "append-notes"`, like Kindle
+ * highlights) rather than being one, in a collection that keeps notes.
+ */
+export const appends = (collection, rec) => rec.mode === "append-notes" && Boolean(collection.body) && Boolean(rec.notes);
+
+/**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
  * waiting (already in the inbox, refreshed).
@@ -197,21 +289,32 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
       if (!rec.title) continue;
       const key = entryKey(rec, source.id);
       const known = byKey.get(key);
-      if (library.has(rec)) {
+      // highlights for a book you have go into its notes, unless they're there already
+      const target = appends(collection, rec) ? library.find(rec)?.item : undefined;
+      if (target && sameNotes(withSection(target.body, rec.notes), target.body)) {
+        counts.already++;
+        if (known?.state === "new") byKey.delete(key);
+        continue;
+      }
+      if (!target && library.has(rec)) {
         counts.already++;
         if (known?.state === "new") byKey.delete(key); // added by hand since
         continue;
       }
       if (known && source.merge) rec = mergeRecords(known.record, rec);
       else if (known) rec = keepBoost(known.record, rec);
-      const { score, reasons } = scoreRecord(source, rec);
+      let { score, reasons } = scoreRecord(source, rec);
+      const into = target ? { title: target.data[collection.titleField] } : undefined;
+      if (into) reasons = [source.appendReason?.(rec) ?? "add to your notes"];
       if (known) {
         Object.assign(known, { record: rec, score, reasons });
+        if (into) known.into = into;
+        else delete known.into;
         if (known.state === "skipped") counts.skippedBefore++;
         else counts.waiting++;
         continue;
       }
-      byKey.set(key, { key, record: rec, score, reasons, state: "new", added: today() });
+      byKey.set(key, { key, record: rec, score, reasons, state: "new", added: today(), ...(into && { into }) });
       counts.added++;
       if (score >= SUGGEST) counts.suggested++;
     }
@@ -260,13 +363,15 @@ export async function boostInbox({ config, collection, source, records, dryRun =
 
 /** Mark entries skipped ("skipped") or back to "new". Returns how many changed. */
 export function setState(config, collection, keys, state) {
-  const wanted = new Set(keys);
+  const asked = new Set(keys);
   return change(config, collection, (entries) => {
+    // a book's row takes its waiting highlights with it
+    const wanted = new Set(withFolded(collection, entries, keys));
     let n = 0;
     for (const e of entries) {
       if (wanted.has(e.key) && e.state !== state) {
         e.state = state;
-        n++;
+        if (asked.has(e.key)) n++;
       }
     }
     return { entries, result: n };
@@ -280,19 +385,32 @@ export function setState(config, collection, keys, state) {
  */
 export async function keep({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
   const file = inboxFile(config, collection);
-  const byKey = new Map((await read(file)).map((e) => [e.key, e]));
+  const entries = await read(file);
+  const byKey = new Map(entries.map((e) => [e.key, e]));
   const library = await libraryIndex(collection);
   const results = new Map();
+  // a book's row brings its waiting highlights; they're answered for under the book's key
+  const all = withFolded(collection, entries, keys);
+  const asked = new Set(keys);
   const gone = new Set(); // keys to take out of the inbox
   const todo = [];
+  const notes = []; // entries that add notes to a book, once the books are in
 
-  for (const key of keys) {
+  // notes for books go last, so a book kept alongside them is there to take them
+  const order = [...all].sort((a, b) => (appends(collection, byKey.get(a)?.record ?? {}) ? 1 : 0) - (appends(collection, byKey.get(b)?.record ?? {}) ? 1 : 0));
+  for (const key of order) {
     const entry = byKey.get(key);
     const title = entry?.record.title ?? "";
     if (!entry) {
       results.set(key, { key, ok: false, title, error: "not in the inbox" });
       continue;
     }
+    if (appends(collection, entry.record) && library.find(entry.record)) {
+      notes.push({ key, entry });
+      continue;
+    }
+    // highlights that came with their book's row wait for the book: never a book of their own
+    if (!asked.has(key)) continue;
     if (library.has(entry.record)) {
       results.set(key, { key, ok: false, title, error: "already in your library" });
       gone.add(key);
@@ -325,8 +443,9 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   let done = 0;
   const images = wantCovers
     ? await pool(todo, 4, async (t) => {
-      // the cover the inbox already showed, when there is one
-    const rec = t.entry.cover?.image && !t.entry.record.image ? { ...t.entry.record, image: t.entry.cover.image } : t.entry.record;
+      // the cover the inbox already showed, when there is one; never the export's when it didn't load
+    const own = t.entry.imageBroken ? "" : t.entry.record.image;
+    const rec = { ...t.entry.record, image: own || t.entry.cover?.image || "" };
     // the inbox looked and found none: don't search again
     const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
       onProgress(++done, todo.length, t.entry.record.title);
@@ -346,6 +465,27 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
     }
   }
 
+  if (notes.length) {
+    // looked up again: the books kept just now are in, and JSON items move
+    const now = await libraryIndex(collection);
+    for (const { key, entry } of notes) {
+      const rec = entry.record;
+      const item = now.find(rec)?.item;
+      if (!item) {
+        results.set(key, { key, ok: false, title: rec.title, error: "the book these go with isn't in your library" });
+        continue;
+      }
+      try {
+        const body = withSection(item.body, rec.notes);
+        if (!sameNotes(body, item.body)) await store.update(item.id, {}, body, item.data[collection.titleField]);
+        results.set(key, { key, ok: true, title: rec.title, id: item.id, cover: false, added: "notes" });
+        gone.add(key);
+      } catch (e) {
+        results.set(key, { key, ok: false, title: rec.title, error: e.message });
+      }
+    }
+  }
+
   if (gone.size) await change(config, collection, (entries) => ({ entries: entries.filter((e) => !gone.has(e.key)), result: null }));
   return keys.map((k) => results.get(k));
 }
@@ -355,17 +495,21 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
  * like Goodreads' have none, so this asks the collection's catalog, the way
  * keeping does, and remembers the answer on the entry (`cover`: { image,
  * thumb }, or null for none found) so each is looked up once; keeping reuses
- * it. Returns { [key]: thumb URL or "" }.
+ * it. `broken` names rows whose export cover didn't load in the page: those
+ * ask the catalog too, and the entry remembers (`imageBroken`) to skip it.
+ * Returns { [key]: thumb URL or "" }.
  */
-export async function coversFor({ config, env = {}, collection, keys, find = findCover, at = 6 }) {
+export async function coversFor({ config, env = {}, collection, keys, broken = [], find = findCover, at = 6 }) {
   const file = inboxFile(config, collection);
   const byKey = new Map((await read(file)).map((e) => [e.key, e]));
   const found = new Map();
+  const fresh = new Set(); // keys whose answer is new, to remember
+  const nowBroken = new Set(broken.filter((k) => byKey.get(k)?.record.image && !byKey.get(k).imageBroken));
   await pool(keys.filter((k) => byKey.has(k)), at, async (key) => {
     const e = byKey.get(key);
-    if (e.cover !== undefined) return found.set(key, e.cover);
+    if (e.cover !== undefined && !nowBroken.has(key)) return found.set(key, e.cover);
     const r = e.record;
-    if (r.image) return found.set(key, { image: r.image, thumb: r.image });
+    if (r.image && !e.imageBroken && !nowBroken.has(key)) return found.set(key, { image: r.image, thumb: r.image });
     if (coverAtKeep(collection.catalog)) return; // looked up when kept
     // the page and the background warm-up may ask for the same row at once
     const id = `${file}\n${key}`;
@@ -376,13 +520,17 @@ export async function coversFor({ config, env = {}, collection, keys, find = fin
     }
     // a failed lookup (offline, rate limited) shows a blank tile and is tried again later
     const cover = await lookups.get(id).catch(() => undefined);
-    if (cover !== undefined) found.set(key, cover);
+    if (cover !== undefined) {
+      found.set(key, cover);
+      fresh.add(key);
+    }
   });
-  const fresh = [...found].filter(([k]) => byKey.get(k).cover === undefined);
-  if (fresh.length) {
+  if (fresh.size || nowBroken.size) {
     await change(config, collection, (entries) => {
-      const got = new Map(fresh);
-      for (const e of entries) if (got.has(e.key)) e.cover = got.get(e.key);
+      for (const e of entries) {
+        if (nowBroken.has(e.key)) e.imageBroken = true;
+        if (fresh.has(e.key)) e.cover = found.get(e.key);
+      }
       return { entries, result: null };
     });
   }
@@ -426,7 +574,9 @@ export async function warmCovers({ config, env = {}, collection, find = findCove
 export async function inboxCounts(config) {
   const out = {};
   for (const c of config.collections) {
-    const entries = await read(inboxFile(config, c));
+    // highlights shown on their book's row aren't rows of their own
+    const folded = foldedNotes(c, await read(inboxFile(config, c)));
+    const entries = (await read(inboxFile(config, c))).filter((e) => !folded.has(e.key));
     out[c.id] = { new: entries.filter((e) => e.state === "new").length, skipped: entries.filter((e) => e.state === "skipped").length };
   }
   return out;
