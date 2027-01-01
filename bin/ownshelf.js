@@ -7,8 +7,9 @@ import { loadEnv, envNotIgnored, ownshelfNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
 import { createPublisher } from "../src/publish.js";
 import { createInterface } from "node:readline/promises";
-import { init, detectGenerator, GENERATORS, JEKYLL_CONFIG, ASTRO_CONFIG, eleventyConfig } from "../src/init.js";
+import { setup } from "../src/setup.js";
 import { pick } from "../src/catalogs/index.js";
+import { distance } from "../src/catalogs/spelling.js";
 import { runImport, ImportError } from "../src/import/index.js";
 import { SOURCES } from "../src/sources/index.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -18,7 +19,13 @@ const HELP = `ownshelf: a local admin for the books, films and games on your sit
 usage
   ownshelf [--dir <site>] [--port <n>] [--no-open]   open the admin
   ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
-                                                     set up a site: config, .gitignore, library pages
+                [--collections <a,b>] [--add-missing] [--add-fields]
+                                                     set up a site: config, .gitignore, library pages.
+                                                     --collections books,films makes only those
+                                                     in a site that has a config, --add-missing adds the
+                                                     collections it lacks (or name some with --collections),
+                                                     and --add-fields the fields and options its
+                                                     collections lack
   ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
                 [--boost] [--direct] [--dry-run] [--no-covers]
                                                      bring in an export (Goodreads, Letterboxd, a podcast OPML,
@@ -54,6 +61,9 @@ const { values: opts, positionals } = parseArgsOrExit({
     "no-open": { type: "boolean", default: false },
     watch: { type: "boolean", default: false },
     templates: { type: "string" },
+    collections: { type: "string" },
+    "add-missing": { type: "boolean", default: false },
+    "add-fields": { type: "boolean", default: false },
     into: { type: "string" },
     from: { type: "string" },
     user: { type: "string" },
@@ -106,38 +116,18 @@ await main();
 
 async function main() {
 if (command === "init") {
-  const choices = [...GENERATORS, "none"];
-  let templates = opts.templates ?? null;
-  if (templates && !choices.includes(templates)) {
-    console.error(`ownshelf: --templates must be one of ${choices.join(", ")}`);
-    process.exit(1);
+  try {
+    await setup(root, {
+      templates: opts.templates ?? null,
+      collections: opts.collections?.split(",").map((id) => id.trim().toLowerCase()).filter(Boolean) ?? null,
+      addMissing: opts["add-missing"],
+      addFields: opts["add-fields"],
+      ask: process.stdin.isTTY && process.stdout.isTTY ? ask : null,
+    });
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    fail(e.message);
   }
-  const detected = await detectGenerator(root);
-  if (!templates && detected) {
-    const name = { jekyll: "Jekyll", hugo: "Hugo", astro: "Astro", eleventy: "Eleventy" }[detected];
-    if (process.stdin.isTTY) {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const answer = (await rl.question(`this looks like a${/^[AE]/.test(name) ? "n" : ""} ${name} site. add library pages (reading, watching, listening, playing)? [Y/n] `)).trim().toLowerCase();
-      rl.close();
-      templates = answer === "" || answer.startsWith("y") ? detected : "none";
-    } else {
-      console.log(`tip: run \`ownshelf init --templates ${detected}\` to add library pages.`);
-    }
-  }
-  const generator = templates && templates !== "none" ? templates : detected ?? "jekyll";
-
-  const r = await init(root, { generator, templates: templates !== null && templates !== "none" });
-  console.log(r.config.created ? `wrote ${path.relative(root, r.config.file)} (${generator} folders)` : `${path.relative(root, r.config.file)} already exists, left it alone`);
-  if (r.templates) {
-    for (const f of r.templates.added) console.log(`  added   ${f}`);
-    for (const f of r.templates.skipped) console.log(`  skipped ${f} (already exists)`);
-  }
-  if (r.siteConfig === "patched" && generator === "jekyll") console.log("added the books collection to _config.yml");
-  if (r.siteConfig === "manual" && generator === "jekyll") console.log(`\nadd this to _config.yml (merge it into your existing collections/defaults):\n${JEKYLL_CONFIG}`);
-  if (r.siteConfig === "manual" && generator === "astro") console.log(`\nadd this to src/content.config.ts:\n${ASTRO_CONFIG}`);
-  if (r.siteConfig === "patched" && generator === "eleventy") console.log("added passthrough copies for covers and the stylesheet to your Eleventy config");
-  if (r.siteConfig === "manual" && generator === "eleventy") console.log(`\nadd this inside your Eleventy config function:\n${eleventyConfig(r.input)}`);
-  console.log(`\nnext: run \`ownshelf\` here to start adding things${r.templates ? ", then see them at /library/" : ""}.`);
   process.exit(0);
 }
 
@@ -197,7 +187,7 @@ if (command === "import") {
       if (opts["dry-run"]) for (const t of x.added) console.log(`    + ${t}`);
     }
     for (const note of r.notes ?? []) console.log(`  ${note}`);
-    if (!opts["dry-run"] && all.some((x) => x.added.length)) console.log("\nreview them with `ownshelf`, then commit.");
+    if (!opts["dry-run"] && all.some((x) => x.added.length)) console.log("\nreview them with `npx ownshelf`, then commit.");
   } catch (e) {
     if (progress) process.stdout.write("\n");
     if (!(e instanceof ImportError)) throw e;
@@ -277,13 +267,36 @@ function fail(message) {
   process.exit(1);
 }
 
+/** Ask on the terminal. ctrl+c or ctrl+d stops, before init has written anything. */
+async function ask(question) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const stop = () => {
+    console.log("");
+    fail("stopped, nothing was written");
+  };
+  rl.once("close", stop);
+  const answer = await rl.question(question).catch(stop);
+  rl.off("close", stop);
+  rl.close();
+  return answer;
+}
+
 /** parseArgs, with a mistyped option as one line instead of a stack trace. */
 function parseArgsOrExit(config) {
   try {
     return parseArgs(config);
   } catch (e) {
-    fail(`${e.message.split(". ")[0]}. see \`ownshelf --help\``);
+    const typed = e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" && e.message.match(/'--([^'=\s]+)/)?.[1].toLowerCase();
+    const near = typed && closest(typed, Object.keys(config.options));
+    fail(`${e.message.split(/\.\s/)[0]}. ${near ? `did you mean --${near}?` : "see `npx ownshelf --help`"}`);
   }
+}
+
+/** The option a mistyped one was probably meant to be: a letter or two off, or cut short. */
+function closest(typed, names) {
+  const [best] = names.map((name) => ({ name, off: distance(typed, name) })).sort((a, b) => a.off - b.off);
+  if (best.off <= Math.min(2, Math.floor(typed.length / 2))) return best.name;
+  return typed.length > 2 ? names.find((name) => name.startsWith(typed)) : undefined;
 }
 
 function openBrowser(url) {
