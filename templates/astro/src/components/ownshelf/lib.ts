@@ -12,11 +12,12 @@ export function newest<T>(items: T[], date: (x: T) => string | undefined): T[] {
   return [...items].sort((a, b) => String(date(b) ?? "").localeCompare(String(date(a) ?? "")));
 }
 
-export const films = newest(file("films"), (f) => f.watched);
+// a watchlist isn't something you've watched: it stays off the page
+export const films = newest(file("films").filter((f) => f.status !== "watchlist"), (f) => f.watched);
 // shows you're watching first, then the rest by when you finished them
 export const shows = [
   ...newest(file("tv").filter((s) => s.status === "watching"), (s) => s.started),
-  ...newest(file("tv").filter((s) => s.status !== "watching"), (s) => s.finished),
+  ...newest(file("tv").filter((s) => s.status !== "watching" && s.status !== "watchlist"), (s) => s.finished),
 ];
 export const albums = newest(file("albums"), (a) => a.listened);
 export const podcasts = newest(file("podcasts"), (p) => p.started);

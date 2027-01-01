@@ -161,9 +161,16 @@ export function createPublisher(config, { delay = DELAY, run = git, log = consol
     }
   }
 
+  /** Those of `paths` git sees as changed, relative to the site: git names them from the top of the repository, which can be a folder above. */
+  async function changedOf(paths) {
+    const out = await run(root, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ...paths]);
+    const prefix = (await run(root, ["rev-parse", "--show-prefix"])).trim();
+    return parseStatus(out).map((p) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p));
+  }
+
   async function commitFiles(taken, takenNotes) {
     // which of them git sees as changed (ignored files don't show)
-    const changed = parseStatus(await run(root, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ...taken]));
+    const changed = await changedOf(taken);
     if (changed.length) {
       await run(root, ["add", "-A", "--", ...changed]);
       await run(root, ["commit", "-q", "-m", commitMessage(takenNotes, changed), "--", ...changed]);
@@ -228,7 +235,7 @@ export function createPublisher(config, { delay = DELAY, run = git, log = consol
       if (!enabled) return;
       await loadPending();
       await gather();
-      const dirty = files.size > 0 && parseStatus(await run(root, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ...files]).catch(() => "")).length > 0;
+      const dirty = files.size > 0 && (await changedOf([...files]).catch(() => [])).length > 0;
       let ahead = false;
       if (mode === "push") {
         const n = Number((await run(root, ["rev-list", "--count", "@{u}..HEAD"]).catch(() => "0")).trim());

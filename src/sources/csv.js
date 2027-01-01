@@ -3,7 +3,7 @@
 import { csvObjects } from "../import/csv.js";
 import { htmlToMarkdown } from "../import/html.js";
 import { ImportError } from "../import/errors.js";
-import { isoDate, num, isZip, titleKey } from "./util.js";
+import { isoDate, num, isZip, titleKey, delimiter, firstLine } from "./util.js";
 import { scoreMedia } from "./score.js";
 
 const COLUMNS = {
@@ -40,7 +40,7 @@ export const csv = {
   detect: (buf) => !isZip(buf),
 
   read(buf) {
-    const rows = csvObjects(buf.toString("utf8"));
+    const rows = csvObjects(buf.toString("utf8"), () => 0, delimiter(firstLine(buf)));
     if (!rows.length) return [];
     const headers = Object.keys(rows[0]);
     const col = {};
@@ -53,7 +53,9 @@ export const csv = {
 
     return rows.map((r) => {
       const raw = col.status ? r[col.status] : "";
-      const status = STATUS.find(([re]) => re.test(raw.trim()))?.[1] ?? raw.trim().toLowerCase();
+      const finished = col.finished ? isoDate(r[col.finished]) : "";
+      // a finish date with no status says it's finished: left blank, it would take the default, "currently-reading"
+      const status = STATUS.find(([re]) => re.test(raw.trim()))?.[1] ?? (raw.trim().toLowerCase() || (finished && "finished"));
       const rating = col.rating ? num(r[col.rating]) : undefined;
       const year = col.year ? (r[col.year].match(/\d{4}/)?.[0] ?? "") : "";
       return {
@@ -69,7 +71,7 @@ export const csv = {
         status,
         shelf: status,
         started: col.started ? isoDate(r[col.started]) : "",
-        finished: col.finished ? isoDate(r[col.finished]) : "",
+        finished,
         watched: col.watched ? isoDate(r[col.watched]) : "",
         listened: col.listened ? isoDate(r[col.listened]) : "",
         notes: col.notes ? htmlToMarkdown(r[col.notes]) : "",

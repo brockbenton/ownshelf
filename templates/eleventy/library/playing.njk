@@ -48,5 +48,5 @@ permalink: /library/playing/
 </section>
 {% endif %}
 
-{% if not games.length %}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{% endif %}
+{% if not (playing.length or finished.length) %}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{% endif %}
 </div>

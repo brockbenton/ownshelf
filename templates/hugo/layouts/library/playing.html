@@ -29,7 +29,7 @@
 </section>
 {{ end }}
 
-{{ with sort (where $games "status" "finished") "finished" "desc" }}
+{{ with partial "ownshelf/newest.html" (dict "items" (where $games "status" "finished") "key" "finished") }}
 <section>
   <h2>finished</h2>
   <ul class="os-posters">
@@ -45,6 +45,6 @@
 </section>
 {{ end }}
 
-{{ if not $games }}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{{ end }}
+{{ if not (where $games "status" "in" (slice "playing" "finished")) }}<p class="os-empty">no games yet. run <code>npx ownshelf</code> to add one.</p>{{ end }}
 </div>
 {{ end }}

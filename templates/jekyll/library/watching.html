@@ -7,9 +7,9 @@ permalink: /library/watching/
 
 <div class="os-room">
 {% assign none = "" | split: "" %}
-{%- comment -%} newest first, by date; anything undated goes last. shows you're watching come first {%- endcomment -%}
+{%- comment -%} newest first, by date; anything undated goes last. shows you're watching come first, and your watchlist stays off the page {%- endcomment -%}
 {% assign watching = site.data.tv | default: none | where: "status", "watching" | sort: "started" | reverse %}
-{% assign seen = site.data.tv | default: none | where_exp: "s", "s.status != 'watching'" | sort: "finished" | reverse %}
+{% assign seen = site.data.tv | default: none | where_exp: "s", "s.status != 'watching'" | where_exp: "s", "s.status != 'watchlist'" | sort: "finished" | reverse %}
 {% assign shows = watching | concat: seen %}
 {% assign videos = site.data.videos | default: none | sort: "added" | reverse %}
 {% include ownshelf/featured.html items=videos %}
@@ -59,8 +59,8 @@ permalink: /library/watching/
 </section>
 {% endif %}
 
-{% assign n_films = site.data.films | size %}
-{% assign films = site.data.films | default: none | sort: "watched" | reverse %}
+{% assign films = site.data.films | default: none | where_exp: "f", "f.status != 'watchlist'" | sort: "watched" | reverse %}
+{% assign n_films = films | size %}
 {% assign years = films | group_by_exp: "f", "f.watched | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">

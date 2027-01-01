@@ -51,6 +51,7 @@ const ORIGINS = { purchase: "bought", ku: "Kindle Unlimited", sample: "samples" 
 export const kindleLibrary = {
   id: "kindle-library",
   label: "Kindle library",
+  short: "Kindle",
   kinds: ["books"],
   export: "the Kindle bookmarklet, on read.amazon.com/kindle-library",
   bookmarklet: "kindle",
@@ -124,6 +125,7 @@ export function highlightsSection(highlights) {
 export const kindleHighlights = {
   id: "kindle-highlights",
   label: "Kindle highlights",
+  short: "Kindle",
   kinds: ["books"],
   export: "the Kindle bookmarklet, on read.amazon.com/notebook",
   bookmarklet: "kindle",

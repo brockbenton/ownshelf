@@ -6,6 +6,8 @@ const state = {
   config: null,
   collection: null, // current collection config
   items: [],
+  loading: false, // the items of a tab just opened haven't come yet
+  loadError: "",
   edit: null, // { id, expect, values, body, image, isNew, dirty }
   view: "library", // or "inbox"
   inbox: null, // see emptyInbox()
@@ -13,13 +15,22 @@ const state = {
 
 // ---------- helpers ----------
 
+const RESTARTED = "ownshelf restarted since this page opened: copy anything unsaved, then reload the page";
+
 async function api(method, path, body) {
-  const res = await fetch(`/api/${path}`, {
-    method,
-    headers: { "X-Ownshelf-Token": TOKEN, ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`/api/${path}`, {
+      method,
+      headers: { "X-Ownshelf-Token": TOKEN, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("can't reach ownshelf: check it's still running in your terminal");
+  }
   const data = await res.json().catch(() => ({}));
+  // each run has its own token, so a page from before a restart is turned away
+  if (res.status === 403 && data.error === "bad token") throw new Error(RESTARTED);
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   // a save may have queued a publish
   if (method !== "GET" && path !== "publish" && state.config?.publish) refreshPublish();
@@ -139,7 +150,7 @@ const today = () => {
 };
 
 function latestDate(data, fields) {
-  return fields.filter((f) => f.type === "date").map((f) => data[f.name] || "").sort().at(-1) || "";
+  return fields.filter((f) => f.type === "date").map((f) => String(data[f.name] ?? "")).sort().at(-1) || "";
 }
 
 const DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -153,12 +164,14 @@ function stamp(data, c) {
   let when = "";
   let latest = "";
   for (const f of c.fields) {
-    if (f.type !== "date" || !data[f.name] || data[f.name] <= latest) continue;
-    latest = data[f.name];
-    when = (/start|since/i.test(`${f.name} ${f.label}`) ? "since " : "") + stampDate(latest);
+    const date = String(data[f.name] ?? "");
+    if (f.type !== "date" || !date || date <= latest) continue;
+    latest = date;
+    // one that isn't a whole date ("2026-11") shows as it's written
+    when = (/start|since/i.test(`${f.name} ${f.label}`) ? "since " : "") + (stampDate(latest) || latest);
   }
   const ratingField = c.fields.find((f) => f.type === "rating");
-  const rating = ratingField ? Number(data[ratingField.name]) || 0 : 0;
+  const rating = ratingField ? Math.max(0, Math.min(ratingField.max ?? 5, Number(data[ratingField.name]) || 0)) : 0;
   if (!when && !rating) return null;
   return h("span", { class: "stamp" },
     h("span", { class: "when" }, when),
@@ -199,7 +212,15 @@ async function select(id, view = "library") {
   $("page-about").hidden = !about;
   document.title = `${state.collection.label.toLowerCase()} · ownshelf`;
   $("filter").value = "";
-  document.documentElement.style.setProperty("--art", state.collection.aspect || "2 / 3");
+  const aspect = state.collection.aspect || "2 / 3";
+  const [w, tall] = aspect.split("/").map(Number);
+  document.documentElement.style.setProperty("--art", aspect);
+  $("grid").classList.toggle("wide-art", w > tall);
+  // the last tab's cards would open in this one's editor: clear them now, not when the new ones come
+  state.items = [];
+  state.loading = true;
+  state.loadError = "";
+  renderGrid();
   renderCatalogNote();
   renderViews();
   if (state.view === "inbox") renderInbox();
@@ -211,11 +232,17 @@ let loadSeq = 0;
 async function loadItems() {
   const c = state.collection;
   const seq = ++loadSeq;
-  const items = await api("GET", `${c.id}/items`);
+  let items = [];
+  let error = "";
+  try {
+    items = await api("GET", `${c.id}/items`);
+  } catch (err) {
+    error = err.message;
+  }
   if (seq !== loadSeq) return; // the user switched tabs meanwhile
-  state.items = items;
-  // newest activity first, so what you just touched is at the top
-  state.items.sort((a, b) => latestDate(b.data, c.fields).localeCompare(latestDate(a.data, c.fields)));
+  state.items = items; // renderGrid sorts them
+  state.loading = false;
+  state.loadError = error;
   renderGrid();
 }
 
@@ -304,6 +331,12 @@ function matcher(typed) {
 
 function renderGrid() {
   const c = state.collection;
+  if (state.loading) return $("grid").replaceChildren();
+  if (state.loadError) {
+    const stale = state.loadError === RESTARTED;
+    return fill($("grid"), h("li", { class: "empty" }, h("b", {}, `couldn't open ${c.label.toLowerCase()}`), state.loadError, ". ",
+      h("button", { type: "button", class: "link-btn inline", onclick: stale ? () => location.reload() : loadItems }, stale ? "reload" : "try again")));
+  }
   const q = $("filter").value.trim().toLowerCase();
   const match = matcher(q);
   const shown = sortItems(state.items.filter((it) =>
@@ -314,7 +347,9 @@ function renderGrid() {
       ? h("li", { class: "empty" }, h("b", {}, "nothing kept yet"),
         `${fresh().length.toLocaleString()} from your import are waiting. `,
         h("button", { type: "button", class: "link-btn inline", onclick: () => setView("inbox") }, "open the inbox"))
-      : h("li", { class: "empty" }, h("b", {}, "nothing here yet"), "press a, or click add, to search for your first one");
+      : h("li", { class: "empty" }, h("b", {}, "nothing here yet"),
+        h("button", { type: "button", class: "link-btn inline", onclick: openSearch }, "add your first one"), ", or ",
+        h("button", { type: "button", class: "link-btn inline", onclick: openImport }, "import"), " what you have elsewhere");
   fill($("grid"),
     ...(shown.length ? shown.map((it) => h("li", {},
       h("button", { class: "card", type: "button", onclick: () => openEditor(it) },
@@ -330,39 +365,49 @@ function renderGrid() {
 
 let searchTimer, searchSeq = 0;
 
+// what each catalog can search by
+const SEARCH_BY = { openlibrary: "title, author or both…", musicbrainz: "album, artist or both…" };
+/** What the line under the search box says before there's anything to report. */
+const searchHint = ({ catalog: k }) => k.hint ?? (k.name === "steam" ? null : k.note) ?? k.about ?? "";
+
 function openSearch() {
   const c = state.collection;
+  if (!c.catalog) return openEditor(null, null); // nothing to search: straight to the form
+  clearTimeout(searchTimer);
+  searchSeq++; // an answer still on its way belongs to the last time this was open
   $("search-title").textContent = `add to ${c.label.toLowerCase()}`;
   $("search").value = "";
   $("results").replaceChildren();
-  $("source").textContent = c.catalog ? c.catalog.hint ?? `searching ${c.catalog.name}` : "";
+  $("source").textContent = searchHint(c);
   // catalogs that take a link (YouTube, oEmbed) say so in the box
-  $("search").placeholder = c.catalog?.hint ? `${c.catalog.hint}…` : "title, author or both…";
-  $("search").disabled = !c.catalog;
+  $("search").placeholder = c.catalog.hint ? "https://…" : SEARCH_BY[c.catalog.name] ?? "title…";
   $("search-dialog").showModal();
-  if (c.catalog) $("search").focus();
-  else $("manual").focus();
+  $("search").focus();
 }
 
 async function runSearch() {
   const c = state.collection;
   const q = $("search").value.trim();
   const seq = ++searchSeq;
-  if (!q) return $("results").replaceChildren();
-  $("source").textContent = `searching ${c.catalog.name}…`;
+  if (!q) {
+    $("source").textContent = searchHint(c);
+    return $("results").replaceChildren();
+  }
+  const { label } = c.catalog;
+  $("source").textContent = c.catalog.hint ? `reading ${label}…` : `searching ${label}…`;
   try {
-    const { source, results, corrected, tooShort, hint } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
+    const { results, corrected, tooShort, hint } = await api("GET", `${c.id}/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return; // a newer search is on its way
     if (hint) {
       $("source").textContent = hint;
       return $("results").replaceChildren();
     }
     if (tooShort) {
-      $("source").textContent = `keep typing: ${source} needs ${tooShort} letters`;
+      $("source").textContent = `keep typing: ${label} needs ${tooShort} letters`;
       return $("results").replaceChildren();
     }
     // a misspelling that found nothing gets searched as Wikipedia would spell it
-    $("source").textContent = corrected ? `${results.length} from ${source} for “${corrected}”, nothing for “${q}”` : `${results.length} from ${source}`;
+    $("source").textContent = corrected ? `${results.length} from ${label} for “${corrected}”, nothing for “${q}”` : `${results.length} from ${label}`;
     $("results").replaceChildren(...results.map((r) => h("li", {},
       h("button", { class: "result", type: "button", onclick: () => { $("search-dialog").close(); openEditor(null, r); } },
         h("span", { class: "thumb" }, r.image || r.thumb ? (() => {
@@ -377,7 +422,25 @@ async function runSearch() {
       ))));
     if (!results.length) $("results").append(h("li", { class: "empty" }, h("b", {}, `nothing found for “${q}”`), "try fewer words, or add it by hand"));
   } catch (e) {
-    if (seq === searchSeq) $("source").textContent = e.message;
+    if (seq !== searchSeq) return;
+    $("source").textContent = e.message;
+    $("results").replaceChildren(); // the last search's, which these no longer are
+  }
+}
+
+/** In the add dialog: ↓ and ↑ move through the results, and enter in the box searches now. */
+function searchKey(ev) {
+  const found = [...$("results").querySelectorAll(".result")];
+  const at = found.indexOf(document.activeElement);
+  if (ev.key === "Enter" && ev.target === $("search") && !ev.isComposing) {
+    clearTimeout(searchTimer);
+    runSearch();
+  } else if (ev.key === "ArrowDown" && found.length) {
+    ev.preventDefault();
+    found[Math.min(at + 1, found.length - 1)].focus();
+  } else if (ev.key === "ArrowUp" && at >= 0) {
+    ev.preventDefault();
+    (found[at - 1] ?? $("search")).focus();
   }
 }
 
@@ -397,7 +460,7 @@ function openEditor(item, result) {
   const fromImage = result && c.fields.find((f) => f.type === "image" && f.from);
   state.edit = {
     id: item?.id,
-    expect: item?.data[c.titleField],
+    expect: item ? String(item.data[c.titleField] ?? "") : undefined,
     values,
     body: item?.body ?? "",
     image: fromImage && result[fromImage.from] ? { source: result[fromImage.from] } : null,
@@ -405,7 +468,7 @@ function openEditor(item, result) {
     dirty: false,
     catalogId: result?.id,
   };
-  $("edit-title").textContent = isNew ? `new ${singular(c.label)}` : item.data[c.titleField];
+  $("edit-title").textContent = isNew ? `new ${c.kind === "tv" ? "show" : singular(c.label)}` : item.data[c.titleField] ?? item.id;
   $("delete").hidden = isNew;
   $("status").textContent = "";
   $("status").className = "status";
@@ -413,6 +476,7 @@ function openEditor(item, result) {
   renderFields();
   renderNotes();
   disarmDelete();
+  $("save").disabled = false;
   $("edit-dialog").showModal();
   // the dialog is reused, so start each item at its top, not where the last one
   // was left (after showModal: a closed dialog ignores scrollTop)
@@ -514,22 +578,30 @@ function renderImage() {
   if (!c.imageField) return box.replaceChildren();
   const e = state.edit;
   const src = e.image?.source ?? imgSrc(e.values[c.imageField]);
-  const file = h("input", { type: "file", accept: "image/*", hidden: true });
+  // only what the server takes: an iPhone's HEIC photo would fail on save
+  const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/gif,image/avif", hidden: true });
   file.addEventListener("change", () => {
     const f = file.files[0];
     if (!f) return;
+    if (f.size > MAX_COVER) { e.coverNote = "that image is over 15 MB"; return renderImage(); }
     const reader = new FileReader();
     reader.onload = () => { e.image = { source: reader.result }; e.pickedCover = true; e.coverNote = "uploaded"; touch(); renderImage(); };
     reader.readAsDataURL(f);
   });
   const urlInput = h("input", { type: "url", placeholder: "paste image url", hidden: true });
-  urlInput.addEventListener("change", () => {
+  const useUrl = () => {
     if (urlInput.value.trim()) { e.image = { source: urlInput.value.trim() }; e.pickedCover = true; e.coverNote = ""; touch(); renderImage(); }
-  });
+  };
+  urlInput.addEventListener("change", useUrl);
+  // enter shows the cover, rather than saving and closing before you've seen it
+  urlInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); useUrl(); } });
   fill(box,
     art(src, e.values[c.titleField], () => {
       // the catalog had no usable image; don't try to download it on save
-      if (e.image && !e.image.source.startsWith("data:")) e.image = null;
+      if (!e.image || e.image.source.startsWith("data:")) return;
+      e.image = null;
+      // one you chose yourself: say so, and show what will be saved instead
+      if (e.pickedCover) { e.coverNote = "that image didn't load. it needs to be an https link to the image itself"; renderImage(); }
     }),
     h("div", { class: "row" },
       c.catalog ? h("button", { type: "button", class: "ghost", onclick: openCoverPicker }, "covers") : null,
@@ -618,7 +690,8 @@ function stars(max, value, set, label) {
   const draw = () => {
     fill(wrap, ...Array.from({ length: max }, (_, i) => h("button", {
       type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
-      onclick: () => { value = i + 1; set(value); draw(); },
+      // drawn again, so the keyboard's place goes back on the star just pressed
+      onclick: () => { value = i + 1; set(value); draw(); wrap.children[i].focus(); },
     }, "★")));
     show(value > 0);
   };
@@ -823,13 +896,15 @@ const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 
 function inline(text) {
   const codes = [];
-  let t = esc(text).replace(/`([^`]+)`/g, (_, code) => `\u0000${codes.push(code) - 1}\u0000`);
+  const keep = (html) => `\u0000${codes.push(html) - 1}\u0000`;
+  let t = esc(text).replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`));
   t = t
-    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+    // the tag is set aside, so a _ or * in the address isn't read as emphasis; (…) in one is part of it
+    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\)/g, (_, words, href) => `${keep(`<a href="${href}" target="_blank" rel="noreferrer">`)}${words}</a>`)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>")
     .replace(/(^|[^\w])_(?!\s)(.+?)_(?!\w)/g, "$1<em>$2</em>");
-  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
 }
 
 function markdown(src) {
@@ -866,7 +941,9 @@ async function save(ev) {
   ev?.preventDefault();
   const c = state.collection;
   const e = state.edit;
+  if (e.saving) return; // ⌘S twice would add it twice
   if (!String(e.values[c.titleField] ?? "").trim()) return status(`${c.titleField} is required`, true);
+  e.saving = true;
   $("save").disabled = true;
   status(e.image ? "saving (fetching image)…" : "saving…");
   const payload = { values: e.values, image: e.image, expect: e.expect };
@@ -875,12 +952,13 @@ async function save(ev) {
     if (e.isNew) await api("POST", `${c.id}/items`, payload);
     else await api("PUT", `${c.id}/items/${encodeURIComponent(e.id)}`, payload);
     e.dirty = false;
-    $("edit-dialog").close();
-    await loadItems();
+    if (state.edit === e) $("edit-dialog").close(); // unless it was closed, and another opened, meanwhile
+    if (state.collection === c) await loadItems();
   } catch (err) {
-    status(err.message, true);
+    if (state.edit === e) status(err.message, true);
   } finally {
-    $("save").disabled = false;
+    e.saving = false;
+    if (state.edit === e) $("save").disabled = false;
   }
 }
 
@@ -989,7 +1067,7 @@ async function loadInbox() {
   try {
     entries = await api("GET", `${c.id}/inbox`);
   } catch (err) {
-    if (seq === inboxSeq) inboxMessage(err.message, true);
+    if (seq === inboxSeq && !state.loadError) inboxMessage(err.message, true);
     return;
   }
   if (seq !== inboxSeq || c !== state.collection) return;
@@ -1242,7 +1320,7 @@ function renderInbox() {
 
 // what's under the line: no rating, review, like or finish, only a watchlist or a list
 const NOT_YET = { books: "not read yet", films: "not watched yet", tv: "not watched yet", albums: "not listened to yet", podcasts: "not listened to yet", games: "not played yet" };
-const notYet = () => NOT_YET[state.collection.id] ?? "not finished yet";
+const notYet = () => NOT_YET[state.collection.kind] ?? "not finished yet";
 
 /** Any sign you've read, watched, played or listened to it. (A start date alone isn't: Apple's is the date added.) */
 const begun = (r) => {
@@ -1274,7 +1352,7 @@ function inboxRow(e) {
     sel.classList.toggle("unset", !sel.value);
     sel.addEventListener("change", async () => {
       const value = await pickValue(p, sel);
-      if (value === null) return;
+      if (value === null) { sel.value = chosen[p.field] ?? ""; return; } // cancelled: what was picked stands
       chosen[p.field] = value;
       ib.picks.set(e.key, chosen);
       sel.classList.toggle("unset", !sel.value);
@@ -1482,7 +1560,7 @@ async function skipRest() {
   const rest = unselectedShown().map((e) => e.key);
   if (!rest.length) return;
   if (await setInboxState(rest, "skip")) {
-    inboxMessage(`skipped ${rest.length.toLocaleString()}. find them under skipped, on the left. importing again won’t bring them back.`, false,
+    inboxMessage(`skipped ${rest.length.toLocaleString()}. they're under skipped. importing again won't bring them back.`, false,
       { label: "undo", run: () => setInboxState(rest, "unskip") });
   }
 }
@@ -1526,7 +1604,7 @@ async function keepSelected() {
   let kept = 0;
   const STEP = 4; // small batches, so progress shows while covers download
   try {
-    for (let i = 0; i < keys.length && c === state.collection; i += STEP) {
+    for (let i = 0; i < keys.length && ib === state.inbox; i += STEP) {
       inboxMessage(`keeping ${keys.length.toLocaleString()}… ${i ? `${i.toLocaleString()} done` : ""}`.trim());
       const part = keys.slice(i, i + STEP);
       const sent = (picks) => Object.fromEntries(Object.entries(picks).map(([f, v]) => [f, v === NO_VALUE ? null : v]));
@@ -1537,16 +1615,17 @@ async function keepSelected() {
       kept += ok.size;
       ib.entries = ib.entries.filter((e) => !ok.has(e.key));
       for (const k of ok) ib.selected.delete(k);
-      renderInbox(); // kept rows leave as each batch lands
+      if (ib === state.inbox) renderInbox(); // kept rows leave as each batch lands
     }
     const failed = ib.errors.size;
     ib.busy = false;
+    if (ib !== state.inbox) return; // another tab now: what's left is still in the inbox
     inboxMessage(failed ? `kept ${kept.toLocaleString()}; ${failed} couldn't be kept (see below)` : `kept ${kept.toLocaleString()}`, failed > 0);
   } catch (err) {
     ib.busy = false;
+    if (ib !== state.inbox) return;
     inboxMessage(`kept ${kept.toLocaleString()}, then: ${err.message}`, true);
   }
-  if (c !== state.collection) return;
   renderViews();
   renderInbox();
   await Promise.all([loadItems(), loadInbox()]);
@@ -1637,7 +1716,7 @@ const orList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(",
  * the exports made for it. The catch-all CSV fits everything, so it's left out.
  */
 function aboutLine(collection) {
-  const from = state.config.sources.filter((s) => collection.kind && s.kinds.includes(collection.kind)).map((s) => s.short);
+  const from = [...new Set(fileSources().filter((s) => collection.kind && s.kinds.includes(collection.kind)).map((s) => s.short))];
   return [collection.catalog?.about, from.length && `import from ${orList(from)}`].filter(Boolean).join(" · ");
 }
 
@@ -1715,11 +1794,7 @@ let pickInto; // the collection a tile's file goes in, if it chose one
 // The server takes imports up to 400 MB; a file goes as base64, a third bigger.
 // (A large Apple Music library or Spotify history runs to tens of MB.)
 const MAX_UPLOAD = 300 * 2 ** 20;
-
-/** The import button: the dialog, with where to get each export and a place to drop it. */
-function startImport() {
-  openImport();
-}
+const MAX_COVER = 15 * 2 ** 20; // as the server has it
 
 let pendingImport = null; // a file that needs a collection picked before it can go in
 
@@ -1772,14 +1847,16 @@ async function importFile(file, chosen) {
   } catch {
     return importProblem(`couldn't read ${file.name}`);
   }
+  // dropped on the page: the dialog says what's happening, where the library has no place to
+  if (!$("import-dialog").open && state.view !== "inbox") openImport();
   const into = chosen ?? ($("import-dialog").open ? $("import-into").value || undefined : undefined);
   await sendImport({ file: data, name: file.name, into });
 }
 
 /** Show a problem in the import dialog, opening it if it isn't. */
-function importProblem(text, title = "couldn't import that") {
+function importProblem(text) {
   if (!$("import-dialog").open) openImport();
-  importNotice(title, text, true);
+  importNotice("couldn't import that", text, true);
 }
 
 async function sendImport(body) {
@@ -1792,7 +1869,9 @@ async function sendImport(body) {
     // a plain CSV could be anything, so ask where it goes, and send it again once picked
     if (/--into/.test(err.message) && body.file) {
       pendingImport = body;
-      return importProblem(`${body.name} could belong anywhere: pick a collection in "put it in", and it goes there.`, "where should it go?");
+      if (!$("import-dialog").open) openImport();
+      importNotice("where should it go?", `${body.name} could belong anywhere: pick a collection in "put it in", and it goes there.`);
+      return $("import-into").focus();
     }
     return importProblem(err.message);
   }
@@ -1874,7 +1953,7 @@ $("sort").addEventListener("change", () => {
   else renderGrid();
 });
 $("add").addEventListener("click", openSearch);
-$("import").addEventListener("click", startImport);
+$("import").addEventListener("click", openImport);
 // only the file a tile asked for goes where that tile said; a cancelled
 // picker forgets it, so a later drop goes where the page says
 $("pick-file").addEventListener("change", (ev) => {
@@ -1895,18 +1974,21 @@ $("import-file").addEventListener("change", (ev) => { importFile(ev.target.files
 // drop an export anywhere on the page, or on the dialog's drop zone
 const dragging = (ev) => [...(ev.dataTransfer?.types ?? [])].includes("Files");
 window.addEventListener("dragover", (ev) => {
-  if (!dragging(ev) || $("edit-dialog").open) return;
-  ev.preventDefault();
-  $("drop").classList.add("over");
+  if (!dragging(ev)) return;
+  ev.preventDefault(); // even over the editor, where the browser would open the file in place of this page
+  if (!$("edit-dialog").open) $("drop").classList.add("over");
+  else ev.dataTransfer.dropEffect = "none";
 });
 window.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) $("drop").classList.remove("over"); });
 window.addEventListener("drop", (ev) => {
-  if (!dragging(ev) || $("edit-dialog").open) return;
+  if (!dragging(ev)) return;
   ev.preventDefault();
+  if ($("edit-dialog").open) return;
   $("drop").classList.remove("over");
   importFile(ev.dataTransfer.files[0]);
 });
 $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 300); });
+$("search-dialog").addEventListener("keydown", searchKey);
 $("manual").addEventListener("click", () => { $("search-dialog").close(); openEditor(null, null); });
 $("edit-form").addEventListener("submit", save);
 $("delete").addEventListener("click", remove);
@@ -1943,7 +2025,12 @@ onBackdrop($("import-dialog"), () => $("import-dialog").close());
 document.addEventListener("keydown", (ev) => {
   const active = document.activeElement;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(active?.tagName) && active.type !== "checkbox";
-  if ((ev.metaKey || ev.ctrlKey) && ev.key === "s" && $("edit-dialog").open) { ev.preventDefault(); save(); return; }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === "s" && $("edit-dialog").open) {
+    ev.preventDefault();
+    // not from under a dialog on top of it (choosing a cover, "discard your changes?")
+    if (!$("cover-dialog").open && !$("ask-dialog").open) save();
+    return;
+  }
   if (typing || document.querySelector("dialog[open]") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (state.view === "inbox" && inboxKey(ev)) return;
   if (ev.key === "/") { ev.preventDefault(); $("filter").focus(); }
@@ -1954,6 +2041,15 @@ window.addEventListener("beforeunload", (ev) => { if (state.edit?.dirty) ev.prev
 window.addEventListener("hashchange", () => {
   const [id, view = "library"] = location.hash.slice(1).split("/");
   if (!state.config?.collections.some((c) => c.id === id)) return;
+  if (id === state.collection?.id && view === state.view) return;
+  // back with the editor open closes the editor (asking first, if there are
+  // changes) and stays on this tab: what's in it belongs here
+  if ($("edit-dialog").open) {
+    history.pushState(null, "", route(state.collection.id, state.view));
+    if (!$("ask-dialog").open) closeEditor();
+    return;
+  }
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
   if (id !== state.collection?.id) select(id, view);
   else if (view !== state.view) setView(view);
 });

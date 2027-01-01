@@ -8,6 +8,7 @@ export const steam = {
   ready: () => true,
   missing: null,
   // what adding searches, for the line under the collection's name
+  label: "the Steam store",
   about: "search the Steam store",
 
   async search(q) {

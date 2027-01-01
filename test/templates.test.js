@@ -98,3 +98,10 @@ test("templates: a featured section of linked 16:9 thumbnails, in watching", asy
   const css = await T("ownshelf.css");
   assert.match(css, /\.os-feature-art \{[^}]*aspect-ratio: 16 \/ 9/);
 });
+
+test("templates: a watchlist stays off every generator's watching page", async () => {
+  for (const g of Object.keys(WATCHING)) {
+    const text = await T(g === "astro" ? "astro/src/components/ownshelf/lib.ts" : WATCHING[g]);
+    assert.ok((text.match(/["']watchlist["']/g) ?? []).length >= 2, `${g}: films and shows both leave it out`);
+  }
+});

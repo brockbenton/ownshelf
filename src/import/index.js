@@ -8,7 +8,7 @@ import { findCovers, within } from "../catalogs/covers.js";
 import { ImportError } from "./errors.js";
 import { KINDS, readFileSource, fetchAccountSource, scoreRecord } from "../sources/index.js";
 import { isBacklog } from "../sources/score.js";
-import { pool } from "../sources/util.js";
+import { pool, norm } from "../sources/util.js";
 
 export { pool };
 import { fillInbox, boostInbox, appends, withSection, sameNotes } from "../inbox.js";
@@ -31,7 +31,7 @@ const SAME = [
   ["abandoned", "dnf", "did-not-finish", "dropped"],
 ];
 
-export const norm = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export { norm };
 const dash = (s) => String(s ?? "").toLowerCase().trim().replace(/\s+/g, "-");
 const present = (v) => v !== undefined && v !== null && v !== "";
 

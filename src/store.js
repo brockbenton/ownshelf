@@ -3,6 +3,7 @@
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import YAML from "yaml";
 import { NOTES_KEY } from "./config.js";
 import { wrote } from "./written.js";
@@ -14,16 +15,27 @@ export class Conflict extends Error {}
 /** A value the form shouldn't have sent (wrong type, not one of a select's options). */
 export class Invalid extends Error {}
 
+/** "Amélie" → "amelie". Other scripts keep their letters ("Идиот" → "идиот"), rather than all becoming "untitled". */
 export function slugify(s) {
-  return String(s ?? "")
+  return [...String(s ?? "")
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .split(":")[0]
     .replace(/\(.*?\)/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80) || "untitled";
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")]
+    .slice(0, 60).join("").replace(/-+$/, "") || "untitled";
+}
+
+/** A name not taken in a folder, whatever its case: to macOS and Windows, "Dune.md" and "dune.md" are one file. */
+export function freeName(names, base, ext) {
+  const taken = new Set(names.map((n) => n.normalize("NFC").toLowerCase()));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base}-${n}`;
+    if (!taken.has(`${name}.${ext}`.toLowerCase())) return name;
+  }
 }
 
 // ---------- markdown ----------
@@ -63,7 +75,8 @@ export function clean(field, value) {
       if (!Array.isArray(value)) return undefined;
       return value
         .filter((x) => x && String(x.name ?? "").trim())
-        .map((x) => ({ name: String(x.name).trim(), done: Boolean(x.done) }));
+        // keys added by hand (a date, a note) stay with their item
+        .map((x) => ({ ...x, name: String(x.name).trim(), done: Boolean(x.done) }));
     case "date": {
       const s = String(value).trim();
       return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined;
@@ -80,6 +93,9 @@ export function merge(collection, existing, values) {
   const out = { ...existing };
   for (const field of collection.fields) {
     if (!Object.hasOwn(values, field.name)) continue;
+    // the form sends every field back: one that wasn't touched stays exactly as
+    // it was, even a value the form can't show ("finished: 2026-11", a list of authors)
+    if (Object.hasOwn(existing, field.name) && isDeepStrictEqual(values[field.name], existing[field.name])) continue;
     const v = clean(field, values[field.name]);
     // a select only takes its options, or keeps whatever the file already had
     if (field.type === "select" && v !== undefined && !field.options.includes(v) && v !== existing[field.name]) {
@@ -176,7 +192,7 @@ export class Store {
   async #update(id, values, body, expect) {
     if (this.c.format === "markdown") {
       const file = this.#mdPath(id);
-      const current = parseMarkdown(await this.#read(file, id));
+      const current = this.#parse(path.basename(file), await this.#read(file, id));
       const data = merge(this.c, current.data, values);
       if (!data[this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
       await writeAtomic(file, stringifyMarkdown(data, body ?? current.body));
@@ -216,10 +232,20 @@ export class Store {
     return file;
   }
 
+  /** A file's front matter and notes; one that can't be read says which file it is. */
+  #parse(name, text) {
+    try {
+      return parseMarkdown(text);
+    } catch (e) {
+      throw new Invalid(`${path.basename(this.c.dir)}/${name} has front matter that isn't valid YAML (${e.message.split("\n")[0].replace(/:$/, "")})`);
+    }
+  }
+
   async #read(file, id) {
     try {
       return await readFile(file, "utf8");
-    } catch {
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
       throw new NotFound(`no ${this.c.id} item "${id}"`);
     }
   }
@@ -234,17 +260,14 @@ export class Store {
     }
     const items = await Promise.all(
       names.map(async (n) => {
-        const { data, body } = parseMarkdown(await readFile(path.join(this.c.dir, n), "utf8"));
-        return { id: n.slice(0, -3), data, body };
+        return { id: n.slice(0, -3), ...this.#parse(n, await readFile(path.join(this.c.dir, n), "utf8")) };
       }),
     );
     return items.sort((a, b) => String(a.data[this.c.titleField] ?? a.id).localeCompare(String(b.data[this.c.titleField] ?? b.id)));
   }
 
   async #freeSlug(base) {
-    const taken = new Set((await readdir(this.c.dir).catch(() => [])).map((n) => n.replace(/\.md$/, "")));
-    if (!taken.has(base)) return base;
-    for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+    return freeName(await readdir(this.c.dir).catch(() => []), base, "md");
   }
 
   // ----- json internals -----
@@ -253,10 +276,19 @@ export class Store {
     let text;
     try {
       text = await readFile(this.c.file, "utf8");
-    } catch {
+    } catch (e) {
+      // only a missing file is an empty collection: one that's there but
+      // can't be read must not be replaced by the next save
+      if (e.code !== "ENOENT") throw e;
       return [];
     }
-    const items = JSON.parse(text);
+    if (!text.trim()) return [];
+    let items;
+    try {
+      items = JSON.parse(text);
+    } catch (e) {
+      throw new Invalid(`${path.basename(this.c.file)} isn't valid JSON (${e.message})`);
+    }
     if (!Array.isArray(items)) throw new Conflict(`${path.basename(this.c.file)} must contain a JSON array`);
     return items;
   }
@@ -286,7 +318,7 @@ export class Store {
   #index(items, id, expect) {
     const i = Number(id);
     if (!Number.isInteger(i) || i < 0 || i >= items.length) throw new NotFound(`no ${this.c.id} item "${id}"`);
-    if (expect !== undefined && items[i][this.c.titleField] !== expect) {
+    if (expect !== undefined && String(items[i][this.c.titleField] ?? "") !== expect) {
       throw new Conflict(`${path.basename(this.c.file)} changed since you opened this item; reload and try again`);
     }
     return i;

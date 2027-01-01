@@ -7,7 +7,7 @@
 // stay, so importing again never brings them back as new.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Store, writeAtomic, serially } from "./store.js";
+import { Store, Invalid, writeAtomic, serially } from "./store.js";
 import { SOURCES, scoreRecord } from "./sources/index.js";
 import { isBacklog } from "./sources/score.js";
 import { titleKey } from "./sources/util.js";
@@ -27,10 +27,17 @@ async function read(file) {
   let text;
   try {
     text = await readFile(file, "utf8");
-  } catch {
+  } catch (e) {
+    // only a missing file is an empty inbox: anything else must not be written over
+    if (e.code !== "ENOENT") throw e;
     return [];
   }
-  const entries = JSON.parse(text);
+  let entries;
+  try {
+    entries = JSON.parse(text);
+  } catch (e) {
+    throw new Invalid(`${OWNSHELF_DIR}/inbox/${path.basename(file)} isn't valid JSON (${e.message}): fix it, or delete it and import again`);
+  }
   return Array.isArray(entries) ? entries : [];
 }
 

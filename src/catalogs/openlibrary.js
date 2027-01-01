@@ -17,6 +17,7 @@ export const openlibrary = {
   ready: () => true,
   missing: null,
   // what adding searches, for the line under the collection's name
+  label: "Open Library",
   about: "search Open Library",
   // Open Library turns down shorter searches (HTTP 422, "Query too short")
   minLength: 3,

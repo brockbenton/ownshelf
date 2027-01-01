@@ -32,6 +32,6 @@ const undated = read.filter((b) => !b.data.finished);
         <div class="os-shelf">{undated.map((b) => <BookCover book={b} />)}</div>
       </section>
     )}
-    {all.length === 0 && <p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>}
+    {now.length === 0 && read.length === 0 && <p class="os-empty">nothing on the shelf yet. run <code>npx ownshelf</code> to add a book.</p>}
   </div>
 </Layout>

@@ -19,6 +19,7 @@ async function accessToken(env) {
 export const igdb = {
   ready: (env) => Boolean(env.IGDB_CLIENT_ID && env.IGDB_CLIENT_SECRET),
   // what adding searches, for the line under the collection's name
+  label: "IGDB",
   about: "search IGDB",
   missing: "searching all games needs a free Twitch app. add IGDB_CLIENT_ID and IGDB_CLIENT_SECRET to .env (dev.twitch.tv/console/apps). using Steam until then.",
   setup: {
