@@ -1,7 +1,7 @@
 {
   "name": "ownshelf",
   "version": "0.5.0",
-  "description": "A local admin for the books, films and games on your personal site. Search catalogs, click add, and it writes plain markdown and JSON into your repo.",
+  "description": "A local admin for the books, films, shows, music and games on your personal site. Search a catalog, click add, and it writes plain markdown and JSON into your repo.",
   "type": "module",
   "bin": {
     "ownshelf": "bin/ownshelf.js"
@@ -24,8 +24,11 @@
     "jekyll",
     "astro",
     "hugo",
+    "eleventy",
     "books",
     "films",
+    "music",
+    "podcasts",
     "games",
     "reading-log",
     "cms"

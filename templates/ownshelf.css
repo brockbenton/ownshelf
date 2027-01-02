@@ -12,6 +12,11 @@
 @media (prefers-color-scheme: dark) {
   :root { --os-accent: #7cc79a; }
 }
+/* follow the site's own text, not the reader's system: dark green beside dark
+   text, light green beside light, so a site with one theme stays readable */
+@supports (color: oklch(from currentColor l c h)) {
+  :root { --os-accent: oklch(from currentColor clamp(.385, l, .765) .085 160); }
+}
 
 .os-head h1 { margin: 0 0 12px; }
 .os-rooms { display: flex; gap: 16px; font: 14px var(--os-mono); }
@@ -34,6 +39,7 @@
 .os-shelf { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 14px; }
 .os-cover {
   display: block; flex: none; aspect-ratio: 2 / 3; border-radius: 3px; overflow: hidden;
+  color: inherit; text-decoration: none;
   box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 4px 12px -6px rgba(0,0,0,.25);
   transition: transform .15s ease;
 }

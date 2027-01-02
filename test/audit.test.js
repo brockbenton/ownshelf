@@ -7,14 +7,16 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { normalize } from "../src/config.js";
-import { Store, Invalid, slugify, freeName, clean } from "../src/store.js";
+import { normalize, ConfigError } from "../src/config.js";
+import { Store, Invalid, slugify, freeName, clean, parseMarkdown } from "../src/store.js";
 import { libraryIndex } from "../src/import/index.js";
 import { parseCsv } from "../src/import/csv.js";
 import { htmlToMarkdown } from "../src/import/html.js";
 import { csv } from "../src/sources/csv.js";
 import { isoDate, norm } from "../src/sources/util.js";
 import { loadEnv, tidy } from "../src/env.js";
+import { saveImage } from "../src/images.js";
+import { fillInbox, keep, listInbox } from "../src/inbox.js";
 import { createPublisher, git } from "../src/publish.js";
 import { startServer } from "../src/server.js";
 
@@ -155,4 +157,122 @@ test("CLI: mistakes get one line, not a stack trace", async () => {
     assert.doesNotMatch(err, /\n\s+at /);
   }
   assert.match((await run("--version")).out, /^\d+\.\d+\.\d+\s*$/);
+});
+
+/** A book file's text after its rating is changed in the admin. */
+async function rated(text) {
+  const { root, books } = await site();
+  const file = path.join(root, "_books/x.md");
+  await writeFile(file, text);
+  const item = await books.get("x");
+  await books.update("x", { ...item.data, rating: 4 }, item.body);
+  return readFile(file, "utf8");
+}
+
+test("front matter: a save keeps comments, empty keys and digits a number can't hold", async () => {
+  assert.equal(
+    await rated("---\n# from my shelf\ntitle: Emma # a reread\nisbn: 0140449132\nlent_to:\ncopies: 2\nrating: 3 # was 2\n---\nhi\n"),
+    '---\n# from my shelf\ntitle: "Emma" # a reread\nisbn: "0140449132"\nlent_to:\ncopies: 2\nrating: 4 # was 2\n---\n\nhi\n',
+  );
+});
+
+test("front matter: found after a byte order mark, with spaces after the dashes, or with nothing in it", async () => {
+  const want = '---\ntitle: "A"\nrating: 4\n---\n\nhi\n';
+  assert.equal(await rated("\uFEFF---\ntitle: A\n---\nhi\n"), want);
+  assert.equal(await rated("--- \r\ntitle: A\r\n---\t\r\nhi\r\n"), want);
+  assert.deepEqual(parseMarkdown("---\n---\nhi\n\n---\nmore"), { data: {}, body: "hi\n\n---\nmore" });
+});
+
+test("front matter: TOML is refused, not wrapped in a second block", async () => {
+  const { root, books } = await site();
+  const text = "+++\ntitle = 'A'\n+++\nhi\n";
+  await writeFile(path.join(root, "_books/x.md"), text);
+  await assert.rejects(books.update("x", { title: "A" }, "hi"), (e) => e instanceof Invalid && /x\.md has TOML/.test(e.message));
+  assert.equal(await readFile(path.join(root, "_books/x.md"), "utf8"), text);
+});
+
+const PNG = `data:image/png;base64,${Buffer.alloc(400, 1).toString("base64")}`;
+
+test("covers saved at the same moment for the same title get a file each", async () => {
+  const { root } = await site();
+  const c = { id: "films", images: { dir: path.join(root, "img"), url: "/img" } };
+  const urls = await Promise.all([1, 2, 3].map(() => saveImage(c, PNG, "Dune")));
+  assert.equal(new Set(urls).size, 3);
+  assert.equal((await readdir(c.images.dir)).length, 3);
+});
+
+test("server: a refused save leaves no cover behind, and a bad upload is the sender's error", async (t) => {
+  const { root } = await site();
+  const config = normalize({ collections: [{ id: "books", dir: "_books", images: { dir: "img" }, fields: [...fields, { name: "cover", type: "image" }] }] }, root);
+  const { server, url } = await startServer({ config, env: {}, port: 0, warm: null });
+  t.after(() => server.close());
+  const page = await fetch(url);
+  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+  const token = (await page.text()).match(/ownshelf-token" content="([^"]+)"/)[1];
+  const send = async (method, to, body) => (await fetch(`${url}api/${to}`, { method, headers: { "X-Ownshelf-Token": token }, body: JSON.stringify(body) })).status;
+  assert.equal(await send("POST", "books/items", { values: {}, image: { source: PNG } }), 409);
+  assert.equal(await send("PUT", "books/items/nope", { values: { title: "A" }, image: { source: PNG } }), 404);
+  await assert.rejects(readdir(path.join(root, "img")), { code: "ENOENT" });
+  assert.equal(await send("POST", "books/items", { values: { title: "A" }, image: { source: PNG } }), 201);
+  assert.equal(await send("POST", "import", { file: "data:text/csv,%E0%A4%A", name: "x.csv" }), 400);
+});
+
+test("inbox: the same row kept twice at once is added once", async () => {
+  const { root, config, c } = await site();
+  await fillInbox({ config, collection: c, source: csv, records: csv.read(Buffer.from("title\nDune")) });
+  const [{ key }] = await listInbox(config, c);
+  const both = await Promise.all([1, 2].map(() => keep({ config, collection: c, keys: [key], covers: false })));
+  assert.deepEqual(both.map(([r]) => r.ok), [true, false]);
+  assert.deepEqual(await readdir(path.join(root, "_books")), ["dune.md"]);
+});
+
+test("CSV: two authors' books with one title both come in, under ids that don't change", () => {
+  const ids = (text) => csv.read(Buffer.from(text)).map((r) => r.sourceId);
+  const text = "title,author\nCollected Poems,Larkin\nCollected Poems,Plath\nCollected Poems,Larkin";
+  const [a, b, again] = ids(text);
+  assert.notEqual(a, b);
+  assert.equal(a, again);
+  assert.equal(a, "collected poems"); // as it was before, so books skipped then stay skipped
+  assert.deepEqual(ids(text), [a, b, again]);
+});
+
+test("publish: a file name with brackets commits that file, not others it would match", async () => {
+  const { root, config, books } = await site();
+  await git(root, ["init", "-q"]);
+  for (const [k, v] of [["user.name", "Test"], ["user.email", "test@example.com"], ["commit.gpgsign", "false"]]) await git(root, ["config", k, v]);
+  await writeFile(path.join(root, "_books/[ab].md"), "---\ntitle: Q\n---\n");
+  await writeFile(path.join(root, "_books/a.md"), "---\ntitle: My draft\n---\n");
+  const p = createPublisher(config, { delay: 60_000, log: { warn() {} } });
+  await books.update("[ab]", { title: "Q2" });
+  p.note("Update Q2 in books");
+  const s = await p.flush();
+  assert.equal(s.state, "published", s.message);
+  assert.equal((await git(root, ["show", "--name-only", "--format="])).trim(), "_books/[ab].md");
+});
+
+test("config and data of the wrong shape say what's wrong", async () => {
+  const books = { id: "books", dir: "_books", fields };
+  for (const [config, say] of [
+    [null, /must be an object/],
+    [{ collections: [null] }, /collections\[0\]: must be an object/],
+    [{ collections: [{ ...books, fields: "title" }] }, /`fields` must be a list/],
+    [{ collections: [{ ...books, fields: [null] }] }, /fields\[0\]: needs a `name`/],
+    [{ collections: [{ ...books, dir: 5 }] }, /`dir` must be text/],
+    [{ collections: [{ ...books, images: { dir: 5 } }] }, /`images.dir` must be text/],
+  ]) assert.throws(() => normalize(config, "/tmp/site"), (e) => e instanceof ConfigError && say.test(e.message));
+  const { root, films } = await site();
+  await writeFile(path.join(root, "_data/films.json"), '[{"title":"Heat"}, null]');
+  await assert.rejects(films.list(), (e) => e instanceof Invalid && /films\.json .*position 2/.test(e.message));
+});
+
+test("inbox: a CSV's groups fit any collection, and a later import moves a row to its new one", async () => {
+  const { config, c } = await site();
+  const fill = (status) => fillInbox({ config, collection: c, source: csv, records: csv.read(Buffer.from(`title,status\nEmma,${status}`)) });
+  const groups = async () => (await listInbox(config, c)).map((e) => e.record.groups);
+  await fill("to-read");
+  assert.deepEqual(await groups(), [["not started"]]);
+  await fill("reading");
+  assert.deepEqual(await groups(), [["in progress"]]);
+  await fill("read");
+  assert.deepEqual(await groups(), [["finished"]]);
 });

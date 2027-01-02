@@ -53,7 +53,7 @@ permalink: /library/playing/
         <span class="os-blank"><span>{{ g.title | escape }}</span></span>
         {% endif %}
       </span>
-      {% if g.finished and g.finished != "" %}<span class="os-date">{{ g.finished | date: "%b %Y" }}</span>{% endif %}
+      {% if g.finished and g.finished != "" %}<span class="os-date">{% include ownshelf/date.html date=g.finished format="%b %Y" %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>

@@ -1,15 +1,19 @@
 // Helpers shared by the library pages.
 import { getCollection } from "astro:content";
 
-export const url = (p: string) => import.meta.env.BASE_URL.replace(/\/$/, "") + p;
+/** A site path, under the site's base. A link to another site stays as it is. */
+export const url = (p: string) => (/^(https?:)?\/\//.test(p) ? p : import.meta.env.BASE_URL.replace(/\/$/, "") + p);
+
+/** A date as "2026-11-20" text. YAML reads an unquoted date as a Date, and a bare year as a number. */
+export const iso = (d: unknown): string => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? ""));
 
 // Films, shows, albums, podcasts, games, channels and featured links live in src/data; any file may not exist yet.
 const data = import.meta.glob<any[]>("/src/data/{films,tv,albums,podcasts,games,channels,videos}.json", { eager: true, import: "default" });
 const file = (name: string): any[] => data[`/src/data/${name}.json`] ?? [];
 
 /** Newest first by a date, anything undated last. */
-export function newest<T>(items: T[], date: (x: T) => string | undefined): T[] {
-  return [...items].sort((a, b) => String(date(b) ?? "").localeCompare(String(date(a) ?? "")));
+export function newest<T>(items: T[], date: (x: T) => unknown): T[] {
+  return [...items].sort((a, b) => iso(date(b)).localeCompare(iso(date(a))));
 }
 
 // a watchlist isn't something you've watched: it stays off the page
@@ -36,8 +40,9 @@ export const books = () => getCollection("books");
 
 export const words = (text?: string) => (text ?? "").trim().split(/\s+/).filter(Boolean).length;
 
-export const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+/** A date for reading. One that isn't a whole date ("2026-11", or just a year) shows as it's written. */
+export const fmt = (date: unknown, opts: Intl.DateTimeFormatOptions) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(iso(date)) ? new Date(iso(date) + "T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", ...opts }) : iso(date);
 
 /** Keep order, group by a key: [[key, items], ...] */
 export function groupBy<T>(items: T[], key: (x: T) => string): [string, T[]][] {

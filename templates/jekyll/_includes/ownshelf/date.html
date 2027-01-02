@@ -1,0 +1,6 @@
+{%- comment -%}
+  A date, given as date=… and format="%b %Y". One that isn't a whole date
+  ("2026-11", or just a year) shows as it's written.
+{%- endcomment -%}
+{%- assign os_date = include.date | append: "" | slice: 0, 10 -%}
+{%- if os_date.size == 10 -%}{{ os_date | date: include.format }}{%- else -%}{{ os_date | escape }}{%- endif -%}

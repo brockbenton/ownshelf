@@ -32,7 +32,8 @@ export function git(cwd, args) {
       cwd,
       detached: true,
       timeout: GIT_TIMEOUT,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never" },
+      // literal pathspecs: a file named "[draft].md" is that file, not a pattern that matches others
+      env: { ...process.env, GIT_LITERAL_PATHSPECS: "1", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never" },
       maxBuffer: 10 * 1024 * 1024,
     }, (err, stdout, stderr) => {
       if (err) {

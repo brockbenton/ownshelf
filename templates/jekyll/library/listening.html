@@ -23,7 +23,7 @@ permalink: /library/listening/
         <span class="os-blank"><span>{{ p.title | escape }}</span></span>
         {% endif %}
       </span>
-      {% if p.started and p.started != "" %}<span class="os-date">since {{ p.started | date: "%b %Y" }}</span>{% endif %}
+      {% if p.started and p.started != "" %}<span class="os-date">since {% include ownshelf/date.html date=p.started format="%b %Y" %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -46,7 +46,7 @@ permalink: /library/listening/
         <span class="os-blank"><span>{{ a.title | escape }}</span></span>
         {% endif %}
       </span>
-      {% if a.listened and a.listened != "" %}<span class="os-date">{{ a.listened | date: "%b %-d" }}</span>{% endif %}
+      {% if a.listened and a.listened != "" %}<span class="os-date">{% include ownshelf/date.html date=a.listened format="%b %-d" %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>

@@ -105,3 +105,18 @@ test("templates: a watchlist stays off every generator's watching page", async (
     assert.ok((text.match(/["']watchlist["']/g) ?? []).length >= 2, `${g}: films and shows both leave it out`);
   }
 });
+
+test("templates: dates go through each generator's date helper, which takes unquoted and partial ones", async () => {
+  // YAML reads an unquoted date as a Date: string methods on one broke Astro's build and Eleventy's years
+  for (const room of ["watching", "listening", "playing"]) {
+    assert.doesNotMatch(await T(`jekyll/library/${room}.html`), /\| date:/, room);
+    assert.doesNotMatch(await T(`hugo/layouts/library/${room}.html`), /time\.Format/, room);
+  }
+  assert.match(await T("hugo/layouts/partials/ownshelf/date.html"), /findRE/);
+  assert.match(await T("jekyll/_includes/ownshelf/date.html"), /os_date\.size == 10/);
+  assert.match(await T("astro/src/components/ownshelf/lib.ts"), /instanceof Date/);
+  assert.doesNotMatch(await T("astro/src/pages/library/index.astro"), /finished\.(localeCompare|slice)/);
+  for (const f of ["_includes/ownshelf/macros.njk", "library/index.njk"]) assert.match(await T(`eleventy/${f}`), /toISOString/, f);
+  // Hugo's "not in" drops shows that have no status
+  assert.doesNotMatch(await T("hugo/layouts/library/watching.html"), /\(where [^)]*"not in"/);
+});

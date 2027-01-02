@@ -126,6 +126,7 @@ export async function startServer({ config, env, port, host = "127.0.0.1", warm 
 
     if (req.method === "POST" && !id) {
       const { values, body, image } = itemPayload(await readJson(req));
+      await store.check(values); // before the cover is saved, so a refused save leaves no file behind
       await attachImage(collection, values, image);
       const made = await store.create(values, body);
       published(`Add ${made.data[collection.titleField]} to ${collection.label.toLowerCase()}`);
@@ -133,6 +134,7 @@ export async function startServer({ config, env, port, host = "127.0.0.1", warm 
     }
     if (req.method === "PUT" && id) {
       const { values, body, image, expect } = itemPayload(await readJson(req));
+      await store.check(values, id, expect);
       await attachImage(collection, values, image);
       const saved = await store.update(id, values, body, expect);
       published(`Update ${saved.data[collection.titleField]} in ${collection.label.toLowerCase()}`);
@@ -148,6 +150,7 @@ export async function startServer({ config, env, port, host = "127.0.0.1", warm 
   }
 
   const server = createServer(async (req, res) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
     try {
       await route(req, res);
     } catch (e) {
@@ -235,7 +238,12 @@ function importPayload(json) {
   if (typeof file !== "string") throw new HttpError(400, "send a file or a source");
   const m = file.match(/^data:[^,]*?(;base64)?,(.*)$/s);
   if (!m) throw new HttpError(400, "file must be a data: URL");
-  const buf = m[1] ? Buffer.from(m[2], "base64") : Buffer.from(decodeURIComponent(m[2]));
+  let buf;
+  try {
+    buf = m[1] ? Buffer.from(m[2], "base64") : Buffer.from(decodeURIComponent(m[2]));
+  } catch {
+    throw new HttpError(400, "file is a data: URL that can't be read");
+  }
   return { ...opts, buf, name: String(name ?? "").slice(0, 200) };
 }
 
@@ -342,5 +350,7 @@ async function sendFile(res, base, parts) {
 function sendSiteImage(res, config, parts) {
   const ext = path.extname(parts.at(-1) ?? "").toLowerCase();
   if (!MIME[ext]?.startsWith("image/")) throw new HttpError(404, "not found");
+  // an SVG opened on its own can't run scripts here
+  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'");
   return sendFile(res, config.root, parts);
 }

@@ -28,7 +28,7 @@ permalink: /library/watching/
         {% endif %}
       </span>
       {% if s.status == "watching" %}<span class="os-date os-now">watching</span>
-      {% elsif s.finished and s.finished != "" %}<span class="os-date">{{ s.finished | date: "%b %Y" }}</span>{% endif %}
+      {% elsif s.finished and s.finished != "" %}<span class="os-date">{% include ownshelf/date.html date=s.finished format="%b %Y" %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -75,7 +75,7 @@ permalink: /library/watching/
         <span class="os-blank"><span>{{ f.title | escape }}</span></span>
         {% endif %}
       </span>
-      {% if f.watched and f.watched != "" %}<span class="os-date">{{ f.watched | date: "%b %-d" }}</span>{% endif %}
+      {% if f.watched and f.watched != "" %}<span class="os-date">{% include ownshelf/date.html date=f.watched format="%b %-d" %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>

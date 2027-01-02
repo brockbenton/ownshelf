@@ -12,12 +12,16 @@
 {{ end }}
 
 {{ $read := where $books "Params.shelf" "read" }}
-{{ $dated := sort (where $read "Params.finished" "!=" nil) "Params.finished" "desc" }}
+{{- /* dates as text, so quoted, unquoted and year-only ones sort and group together */ -}}
+{{ $dated := slice }}
+{{ range where $read "Params.finished" "!=" nil }}{{ $dated = $dated | append (dict "book" . "on" (substr (string .Params.finished) 0 10)) }}{{ end }}
+{{ with $dated }}{{ $dated = sort . "on" "desc" }}{{ end }}
 {{ $years := slice }}
-{{ range $dated }}{{ $years = $years | append (substr .Params.finished 0 4) }}{{ end }}
+{{ range $dated }}{{ $years = $years | append (substr .on 0 4) }}{{ end }}
 {{ range $years | uniq }}
 {{ $year := . }}
-{{ $items := where $dated "Params.finished" "like" (printf "^%s" $year) }}
+{{ $items := slice }}
+{{ range $dated }}{{ if eq (substr .on 0 4) $year }}{{ $items = $items | append .book }}{{ end }}{{ end }}
 <section class="os-year">
   <h2>{{ $year }} <span class="os-count">{{ len $items }}</span></h2>
   <div class="os-shelf">{{ range $items }}{{ partial "ownshelf/book-cover.html" . }}{{ end }}</div>

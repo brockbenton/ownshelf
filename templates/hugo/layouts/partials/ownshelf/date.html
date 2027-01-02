@@ -1,0 +1,5 @@
+{{- /* A date: partial "ownshelf/date.html" (dict "date" .finished "format" "Jan 2006").
+       One that isn't a whole date ("2026-11", or just a year) shows as it's written. */ -}}
+{{- $out := string .date -}}
+{{- if findRE `^\d{4}-\d{2}-\d{2}` $out }}{{ $out = time.Format .format (substr $out 0 10) }}{{ end -}}
+{{- return $out -}}

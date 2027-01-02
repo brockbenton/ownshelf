@@ -6,39 +6,43 @@ permalink: /library/
 {% import "ownshelf/macros.njk" as os %}
 {% set room = "reading" %}{% include "ownshelf/nav.njk" %}
 
-{%- set now = [] -%}{%- set read = [] -%}{%- set undated = [] -%}
+{#- dates as text ("on"), since YAML reads an unquoted one as a Date: then they sort and group together -#}
+{%- set now = [] -%}{%- set nowUndated = [] -%}{%- set read = [] -%}{%- set undated = [] -%}
 {%- for b in (collections.books or []) -%}
-  {%- if b.data.shelf == "currently-reading" %}{% set _ = now.push(b) %}
-  {%- elif b.data.shelf == "read" and b.data.finished %}{% set _ = read.push(b) %}
-  {%- elif b.data.shelf == "read" %}{% set _ = undated.push(b) %}{% endif -%}
+  {%- set d = b.data.started if b.data.shelf == "currently-reading" else b.data.finished -%}
+  {%- set on = (d.toISOString() if d.toISOString else (d or "") | string).slice(0, 10) -%}
+  {%- if b.data.shelf == "currently-reading" and on %}{% set _ = now.push({ book: b, on: on }) %}
+  {%- elif b.data.shelf == "currently-reading" %}{% set _ = nowUndated.push({ book: b }) %}
+  {%- elif b.data.shelf == "read" and on %}{% set _ = read.push({ book: b, on: on }) %}
+  {%- elif b.data.shelf == "read" %}{% set _ = undated.push({ book: b }) %}{% endif -%}
 {%- endfor -%}
-{#- newest first; sorting only dated books keeps the order steady -#}
-{%- set read = read | sort(true, false, "data.finished") -%}
-{%- set _d = [] %}{% set _u = [] %}{% for x in now %}{% if x.data.started %}{% set _ = _d.push(x) %}{% else %}{% set _ = _u.push(x) %}{% endif %}{% endfor %}{% set now = (_d | sort(true, false, "data.started")).concat(_u) -%}
+{#- newest first; anything undated goes last -#}
+{%- set now = (now | sort(true, false, "on")).concat(nowUndated) -%}
+{%- set read = read | sort(true, false, "on") -%}
 {%- set years = [] -%}
-{%- for b in read %}{% set y = (b.data.finished | string).slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
+{%- for r in read %}{% set y = r.on.slice(0, 4) %}{% if not (y in years) %}{% set _ = years.push(y) %}{% endif %}{% endfor %}
 
 <div class="os-room">
 {% if now.length %}
 <section>
   <h2>reading now</h2>
-  <div class="os-shelf">{% for b in now %}{{ os.cover(b) }}{% endfor %}</div>
+  <div class="os-shelf">{% for b in now %}{{ os.cover(b.book) }}{% endfor %}</div>
 </section>
 {% endif %}
 
 {% for year in years %}
 {%- set items = [] -%}
-{%- for b in read %}{% if (b.data.finished | string).slice(0, 4) == year %}{% set _ = items.push(b) %}{% endif %}{% endfor %}
+{%- for b in read %}{% if b.on.slice(0, 4) == year %}{% set _ = items.push(b) %}{% endif %}{% endfor %}
 <section class="os-year">
   <h2>{{ year }} <span class="os-count">{{ items.length }}</span></h2>
-  <div class="os-shelf">{% for b in items %}{{ os.cover(b) }}{% endfor %}</div>
+  <div class="os-shelf">{% for b in items %}{{ os.cover(b.book) }}{% endfor %}</div>
 </section>
 {% endfor %}
 
 {% if undated.length %}
 <section class="os-year">
   <h2>earlier <span class="os-count">{{ undated.length }}</span></h2>
-  <div class="os-shelf">{% for b in undated %}{{ os.cover(b) }}{% endfor %}</div>
+  <div class="os-shelf">{% for b in undated %}{{ os.cover(b.book) }}{% endfor %}</div>
 </section>
 {% endif %}
 

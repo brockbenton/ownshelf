@@ -211,6 +211,8 @@ const filled = (v) => v !== undefined && v !== null && v !== "";
 const EXCLUSIVE = [
   ["saved albums", "played, not saved", "played"],
   ["followed shows", "played, not followed", "played"],
+  // how far along; the last two are what CSV imports said up to 0.4.0
+  ["finished", "in progress", "not started", "abandoned", "playing", "backlog"],
 ];
 
 /**
@@ -390,7 +392,12 @@ export function setState(config, collection, keys, state) {
  * of the inbox. One failure doesn't stop the others.
  * Returns [{ key, ok, title, id } | { key, ok: false, title, error }], in `keys` order.
  */
-export async function keep({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
+export function keep(options) {
+  // one at a time: the same row kept twice at once (two tabs, say) is added once
+  return serially(`keep ${inboxFile(options.config, options.collection)}`, () => keepNow(options));
+}
+
+async function keepNow({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
   const file = inboxFile(config, collection);
   const entries = await read(file);
   const byKey = new Map(entries.map((e) => [e.key, e]));
@@ -451,10 +458,10 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   const images = wantCovers
     ? await pool(todo, 4, async (t) => {
       // the cover the inbox already showed, when there is one; never the export's when it didn't load
-    const own = t.entry.imageBroken ? "" : t.entry.record.image;
-    const rec = { ...t.entry.record, image: own || t.entry.cover?.image || "" };
-    // the inbox looked and found none: don't search again
-    const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
+      const own = t.entry.imageBroken ? "" : t.entry.record.image;
+      const rec = { ...t.entry.record, image: own || t.entry.cover?.image || "" };
+      // the inbox looked and found none: don't search again
+      const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
       onProgress(++done, todo.length, t.entry.record.title);
       return url;
     })

@@ -1173,6 +1173,8 @@ function renderViews() {
   for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
   $("grid").hidden = inbox;
   $("inbox-view").hidden = !inbox;
+  // an empty inbox has nothing to filter or sort: renderInbox hides these again
+  for (const id of ["filter-field", "sort-field"]) $(id).hidden = false;
   $("catalog-note").hidden = inbox || !state.collection.catalog?.note;
   $("filter").placeholder = inbox ? "filter the inbox…" : "filter by title…";
   $("filter").setAttribute("aria-label", inbox ? "filter the inbox" : "filter by title");
@@ -1288,6 +1290,7 @@ function renderInbox() {
   // nothing waiting at all: no select or keep buttons, just the how-to
   const empty = !ib.entries.length && !$("filter").value.trim() && !ib.group;
   document.querySelector(".inbox-bar").hidden = empty;
+  for (const id of ["filter-field", "sort-field"]) $(id).hidden = empty;
   if (!rows.length) {
     const c = state.collection.label.toLowerCase();
     fill(list, $("filter").value.trim() || ib.group

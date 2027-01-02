@@ -32,13 +32,20 @@ export async function loadConfig(root) {
   return normalize(config, root);
 }
 
+const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
 export function normalize(config, root) {
+  if (!isObject(config)) throw new ConfigError(`${CONFIG_FILE} must be an object, { "collections": [...] }`);
   if (!Array.isArray(config.collections) || config.collections.length === 0) {
     throw new ConfigError("config needs a non-empty `collections` array");
   }
   const ids = new Set();
   const collections = config.collections.map((c, i) => {
     const where = `collections[${i}]`;
+    if (!isObject(c)) throw new ConfigError(`${where}: must be an object`);
+    for (const k of ["label", "dir", "file", "titleField", "subtitleField", "imageField"]) {
+      if (c[k] !== undefined && c[k] !== null && typeof c[k] !== "string") throw new ConfigError(`${where}: \`${k}\` must be text`);
+    }
     if (!c.id || !/^[a-z0-9-]+$/.test(c.id)) throw new ConfigError(`${where}: \`id\` must be lowercase letters, digits or dashes`);
     if (ids.has(c.id)) throw new ConfigError(`${where}: duplicate id "${c.id}"`);
     ids.add(c.id);
@@ -51,8 +58,9 @@ export function normalize(config, root) {
     const catalog = c.catalog ?? "none";
     if (!CATALOGS.has(catalog)) throw new ConfigError(`${where}: unknown catalog "${catalog}"`);
 
+    if (!Array.isArray(c.fields ?? [])) throw new ConfigError(`${where}: \`fields\` must be a list`);
     const fields = (c.fields ?? []).map((f, j) => {
-      if (!f.name) throw new ConfigError(`${where}.fields[${j}]: needs a \`name\``);
+      if (!f?.name || typeof f.name !== "string") throw new ConfigError(`${where}.fields[${j}]: needs a \`name\``);
       const type = f.type ?? "text";
       if (!FIELD_TYPES.has(type)) throw new ConfigError(`${where}.fields[${j}]: unknown type "${type}"`);
       if (type === "select" && !Array.isArray(f.options)) throw new ConfigError(`${where}.fields[${j}]: select needs \`options\``);
@@ -69,6 +77,7 @@ export function normalize(config, root) {
     if (fields.some((f) => f.type === "image") && !images?.dir) {
       throw new ConfigError(`${where}: has an image field, so it needs \`images.dir\``);
     }
+    if (images && typeof images.dir !== "string") throw new ConfigError(`${where}: \`images.dir\` must be text`);
 
     const aspect = c.aspect ?? (SQUARE.has(catalog) ? "1/1" : "2/3");
     if (!/^\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?$/.test(aspect)) throw new ConfigError(`${where}: aspect must look like "2/3" or "1/1"`);

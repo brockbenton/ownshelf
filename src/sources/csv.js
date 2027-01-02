@@ -28,11 +28,14 @@ const STATUS = [
   [/^(abandoned|did not finish|dnf|retired|dropped)$/i, "abandoned"],
 ];
 
+// a CSV can hold anything, so its groups don't use a game's words for a book
+const GROUP = { playing: "in progress", backlog: "not started" };
+
 export const csv = {
   id: "csv",
   label: "Any CSV",
   kinds: [],
-  groups: ["finished", "playing", "backlog", "abandoned"],
+  groups: ["finished", "in progress", "not started", "abandoned"],
   more: "other statuses",
   export: "a spreadsheet or another site's CSV, with title, author, rating, status… columns",
 
@@ -51,6 +54,15 @@ export const csv = {
     const ratings = col.rating ? rows.map((r) => Number(r[col.rating])).filter(Number.isFinite) : [];
     const scale = Math.max(0, ...ratings) > 5 ? (Math.max(...ratings) > 10 ? 20 : 2) : 1; // 10- or 100-point scales → 5
 
+    // two books can share a title: a second author's gets its own id, so it isn't taken for the first
+    const ids = new Map(); // title key -> the creator it stands for
+    const idFor = (title, year, creator) => {
+      const key = titleKey(title, year);
+      const who = creator.trim().toLowerCase();
+      if (!ids.has(key)) ids.set(key, who);
+      return ids.get(key) === who || !who ? key : `${key} | ${who}`;
+    };
+
     return rows.map((r) => {
       const raw = col.status ? r[col.status] : "";
       const finished = col.finished ? isoDate(r[col.finished]) : "";
@@ -61,7 +73,7 @@ export const csv = {
       return {
         kind: "any",
         source: "csv",
-        sourceId: titleKey(r[col.title], year),
+        sourceId: idFor(r[col.title], year, col.creator ? r[col.creator] : ""),
         title: r[col.title],
         creator: col.creator ? r[col.creator] : "",
         year,
@@ -77,10 +89,10 @@ export const csv = {
         notes: col.notes ? htmlToMarkdown(r[col.notes]) : "",
         signals: {},
         extra: {},
-        groups: status ? [status] : [],
+        groups: status ? [GROUP[status] ?? status] : [],
       };
     });
   },
 
-  score: (r) => scoreMedia(r),
+  score: (r) => scoreMedia(r, { backlog: "not started yet" }),
 };

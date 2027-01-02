@@ -1,9 +1,12 @@
-{#- "2026-11-20" → "Nov 2026" (month), "Nov 20" (day) or "Nov 20, 2026" (long) -#}
+{#- "2026-11-20" → "Nov 2026" (month), "Nov 20" (day) or "Nov 20, 2026" (long).
+    One that isn't a whole date ("2026-11", or just a year) shows as it's written. -#}
 {%- macro date(d, style = "month") -%}
-{%- set s = d | string -%}
+{#- YAML reads an unquoted date as a Date -#}
+{%- set s = (d.toISOString() if d.toISOString else d | string).slice(0, 10) -%}
 {%- set months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] -%}
 {%- set m = months[(s.slice(5, 7) | int) - 1] -%}
-{%- if style == "long" -%}{{ m }} {{ s.slice(8, 10) | int }}, {{ s.slice(0, 4) }}
+{%- if s.length < 10 -%}{{ s }}
+{%- elif style == "long" -%}{{ m }} {{ s.slice(8, 10) | int }}, {{ s.slice(0, 4) }}
 {%- elif style == "day" -%}{{ m }} {{ s.slice(8, 10) | int }}
 {%- else -%}{{ m }} {{ s.slice(0, 4) }}{%- endif -%}
 {%- endmacro -%}

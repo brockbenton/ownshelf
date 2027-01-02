@@ -3,7 +3,8 @@
 {{- /* newest first, by date; anything undated goes last. shows you're watching come first, and your watchlist stays off the page */ -}}
 {{ $tv := hugo.Data.tv | default slice }}
 {{ $shows := partial "ownshelf/newest.html" (dict "items" (where $tv "status" "watching") "key" "started") }}
-{{ range partial "ownshelf/newest.html" (dict "items" (where $tv "status" "not in" (slice "watching" "watchlist")) "key" "finished") }}{{ $shows = $shows | append . }}{{ end }}
+{{- /* not `where … "not in"`, which drops shows that have no status */ -}}
+{{ range partial "ownshelf/newest.html" (dict "items" $tv "key" "finished") }}{{ if not (in (slice "watching" "watchlist") (.status | default "")) }}{{ $shows = $shows | append . }}{{ end }}{{ end }}
 {{ $films := partial "ownshelf/newest.html" (dict "items" (where (hugo.Data.films | default slice) "status" "!=" "watchlist") "key" "watched") }}
 {{ $featured := partial "ownshelf/newest.html" (dict "items" (hugo.Data.videos | default slice) "key" "added") }}
 {{ $channels := partial "ownshelf/newest.html" (dict "items" (hugo.Data.channels | default slice) "key" "followed") }}
@@ -23,7 +24,7 @@
         {{ with .poster }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
       {{ if eq .status "watching" }}<span class="os-date os-now">watching</span>
-      {{ else }}{{ with .finished }}<span class="os-date">{{ time.Format "Jan 2006" . }}</span>{{ end }}{{ end }}
+      {{ else }}{{ with .finished }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2006") }}</span>{{ end }}{{ end }}
     </li>
     {{ end }}
   </ul>
@@ -60,7 +61,7 @@
       <span class="os-poster" title="{{ .title }}{{ with .year }} ({{ . }}){{ end }}">
         {{ with .poster }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
-      {{ with .watched }}<span class="os-date">{{ time.Format "Jan 2" . }}</span>{{ end }}
+      {{ with .watched }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2") }}</span>{{ end }}
     </li>
     {{ end }}
   </ul>
