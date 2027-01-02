@@ -109,7 +109,7 @@ export function chooseCollection(config, kind, into) {
   }
   const k = KINDS[kind];
   const c = k && config.collections.find((x) => (k.collection ? x.id === k.collection : k.catalogs.includes(x.catalog)));
-  if (!c && k?.collection) throw new ImportError(`this site has no ${k.collection} collection: add one (the README has the config block)`);
+  if (!c && k?.collection) throw new ImportError(`this site has no ${k.collection} collection: add one with \`npx ownshelf init --collections ${k.collection}\``);
   if (!c) throw new ImportError(`pick a collection with --into (have: ${config.collections.map((x) => x.id).join(", ")})`);
   return c;
 }

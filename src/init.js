@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_FILE, ConfigError, normalize } from "./config.js";
 import { writeAtomic } from "./store.js";
-import { compare, addCollections, fillGap } from "./upgrade.js";
+import { compare, beside, tidyPath, addCollections, fillGap } from "./upgrade.js";
 
 const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "templates");
 
@@ -264,16 +264,22 @@ async function eleventyInput(root) {
  * What's in the site folder: its generator and the file that gave it away, and
  * how its config compares with the starter one (see compare in upgrade.js).
  * `wanted` is the generator asked for, if one was. A config that's already
- * there decides its own folders, so new collections land beside the old ones.
+ * there decides its own folders, so new collections land beside the old ones;
+ * `ownFolders` says they're no generator's.
  */
 export async function inspect(root, wanted = null) {
   const detected = await detectGenerator(root);
   const marker = detected && (await findMarker(root, detected));
   const text = await readConfig(root);
   const raw = text === null ? null : parseConfig(text, root);
-  const generator = (raw && (await configGenerator(raw, root, detected))) ?? wanted ?? detected ?? "jekyll";
-  const fresh = starter(generator, generator === "eleventy" ? await eleventyInput(root) : "");
-  return { exists: raw !== null, detected, marker, generator, starter: fresh, ...(raw ? compare(raw, fresh) : { missing: [], covered: [], gaps: [] }) };
+  const theirs = raw && (await configGenerator(raw, root, detected));
+  const generator = theirs ?? wanted ?? detected ?? "jekyll";
+  let fresh = starter(generator, generator === "eleventy" ? await eleventyInput(root) : "");
+  if (raw) fresh = beside(fresh, raw);
+  return {
+    exists: raw !== null, ownFolders: raw !== null && !theirs, detected, marker, generator, starter: fresh,
+    ...(raw ? compare(raw, fresh) : { missing: [], similar: [], covered: [], gaps: [] }),
+  };
 }
 
 async function readConfig(root) {
@@ -300,8 +306,8 @@ async function configGenerator(raw, root, detected) {
   for (const g of new Set([detected, ...GENERATORS].filter(Boolean))) {
     const l = layout(g, g === "eleventy" ? await eleventyInput(root) : "");
     const score = raw.collections.reduce((n, c) => n
-      + (c.file ? path.posix.dirname(c.file) === l.data : c.dir === l.books)
-      + (c.images?.dir?.startsWith(`${l.images}/`) ?? false), 0);
+      + (c.file ? path.posix.dirname(tidyPath(c.file)) === l.data : tidyPath(c.dir) === l.books)
+      + (c.images?.dir ? tidyPath(c.images.dir).startsWith(`${l.images}/`) : false), 0);
     if (score > most) [best, most] = [g, score];
   }
   return best;
@@ -363,13 +369,8 @@ async function updateConfig(root, generator, add, fill) {
   result.added = missing.filter((c) => add.includes(c.id));
   result.filled = gaps.filter((g) => fill.includes(g.id));
   const before = await readConfig(root);
-  const { collections } = JSON.parse(before);
   let text = before;
-  for (const gap of result.filled) {
-    const mine = collections.find((c) => c.id === gap.id);
-    const from = fresh.collections.find((c) => c.id === gap.id) ?? fresh.collections.find((c) => c.catalog === mine.catalog);
-    text = fillGap(text, gap, from.fields);
-  }
+  for (const gap of result.filled) text = fillGap(text, gap, fresh.collections.find((c) => c.id === gap.like).fields);
   text = addCollections(text, result.added);
   if (text === before) return result;
   parseConfig(text, root); // never leave a config the admin can't open

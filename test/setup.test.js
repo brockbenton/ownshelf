@@ -9,6 +9,7 @@ import path from "node:path";
 import { setup } from "../src/setup.js";
 import { starter, GENERATORS } from "../src/init.js";
 import { loadConfig } from "../src/config.js";
+import { chooseCollection } from "../src/import/index.js";
 
 const BIN = fileURLToPath(new URL("../bin/ownshelf.js", import.meta.url));
 const run = (...args) => new Promise((ok) => execFile(process.execPath, [BIN, ...args], (e, out, err) => ok({ code: e?.code ?? 0, out, err })));
@@ -152,6 +153,99 @@ test("init: collections and fields kept under other names aren't offered again",
   assert.match(out, /everything the starter config has/);
   assert.equal(await read(root), before);
   assert.match((await run("init", "--dir", root, "--collections", "films")).out, /films is already there, as movies/);
+});
+
+test("init: another collection on the same catalog doesn't stand in for the starter's, or get its fields", async () => {
+  const root = await folder();
+  const config = starter();
+  Object.assign(config.collections[0], { id: "comics", label: "Comics", dir: "_comics", fields: [{ name: "title", from: "title" }] });
+  delete config.collections[0].images;
+  await writeFile(configFile(root), JSON.stringify(config, null, 2));
+  const before = await read(root);
+  const { out } = await run("init", "--dir", root, "--add-missing", "--add-fields");
+  assert.match(out, /books isn't in it, but comics searches the same place/);
+  assert.equal(await read(root), before);
+  const { asked } = await talk(root, [""]);
+  assert.match(asked[0], /add Books\? \(you have comics.*\[y\/N\]/);
+  assert.equal(await read(root), before);
+  await run("init", "--dir", root, "--collections", "books");
+  assert.deepEqual(JSON.parse(await read(root)).collections, [...config.collections, starter().collections[0]]);
+});
+
+test("init: a path spelled another way is still the same folder", async () => {
+  const root = await folder();
+  const config = starter();
+  Object.assign(config.collections[0], { id: "reading", dir: "./_books/" });
+  delete config.collections[0].catalog;
+  config.collections[1].id = "movies";
+  config.collections[1].file = "./_data/films.json";
+  await writeFile(configFile(root), JSON.stringify(config));
+  const before = await read(root);
+  await run("init", "--dir", root, "--add-missing", "--collections", "books,films");
+  assert.equal(await read(root), before);
+});
+
+test("init: a renamed collection can be filled by its own name, as the tip says", async () => {
+  const root = await folder();
+  const config = oldConfig();
+  const films = config.collections.find((c) => c.id === "films");
+  films.id = "movies"; // still in _data/films.json
+  films.fields = films.fields.filter((f) => f.name !== "rating");
+  await writeFile(configFile(root), JSON.stringify(config));
+  assert.match((await run("init", "--dir", root)).out, /--add-fields --collections movies/);
+  const { code } = await run("init", "--dir", root, "--add-fields", "--collections", "movies");
+  assert.equal(code, 0);
+  const now = JSON.parse(await read(root)).collections;
+  assert.deepEqual(now.find((c) => c.id === "movies").fields, starter().collections.find((c) => c.id === "films").fields);
+  assert.ok(!now.find((c) => c.id === "games").fields.some((f) => f.name === "steam_appid"));
+  const wrong = await run("init", "--dir", root, "--collections", "comics");
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /--collections takes books.*not comics/);
+});
+
+test("init: on a site with its own folders, what's added goes beside what's there", async () => {
+  const root = await folder();
+  await writeFile(path.join(root, "_config.yml"), "title: T\n");
+  const config = oldConfig();
+  for (const c of config.collections) {
+    if (c.file) c.file = `content/library-data/${c.id}.json`;
+    else c.dir = "content/books";
+    c.images = { dir: `static/covers/${c.id}`, url: `/covers/${c.id}` };
+  }
+  await writeFile(configFile(root), JSON.stringify(config));
+  const { out } = await run("init", "--dir", root, "--add-missing");
+  assert.match(out, /its own folders/);
+  const channels = JSON.parse(await read(root)).collections.find((c) => c.id === "channels");
+  assert.equal(channels.file, "content/library-data/channels.json");
+  assert.deepEqual(channels.images, { dir: "static/covers/channels", url: "/covers/channels" });
+});
+
+test("init: flags never stop to ask, not even about library pages", async () => {
+  for (const options of [{ collections: ["books"] }, { addMissing: true }, { addFields: true }]) {
+    const root = await folder();
+    await writeFile(path.join(root, "_config.yml"), "title: T\n");
+    const { asked, out } = await talk(root, [], options);
+    assert.deepEqual(asked, []);
+    assert.match(out, /tip: .*--templates jekyll/);
+  }
+});
+
+test("init: a space in --collections is an error, not a shorter list", async () => {
+  const root = await folder();
+  const { code, err } = await run("init", "--dir", root, "--collections", "books,", "films");
+  assert.equal(code, 1);
+  assert.match(err, /without spaces/);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test("init: says which library pages nothing chosen will fill", async () => {
+  const { out } = await run("init", "--dir", await folder(), "--collections", "films,albums", "--templates", "hugo");
+  assert.match(out, /nothing you chose fills the reading, playing pages/);
+  assert.doesNotMatch((await run("init", "--dir", await folder(), "--templates", "hugo")).out, /nothing you chose/);
+});
+
+test("import: a site with no channels collection is told the command that adds one", () => {
+  assert.throws(() => chooseCollection({ collections: [{ id: "books" }] }, "channels", undefined), /npx ownshelf init --collections channels/);
 });
 
 test("init: a config it can't read, or a collection it doesn't know, is one line and no change", async () => {

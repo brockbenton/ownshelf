@@ -2,24 +2,35 @@
 // that it doesn't, and adding that by inserting text, so everything already in
 // the file stays as it was written, spacing included.
 
+import { posix } from "node:path";
+
 const catalogOf = (c) => c.catalog ?? "none";
+
+/** A path as the starter writes it: "./_books/" → "_books". */
+export const tidyPath = (p) => posix.normalize(p).replace(/\/+$/, "");
+const samePath = (a, b) => Boolean(a && b) && tidyPath(a) === tidyPath(b);
 
 /**
  * What `raw` (the parsed config) lacks next to `starter`:
  *   missing: starter collections it doesn't have;
- *   covered: ones it has under another name ({ id, as }), like films kept as "movies";
+ *   similar: which of those search the same catalog as one it has ({ id, as }):
+ *            films kept as "movies", or comics beside books, so they're only
+ *            added when named;
+ *   covered: ones whose file or folder another collection has ({ id, as });
  *   gaps: collections without some starter fields or select options
- *         ({ id, label, fields: [field], options: [{ field, add: [option] }] }).
+ *         ({ id, like, label, fields: [field], options: [{ field, add: [option] }] },
+ *         where `like` is the starter collection's id).
  */
 export function compare(raw, starter) {
-  const missing = [], covered = [], gaps = [];
+  const missing = [], similar = [], covered = [], gaps = [];
   for (const s of starter.collections) {
     const mine = raw.collections.find((c) => c.id === s.id)
-      ?? raw.collections.find((c) => catalogOf(c) === s.catalog)
       // two collections can't share a file or folder
-      ?? raw.collections.find((c) => (s.file ? c.file === s.file : c.dir === s.dir));
+      ?? raw.collections.find((c) => (s.file ? samePath(c.file, s.file) : samePath(c.dir, s.dir)));
     if (!mine) {
       missing.push(s);
+      const twin = raw.collections.find((c) => catalogOf(c) === s.catalog);
+      if (twin) similar.push({ id: s.id, as: twin.id });
       continue;
     }
     if (mine.id !== s.id) covered.push({ id: s.id, as: mine.id });
@@ -31,9 +42,38 @@ export function compare(raw, starter) {
       const add = Array.isArray(have) ? f.options.filter((o) => !have.includes(o)) : [];
       return add.length ? [{ field: f.name, add }] : [];
     });
-    if (fields.length || options.length) gaps.push({ id: mine.id, label: mine.label ?? mine.id, fields, options });
+    if (fields.length || options.length) gaps.push({ id: mine.id, like: s.id, label: mine.label ?? mine.id, fields, options });
   }
-  return { missing, covered, gaps };
+  return { missing, similar, covered, gaps };
+}
+
+/**
+ * The starter config moved to the folders `raw` keeps most of its collections
+ * in, so what's added lands where the site already looks.
+ */
+export function beside(starter, raw) {
+  const data = usual(raw.collections.filter((c) => c.file).map((c) => posix.dirname(tidyPath(c.file))));
+  const images = usual(raw.collections.filter((c) => c.images?.dir).map((c) => JSON.stringify({
+    dir: parentOf(c.images.dir, c.id), ...(c.images.url && { url: parentOf(c.images.url, c.id) }),
+  })));
+  const at = images && JSON.parse(images);
+  return { ...starter, collections: starter.collections.map((c) => ({
+    ...c,
+    ...(c.file && data && { file: posix.join(data, `${c.id}.json`) }),
+    ...(at && { images: { dir: posix.join(at.dir, c.id), ...(at.url && { url: `${at.url}/${c.id}` }) } }),
+  })) };
+}
+
+/** "covers/films" → "covers" for films; a folder they all share stays as it is. */
+function parentOf(dir, id) {
+  const p = dir.replace(/\/+$/, "");
+  return p === id ? "." : p.endsWith(`/${id}`) ? p.slice(0, -id.length - 1) : p;
+}
+
+/** The value that turns up most, the earliest on a tie. */
+function usual(values) {
+  const count = (v) => values.filter((x) => x === v).length;
+  return values.reduce((best, v) => (best === undefined || count(v) > count(best) ? v : best), undefined);
 }
 
 /** The field doing a starter field's job: the same name, or filled from the same catalog value. */

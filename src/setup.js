@@ -17,6 +17,14 @@ const SEARCHES = {
   oembed: "paste a YouTube or Vimeo video's link",
 };
 
+// the library pages, and the collections each one shows
+const ROOMS = {
+  reading: ["books"],
+  watching: ["films", "tv", "channels", "videos"],
+  listening: ["albums", "podcasts"],
+  playing: ["games"],
+};
+
 /**
  * templates: a generator, "none" or null (not said); collections: ids, or null;
  * addMissing, addFields: what to add to a config that exists, without asking;
@@ -25,11 +33,6 @@ const SEARCHES = {
 export async function setup(root, { templates = null, collections = null, addMissing = false, addFields = false, ask = null, log = console.log } = {}) {
   const choices = [...GENERATORS, "none"];
   if (templates && !choices.includes(templates)) throw new ConfigError(`--templates must be one of ${choices.join(", ")}`);
-  const known = starter().collections.map((c) => c.id);
-  const unknown = collections?.filter((id) => !known.includes(id)) ?? [];
-  if (unknown.length || collections?.length === 0) {
-    throw new ConfigError(`--collections takes ${known.join(", ")}${unknown.length ? `, not ${unknown.join(", ")}` : ""}`);
-  }
   const yes = async (question, byDefault) => {
     const answer = (await ask(`${question} ${byDefault ? "[Y/n]" : "[y/N]"} `)).trim().toLowerCase();
     return answer ? answer.startsWith("y") : byDefault;
@@ -38,6 +41,13 @@ export async function setup(root, { templates = null, collections = null, addMis
   const pages = templates && templates !== "none" ? templates : null;
   const found = await inspect(root, pages);
   const { detected, marker, generator } = found;
+  // with --add-fields, a collection of theirs can go by its own name
+  const known = starter().collections.map((c) => c.id);
+  const unknown = collections?.filter((id) => !known.includes(id) && !(addFields && found.gaps.some((g) => g.id === id))) ?? [];
+  if (unknown.length || collections?.length === 0) {
+    throw new ConfigError(`--collections takes ${known.join(", ")}${unknown.length ? `, not ${unknown.join(", ")}` : ""}`);
+  }
+  const folders = found.ownFolders ? "its own" : NAMES[generator];
   const flagged = collections !== null || addMissing || addFields;
   let include = collections, add = [], fill = [];
 
@@ -46,23 +56,25 @@ export async function setup(root, { templates = null, collections = null, addMis
     log(`using ${NAMES[generator]} folders (${why})`);
     if (ask && !flagged) include = await choose(found.starter.collections, ask, log);
   } else {
-    log(`${CONFIG_FILE} already exists. what's in it stays as it is (${NAMES[generator]} folders)`);
+    log(`${CONFIG_FILE} already exists. what's in it stays as it is (${folders} folders)`);
     for (const { id, as } of found.covered) if (collections?.includes(id)) log(`  ${id} is already there, as ${as}`);
-    const named = (list) => list.filter((x) => !collections || collections.includes(x.id));
+    const twin = (c) => found.similar.find((s) => s.id === c.id)?.as;
     if (flagged) {
-      if (collections || addMissing) add = named(found.missing).map((c) => c.id);
-      // a collection kept under another name goes by the starter's name too
-      const mine = collections?.map((id) => found.covered.find((c) => c.id === id)?.as ?? id);
-      if (addFields) fill = found.gaps.filter((g) => !mine || mine.includes(g.id)).map((g) => g.id);
+      if (collections) add = found.missing.filter((c) => collections.includes(c.id)).map((c) => c.id);
+      else if (addMissing) add = found.missing.filter((c) => !twin(c)).map((c) => c.id);
+      if (addFields) fill = found.gaps.filter((g) => !collections || collections.includes(g.id) || collections.includes(g.like)).map((g) => g.id);
     } else if (ask) {
-      for (const c of found.missing) if (await yes(`add ${title(c)}? (${SEARCHES[c.catalog]})`, true)) add.push(c.id);
+      for (const c of found.missing) {
+        const note = twin(c) ? `you have ${twin(c)}, which searches the same place` : SEARCHES[c.catalog];
+        if (await yes(`add ${title(c)}? (${note})`, !twin(c))) add.push(c.id);
+      }
       for (const g of found.gaps) if (await yes(`${g.label} has no ${lacks(g)}. add?`, false)) fill.push(g.id);
     }
   }
 
   let withPages = pages;
   if (!templates && detected) {
-    if (ask) {
+    if (ask && !flagged) {
       const name = NAMES[detected];
       if (await yes(`this looks like a${/^[AE]/.test(name) ? "n" : ""} ${name} site. add library pages (reading, watching, listening, playing)?`, true)) withPages = detected;
     } else {
@@ -79,12 +91,14 @@ export async function setup(root, { templates = null, collections = null, addMis
     }
   } else {
     report(found, r, log, ask !== null && !flagged);
-    if (withPages && withPages !== generator) log(`note: the config uses ${NAMES[generator]} folders, so ${NAMES[withPages]} pages won't find your items until you change its paths`);
+    if (withPages && (found.ownFolders || withPages !== generator)) log(`note: the config uses ${folders} folders, so ${NAMES[withPages]} pages won't find your items until you change its paths`);
   }
 
   if (r.templates) {
     for (const f of r.templates.added) log(`  added   ${f}`);
     for (const f of r.templates.skipped) log(`  skipped ${f} (already exists)`);
+    const empty = r.config.created ? Object.keys(ROOMS).filter((room) => !r.config.collections.some((c) => ROOMS[room].includes(c.id))) : [];
+    if (empty.length) log(`note: nothing you chose fills the ${empty.join(", ")} page${empty.length > 1 ? "s" : ""}. delete what you don't want, and its link in the library nav`);
   }
   if (withPages === "jekyll") {
     if (r.siteConfig === "patched") log("added the books collection to _config.yml");
@@ -119,11 +133,14 @@ async function choose(all, ask, log) {
 /** What changed in a config that was already there, and what it could still gain (unless they were just asked). */
 function report(found, r, log, asked) {
   const { added, filled, backup } = r.config;
-  const missing = found.missing.filter((c) => !added.some((a) => a.id === c.id));
+  const left = found.missing.filter((c) => !added.some((a) => a.id === c.id));
+  const similar = found.similar.filter((s) => left.some((c) => c.id === s.id));
+  const missing = left.filter((c) => !similar.some((s) => s.id === c.id));
   const gaps = found.gaps.filter((g) => !filled.some((f) => f.id === g.id));
   if (added.length) {
     log(`\nadded ${count(added.length, "collection")}:`);
     list(added, log);
+    log(`kept in ${added.map((c) => c.file ?? c.dir).join(", ")}`);
   }
   for (const g of filled) log(`added to ${g.label}: ${lacks(g)}`);
   if (backup) log(`the config as it was is in ${path.basename(backup)}`);
@@ -133,6 +150,7 @@ function report(found, r, log, asked) {
     log(missing.length === 1 ? "add it with `npx ownshelf init --add-missing`"
       : `add them all with \`npx ownshelf init --add-missing\`, or only some with \`npx ownshelf init --collections ${missing[0].id}\``);
   }
+  if (!asked) for (const { id, as } of similar) log(`\n${id} isn't in it, but ${as} searches the same place. to have both: \`npx ownshelf init --collections ${id}\``);
   if (gaps.length && !asked) {
     log("\nthe starter config also has:");
     for (const g of gaps) log(`  ${g.label}: ${lacks(g)}`);

@@ -116,6 +116,11 @@ await main();
 
 async function main() {
 if (command === "init") {
+  // "--collections books, films" arrives as "books," and a stray "films"
+  const extra = positionals.slice(1);
+  if (extra.length) {
+    fail(`init doesn't know what to do with "${extra.join(" ")}". ${opts.collections === undefined ? "see `npx ownshelf --help`" : "list collections without spaces, like --collections books,films"}`);
+  }
   try {
     await setup(root, {
       templates: opts.templates ?? null,
