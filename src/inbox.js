@@ -298,19 +298,30 @@ function rekey(byKey, source, rec, key) {
   return entry;
 }
 
-/** A podcast's details, with what it lacks (a host, a feed) taken from the same show in another export. */
-function withDetails(rec, other) {
-  const out = { ...rec, extra: { ...other.extra, ...rec.extra } };
-  for (const k of ["creator", "url", "image"]) if (!filled(out[k]) && filled(other[k])) out[k] = other[k];
-  return out;
-}
-
-/** The same show, waiting from another source: one you follow in two apps is one row. */
+/**
+ * The entry for the same show from another source: one you follow in two apps
+ * is one row. When either side has no host (OPML never does), the title is all
+ * there is to go on, so it has to be the only entry with it, and not a skipped
+ * one: a show you follow mustn't vanish behind another that shares its name.
+ */
 function sameShow(byKey, rec, sourceId) {
   const title = norm(rec.title);
   if (rec.kind !== "podcasts" || !title) return undefined;
-  return [...byKey.values()].find(({ record: r }) => r.kind === "podcasts" && r.source !== (rec.source ?? sourceId)
-    && norm(r.title) === title && sameCreator({ creator: norm(r.creator) }, rec));
+  const named = [...byKey.values()].filter((e) => e.record.kind === "podcasts" && norm(e.record.title) === title);
+  const others = named.filter(({ record: r }) => r.source !== (rec.source ?? sourceId)
+    && !(r.extra?.feed && rec.extra?.feed && r.extra.feed !== rec.extra.feed));
+  const host = norm(rec.creator);
+  const sure = others.filter(({ record: r }) => host && norm(r.creator) && sameCreator({ creator: norm(r.creator) }, rec));
+  if (sure.length) return sure.find((e) => e.state === "new") ?? sure[0];
+  const [only] = others;
+  return named.length === 1 && only?.state === "new" && !(host && norm(only.record.creator)) ? only : undefined;
+}
+
+/** Score an entry's record; a show from several apps (`apps`) takes the best of what each makes of it. */
+function scoreEntry(source, rec) {
+  return (rec.apps ?? []).filter((id) => id !== source?.id)
+    .map((id) => scoreRecord(SOURCES.find((x) => x.id === id), rec))
+    .reduce((best, x) => (x.score > best.score ? x : best), scoreRecord(source, rec));
 }
 
 /**
@@ -341,15 +352,18 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
       }
       const twin = known ? undefined : sameShow(byKey, rec, source.id);
       if (twin) {
-        twin.record = withDetails(twin.record, rec);
+        // the row stays its first app's, and gains what the other knows: plays, dates, groups, a host
+        const from = twin.record.source;
+        const apps = [...new Set([...(twin.record.apps ?? [from]), rec.source ?? source.id])];
+        twin.record = { ...mergeRecords(rec, twin.record), apps };
+        Object.assign(twin, scoreEntry(SOURCES.find((x) => x.id === from), twin.record));
         if (twin.state === "skipped") counts.skippedBefore++;
         else counts.waiting++;
         continue;
       }
-      if (known && rec.kind === "podcasts") rec = withDetails(rec, known.record);
-      if (known && source.merge) rec = mergeRecords(known.record, rec);
+      if (known && (source.merge || known.record.apps)) rec = mergeRecords(known.record, rec);
       else if (known) rec = keepBoost(known.record, rec);
-      let { score, reasons } = scoreRecord(source, rec);
+      let { score, reasons } = scoreEntry(source, rec);
       const into = target ? { title: target.data[collection.titleField] } : undefined;
       if (into) reasons = [source.appendReason?.(rec) ?? "add to your notes"];
       if (known) {
@@ -397,7 +411,7 @@ export async function boostInbox({ config, collection, source, records, dryRun =
       matched++;
       e.record.signals = { ...e.record.signals, scrobbles: hit.signals.plays, scrobbleRank: hit.signals.rank, scrobbledOn: source.label.replace(/\s*\(.*\)$/, "") };
       if (!id && hit.extra?.musicbrainz_id) e.record.extra = { ...e.record.extra, musicbrainz_id: hit.extra.musicbrainz_id };
-      const { score, reasons } = scoreRecord(SOURCES.find((x) => x.id === e.record.source), e.record);
+      const { score, reasons } = scoreEntry(SOURCES.find((x) => x.id === e.record.source), e.record);
       if (score > e.score) raised++;
       Object.assign(e, { score, reasons });
     }

@@ -13,6 +13,8 @@ import { toValues } from "../src/import/index.js";
 import { search, searchCache } from "../src/catalogs/index.js";
 import { timing } from "../src/catalogs/musicbrainz.js";
 import { fillInbox, listInbox, setState } from "../src/inbox.js";
+import { SOURCES } from "../src/sources/index.js";
+import { csv } from "../src/sources/csv.js";
 import { envNotIgnored } from "../src/env.js";
 import { startServer } from "../src/server.js";
 import { markdown } from "../ui/markdown.js";
@@ -133,6 +135,73 @@ test("inbox: a podcast followed in two apps is one row, with both apps' details"
   // skipped once is skipped from the other app too
   await setState(config, collection, [mine.key], "skipped");
   assert.equal((await put("spotify", show("spotify", "Small Engines", "Garage Hours"))).skippedBefore, 1);
+});
+
+test("inbox: a show from two apps keeps both apps' plays, dates and best score, through later imports", async () => {
+  const root = await tmp();
+  const config = normalize(starter("jekyll"), root);
+  const collection = config.collections.find((c) => c.id === "podcasts");
+  const source = (id) => SOURCES.find((s) => s.id === id);
+  const put = (id, rec) => fillInbox({ config, collection, source: source(id), records: [{ kind: "podcasts", source: id, title: "Small Engines", creator: "", year: "", extra: {}, groups: [], ...rec }] });
+  const opml = { sourceId: "f", extra: { feed: "f" }, signals: { subscribed: false, plays: 0 }, groups: ["no longer subscribed"] };
+  const spotify = { sourceId: "show:x", creator: "Garage Hours", started: "2024-02-03", signals: { minutes: 720 }, groups: ["played, not followed"] };
+  await put("opml", opml);
+  assert.equal((await listInbox(config, collection))[0].score, 0.3);
+  const check = async () => {
+    const rows = await listInbox(config, collection);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].score, 0.9);
+    assert.deepEqual(rows[0].reasons, ["12 h played"]);
+    assert.equal(rows[0].record.started, "2024-02-03");
+    assert.equal(rows[0].record.source, "opml");
+    assert.deepEqual([...rows[0].record.groups].sort(), ["no longer subscribed", "played, not followed"]);
+  };
+  await put("spotify", spotify);
+  await check();
+  await put("opml", opml);
+  await check();
+  await put("spotify", spotify);
+  await check();
+});
+
+test("inbox: a show with no host isn't hidden by a skipped or doubtful one that shares its name", async () => {
+  const root = await tmp();
+  const config = normalize(starter("jekyll"), root);
+  const collection = config.collections.find((c) => c.id === "podcasts");
+  const put = (source, creator, feed) => fillInbox({ config, collection, source: { id: source }, records: [{ kind: "podcasts", source, sourceId: `${creator}${feed ?? ""}`, title: "Small Engines", creator, year: "", signals: {}, extra: feed ? { feed } : {}, groups: [] }] });
+  await put("spotify", "Garage Hours");
+  await setState(config, collection, ["spotify:Garage Hours"], "skipped");
+  assert.equal((await put("opml", "", "a")).added, 1);
+  // two by that name now: which one a third means can't be told
+  assert.equal((await put("other", "")).added, 1);
+  // and different feeds are different shows
+  const again = await tmp();
+  const config2 = normalize(starter("jekyll"), again);
+  const c2 = config2.collections.find((c) => c.id === "podcasts");
+  const feed = (source, f) => fillInbox({ config: config2, collection: c2, source: { id: source }, records: [{ kind: "podcasts", source, sourceId: f, title: "Same", creator: "", year: "", signals: {}, extra: { feed: f }, groups: [] }] });
+  await feed("opml", "a");
+  assert.equal((await feed("other", "b")).added, 1);
+});
+
+test("CSV ratings that could be on either scale are stored as written", () => {
+  const c = normalize({ collections: [{ id: "g", format: "json", file: "g.json", fields: [{ name: "title" }, { name: "rating", type: "rating", max: 10 }] }] }, "/tmp/x").collections[0];
+  const stored = (text) => csv.read(Buffer.from(text)).map((r) => toValues(c, r).values.rating);
+  assert.deepEqual(stored("title,rating\nA,3\nB,4\nC,5\n"), [3, 4, 5]);
+  assert.deepEqual(stored("title,rating\nA,3\nB,9\n"), [3, 9]);
+});
+
+test("site images are never served from above the site folder", async (t) => {
+  const top = await tmp();
+  const root = path.join(top, "assets");
+  await mkdir(path.join(root, "img"), { recursive: true });
+  await mkdir(path.join(top, "Pictures"));
+  await writeFile(path.join(top, "Pictures", "private.png"), "x");
+  await writeFile(path.join(root, "img", "a.png"), "x");
+  const config = normalize({ collections: [{ id: "b", dir: "b", images: { dir: "img", url: "/assets/img" }, fields: [{ name: "title" }, { name: "cover", type: "image" }] }] }, root);
+  const { url, cookie } = await admin(t, config);
+  const get = (p) => fetch(`${url}site/${p}`, { headers: { cookie } }).then((r) => r.status);
+  assert.equal(await get("Pictures/private.png"), 404);
+  assert.equal(await get("assets/img/a.png"), 200);
 });
 
 test("CLI: a library file that can't be read is one line, and a list-only film says why it's left out", async () => {

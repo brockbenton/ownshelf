@@ -74,6 +74,8 @@ export const csv = {
         isbn: col.isbn ? r[col.isbn].replace(/[="]/g, "") : "",
         pages: col.pages ? num(r[col.pages]) : undefined,
         rating: rating && rating / scale,
+        // nothing above 5 could be out of 5, or a 10-point list of low scores: kept as written
+        ...(rating && scale === 1 && { ratingAsWritten: true }),
         status,
         shelf: status,
         started: col.started ? isoDate(r[col.started]) : "",

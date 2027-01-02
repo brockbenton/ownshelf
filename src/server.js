@@ -361,7 +361,9 @@ function siteImagePlaces(config, parts) {
     const at = images.url.split("/").filter(Boolean);
     if (at.every((p, i) => p === parts[i])) places.push([images.dir, parts.slice(at.length)]);
     const tail = path.sep + at.join(path.sep);
-    if (at.length && images.dir.endsWith(tail)) places.push([images.dir.slice(0, -tail.length), parts]);
+    const base = images.dir.slice(0, -tail.length);
+    // never above the site, whose own folder can share a name with the address (~/assets, served at /assets/img)
+    if (at.length && images.dir.endsWith(tail) && base.startsWith(config.root + path.sep)) places.push([base, parts]);
   }
   return [...places, [config.root, parts]];
 }

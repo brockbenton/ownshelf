@@ -1658,7 +1658,9 @@ function inboxKey(ev) {
   const at = boxes.indexOf(document.activeElement);
   if (ev.key === "j" || ev.key === "k") {
     ev.preventDefault();
-    const next = boxes[Math.max(0, Math.min(boxes.length - 1, at < 0 ? 0 : at + (ev.key === "j" ? 1 : -1)))];
+    // from anywhere in a row (its achievements tick), not only its own box
+    const row = boxes.indexOf(document.activeElement.closest(".entry")?.querySelector('.entry-main input[type="checkbox"]'));
+    const next = boxes[Math.max(0, Math.min(boxes.length - 1, row < 0 ? 0 : row + (ev.key === "j" ? 1 : -1)))];
     next?.focus();
     next?.closest("li").scrollIntoView({ block: "nearest" });
     return true;
