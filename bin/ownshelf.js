@@ -10,7 +10,8 @@ import { createInterface } from "node:readline/promises";
 import { setup } from "../src/setup.js";
 import { pick } from "../src/catalogs/index.js";
 import { distance } from "../src/catalogs/spelling.js";
-import { runImport, ImportError } from "../src/import/index.js";
+import { runImport, ImportError, ONLY_LISTED } from "../src/import/index.js";
+import { Invalid, Conflict } from "../src/store.js";
 import { SOURCES } from "../src/sources/index.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 
@@ -187,7 +188,7 @@ if (command === "import") {
       if (x.notesAdded?.length) console.log(`  ${opts["dry-run"] ? "would add" : "added"} highlights to the notes of ${x.notesAdded.length} you have: ${x.notesAdded.join("; ")}`);
       const reasons = new Map();
       for (const s of x.skipped) reasons.set(s.why, (reasons.get(s.why) ?? 0) + 1);
-      for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why} isn't one of your options`);
+      for (const [why, n] of reasons) console.log(`  ${n} skipped: ${why === ONLY_LISTED ? `${why}, so it may not be one you've finished (import without --direct to choose)` : `${why} isn't one of your options`}`);
       if (x.missingCovers.length) console.log(`  no cover found for: ${x.missingCovers.join("; ")}`);
       if (opts["dry-run"]) for (const t of x.added) console.log(`    + ${t}`);
     }
@@ -195,7 +196,8 @@ if (command === "import") {
     if (!opts["dry-run"] && all.some((x) => x.added.length)) console.log("\nreview them with `npx ownshelf`, then commit.");
   } catch (e) {
     if (progress) process.stdout.write("\n");
-    if (!(e instanceof ImportError)) throw e;
+    // Invalid and Conflict: a library or inbox file that can't be read, which says which one
+    if (![ImportError, Invalid, Conflict].some((known) => e instanceof known)) throw e;
     console.error(`ownshelf: ${e.message}`);
     process.exit(1);
   }

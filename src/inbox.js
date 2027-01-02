@@ -20,7 +20,10 @@ const SUGGEST = 0.5;
 export const inboxFile = (config, collection) => path.join(config.root, OWNSHELF_DIR, "inbox", `${collection.id}.json`);
 
 const dash = (s) => String(s ?? "").toLowerCase().trim().replace(/\s+/g, "-");
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 export const entryKey = (rec, sourceId) => `${rec.source ?? sourceId}:${rec.sourceId ?? titleKey(rec.title, rec.year)}`;
 
 async function read(file) {
@@ -295,6 +298,21 @@ function rekey(byKey, source, rec, key) {
   return entry;
 }
 
+/** A podcast's details, with what it lacks (a host, a feed) taken from the same show in another export. */
+function withDetails(rec, other) {
+  const out = { ...rec, extra: { ...other.extra, ...rec.extra } };
+  for (const k of ["creator", "url", "image"]) if (!filled(out[k]) && filled(other[k])) out[k] = other[k];
+  return out;
+}
+
+/** The same show, waiting from another source: one you follow in two apps is one row. */
+function sameShow(byKey, rec, sourceId) {
+  const title = norm(rec.title);
+  if (rec.kind !== "podcasts" || !title) return undefined;
+  return [...byKey.values()].find(({ record: r }) => r.kind === "podcasts" && r.source !== (rec.source ?? sourceId)
+    && norm(r.title) === title && sameCreator({ creator: norm(r.creator) }, rec));
+}
+
 /**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
@@ -321,6 +339,14 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
         if (known?.state === "new") byKey.delete(key); // added by hand since
         continue;
       }
+      const twin = known ? undefined : sameShow(byKey, rec, source.id);
+      if (twin) {
+        twin.record = withDetails(twin.record, rec);
+        if (twin.state === "skipped") counts.skippedBefore++;
+        else counts.waiting++;
+        continue;
+      }
+      if (known && rec.kind === "podcasts") rec = withDetails(rec, known.record);
       if (known && source.merge) rec = mergeRecords(known.record, rec);
       else if (known) rec = keepBoost(known.record, rec);
       let { score, reasons } = scoreRecord(source, rec);
@@ -599,9 +625,10 @@ export async function warmCovers({ config, env = {}, collection, find = findCove
 export async function inboxCounts(config) {
   const out = {};
   for (const c of config.collections) {
+    const all = await read(inboxFile(config, c));
     // highlights shown on their book's row aren't rows of their own
-    const folded = foldedNotes(c, await read(inboxFile(config, c)));
-    const entries = (await read(inboxFile(config, c))).filter((e) => !folded.has(e.key));
+    const folded = foldedNotes(c, all);
+    const entries = all.filter((e) => !folded.has(e.key));
     out[c.id] = { new: entries.filter((e) => e.state === "new").length, skipped: entries.filter((e) => e.state === "skipped").length };
   }
   return out;

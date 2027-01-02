@@ -21,7 +21,7 @@
     {{ range . }}
     <li>
       <span class="os-poster" title="{{ .title }}{{ with .year }} ({{ . }}){{ end }}">
-        {{ with .poster }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+        {{ $title := .title }}{{ with .poster }}<img src="{{ . | relURL }}" alt="{{ $title }}" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
       {{ if eq .status "watching" }}<span class="os-date os-now">watching</span>
       {{ else }}{{ with .finished }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2006") }}</span>{{ end }}{{ end }}
@@ -59,7 +59,7 @@
     {{ range $items }}
     <li>
       <span class="os-poster" title="{{ .title }}{{ with .year }} ({{ . }}){{ end }}">
-        {{ with .poster }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+        {{ $title := .title }}{{ with .poster }}<img src="{{ . | relURL }}" alt="{{ $title }}" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
       {{ with .watched }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2") }}</span>{{ end }}
     </li>

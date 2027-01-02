@@ -45,7 +45,7 @@ export async function envNotIgnored(root) {
   }
   try {
     const ignore = await readFile(path.join(root, ".gitignore"), "utf8");
-    return !ignore.split(/\r?\n/).some((l) => /^\/?\.env\s*$/.test(l.trim()));
+    return !ignore.split(/\r?\n/).some((l) => /^\/?\.env\*?\s*$/.test(l.trim()));
   } catch {
     return true;
   }

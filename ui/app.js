@@ -1,4 +1,6 @@
 // ownshelf admin UI. No framework: state lives here, the DOM is rebuilt from it.
+import { imgSrc, markdown } from "./markdown.js";
+
 const TOKEN = document.querySelector('meta[name="ownshelf-token"]').content;
 const $ = (id) => document.getElementById(id);
 
@@ -120,12 +122,8 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-/** Site paths (/assets/...) are served by ownshelf under /site. */
-function imgSrc(value) {
-  if (!value) return "";
-  if (/^(https?:|data:)/.test(value)) return value;
-  return "/site/" + String(value).replace(/^\/+/, "");
-}
+/** A value as text: a list written by hand (two authors) reads "A, B". */
+const words = (v) => (Array.isArray(v) ? v.join(", ") : v);
 
 /** replaceChildren, skipping null/false (which the DOM would print as text) */
 function fill(el, ...children) {
@@ -159,23 +157,41 @@ function stampDate(iso) {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso ?? "") ? DATE.format(new Date(`${iso}T00:00:00Z`)) : "";
 }
 
-/** The card's stamp: its latest date ("since …" while it's only been started), and its rating. */
+const MONTH = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
+// statuses that mean it's still going; with no status at all (podcasts), a start is a "since" too
+const UNDERWAY = /reading|playing|watching|listening|progress|current/i;
+const statusOf = (c) => c.fields.find((f) => f.type === "select" && /status|shelf/i.test(f.name));
+
+/** "★★★★½" for 4.5 */
+const starText = (n) => "★".repeat(Math.floor(n)) + (n % 1 >= 0.5 ? "½" : "");
+
+/**
+ * The card's stamp: its latest date, and its rating. One that's only been
+ * started says so, by month, which leaves room for the stars: "since Jan
+ * 2026" while it's going, "from Jan 2026" once it's done with no end date.
+ */
 function stamp(data, c) {
+  const status = data[statusOf(c)?.name];
+  const begun = !status || UNDERWAY.test(status) ? "since " : "from ";
   let when = "";
+  let whole = "";
   let latest = "";
   for (const f of c.fields) {
     const date = String(data[f.name] ?? "");
     if (f.type !== "date" || !date || date <= latest) continue;
     latest = date;
     // one that isn't a whole date ("2026-11") shows as it's written
-    when = (/start|since/i.test(`${f.name} ${f.label}`) ? "since " : "") + (stampDate(latest) || latest);
+    const day = stampDate(latest) || latest;
+    const started = /start|since/i.test(`${f.name} ${f.label}`);
+    when = started ? begun + (stampDate(latest) ? MONTH.format(new Date(`${latest}T00:00:00Z`)) : latest) : day;
+    whole = started ? `started ${day}` : "";
   }
   const ratingField = c.fields.find((f) => f.type === "rating");
   const rating = ratingField ? Math.max(0, Math.min(ratingField.max ?? 5, Number(data[ratingField.name]) || 0)) : 0;
   if (!when && !rating) return null;
   return h("span", { class: "stamp" },
-    h("span", { class: "when" }, when),
-    rating ? h("span", { class: "rated", "aria-label": `${rating} of ${ratingField.max ?? 5}` }, "★".repeat(rating)) : null);
+    h("span", { class: "when", title: whole || null }, when),
+    rating ? h("span", { class: "rated", "aria-label": `${rating} of ${ratingField.max ?? 5}` }, starText(rating)) : null);
 }
 
 // ---------- collections + grid ----------
@@ -340,7 +356,7 @@ function renderGrid() {
   const q = $("filter").value.trim().toLowerCase();
   const match = matcher(q);
   const shown = sortItems(state.items.filter((it) =>
-    match(it.data[c.titleField], c.subtitleField && it.data[c.subtitleField])), c);
+    match(it.data[c.titleField], c.subtitleField && words(it.data[c.subtitleField]))), c);
   const empty = q
     ? h("li", { class: "empty" }, h("b", {}, "nothing matches"), `nothing in ${c.label.toLowerCase()} matches “${q}”`)
     : fresh().length
@@ -355,7 +371,7 @@ function renderGrid() {
       h("button", { class: "card", type: "button", onclick: () => openEditor(it) },
         art(imgSrc(c.imageField && it.data[c.imageField]), it.data[c.titleField]),
         h("span", { class: "t" }, it.data[c.titleField] ?? it.id),
-        c.subtitleField && it.data[c.subtitleField] ? h("span", { class: "s" }, it.data[c.subtitleField]) : null,
+        c.subtitleField && it.data[c.subtitleField] ? h("span", { class: "s" }, words(it.data[c.subtitleField])) : null,
         stamp(it.data, c),
       ))) : [empty]),
   );
@@ -456,10 +472,13 @@ function openEditor(item, result) {
     else if (f.default === "today") values[f.name] = today();
     else if (f.default !== undefined) values[f.name] = f.default;
   }
+  if (isNew) startDates(c, values, {});
   // a catalog cover is downloaded into the site when you save
   const fromImage = result && c.fields.find((f) => f.type === "image" && f.from);
   state.edit = {
     id: item?.id,
+    // what was loaded: a save sends only what's different, so edits made to the file meanwhile stay
+    loaded: { values: structuredClone(values), body: item?.body ?? "" },
     expect: item ? String(item.data[c.titleField] ?? "") : undefined,
     values,
     body: item?.body ?? "",
@@ -506,7 +525,7 @@ async function preferBetterCover(e) {
 
 function coverCandidates(e) {
   const c = state.collection;
-  const byFrom = (from) => e.values[c.fields.find((f) => f.from === from)?.name] ?? "";
+  const byFrom = (from) => words(e.values[c.fields.find((f) => f.from === from)?.name]) ?? "";
   const params = new URLSearchParams({
     title: e.values[c.titleField] ?? "",
     creator: byFrom("creator"),
@@ -569,6 +588,17 @@ async function openCoverPicker() {
   recount();
 }
 
+// shelves for what you haven't started; the server's list (src/sources/score.js)
+const WANTED = /^(backlog|to-?read|want-?to-?read|watchlist|to-?watch|wishlist|want-?to-?play|plan-?to-?play|unplayed)$/i;
+
+/** A new item's dates default to today, but one you only want to read hasn't been started. Ones you've set (`touched`) stay. */
+function startDates(c, values, touched) {
+  const wanted = WANTED.test(String(values[statusOf(c)?.name] ?? "").trim().replace(/\s+/g, "-"));
+  for (const f of c.fields) if (f.type === "date" && f.default === "today" && !touched[f.name] && [undefined, today()].includes(values[f.name])) {
+    values[f.name] = wanted ? undefined : today();
+  }
+}
+
 const singular = (label) => label.toLowerCase().replace(/s$/, "");
 const touch = () => { if (state.edit) state.edit.dirty = true; };
 
@@ -618,7 +648,16 @@ function renderImage() {
 function renderFields() {
   const c = state.collection;
   const e = state.edit;
-  const set = (name) => (v) => { e.values[name] = v; touch(); };
+  const touched = {};
+  const dates = {}; // each date field's way to show a new value
+  const set = (name) => (v) => {
+    e.values[name] = v;
+    touched[name] = true;
+    touch();
+    if (!e.isNew || name !== statusOf(c)?.name) return;
+    startDates(c, e.values, touched);
+    for (const [date, show] of Object.entries(dates)) show(e.values[date]);
+  };
   $("editor-fields").replaceChildren(...c.fields
     .filter((f) => f.type !== "image" && f.type !== "hidden")
     .map((f) => {
@@ -626,7 +665,7 @@ function renderFields() {
       const label = h("span", { class: "label" }, f.label);
       const cls = ["field", full && "full", f.name === c.titleField && "title"].filter(Boolean).join(" ");
       // stars and checklists are several controls, so a <label> would click the first one
-      return h(["checklist", "rating"].includes(f.type) ? "div" : "label", { class: cls }, label, input(f, e.values[f.name], set(f.name), label));
+      return h(["checklist", "rating"].includes(f.type) ? "div" : "label", { class: cls }, label, input(f, e.values[f.name], set(f.name), label, (show) => { dates[f.name] = show; }));
     }));
 }
 
@@ -637,7 +676,8 @@ function clearLink(label, onclear) {
   return (show) => { btn.hidden = !show; };
 }
 
-function input(f, value, set, label) {
+/** `onshow` (dates) is given a function that puts a new value in the field. */
+function input(f, value, set, label, onshow) {
   switch (f.type) {
     case "textarea": {
       const el = h("textarea", { rows: 3 });
@@ -654,7 +694,7 @@ function input(f, value, set, label) {
       return el;
     }
     case "rating": return stars(f.max ?? 5, Number(value) || 0, set, label);
-    case "checklist": return checklist(Array.isArray(value) ? value.map((x) => ({ ...x })) : [], set);
+    case "checklist": return checklist(Array.isArray(value) ? value.map((x) => (x && typeof x === "object" ? { ...x, name: String(x.name ?? "") } : { name: String(x ?? ""), done: false })) : [], set);
     case "url": {
       // a link the item came from, with a way to open it
       const el = h("input", { type: "url", spellcheck: "false" });
@@ -670,14 +710,18 @@ function input(f, value, set, label) {
       // a native date input is fiddly to empty, so its label gets a clear link
       const el = h("input", { type: "date" });
       el.value = value ?? "";
-      const show = clearLink(label, () => { el.value = ""; set(""); show(false); });
-      show(Boolean(el.value));
+      // a date input can't hold "2026-11", so that shows as it's written until it's cleared
+      const partial = value && !el.value ? h("span", { class: "date-as-written", title: "clear it to pick a full date" }, String(value)) : null;
+      el.hidden = Boolean(partial);
+      const show = clearLink(label, () => { partial?.remove(); el.hidden = false; el.value = ""; set(""); show(false); });
+      show(Boolean(el.value || partial));
       el.addEventListener("input", () => { set(el.value); show(Boolean(el.value)); });
-      return el;
+      onshow?.((v) => { el.value = v ?? ""; show(Boolean(el.value)); });
+      return partial ? h("span", { class: "date-field" }, partial, el) : el;
     }
     default: {
       const el = h("input", { type: f.type === "number" ? "number" : "text" });
-      el.value = value ?? "";
+      el.value = words(value) ?? "";
       el.addEventListener("input", () => set(el.value));
       return el;
     }
@@ -689,7 +733,7 @@ function stars(max, value, set, label) {
   const show = clearLink(label, () => { value = 0; set(""); draw(); });
   const draw = () => {
     fill(wrap, ...Array.from({ length: max }, (_, i) => h("button", {
-      type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i < value ? "on" : "", "aria-label": `${i + 1} of ${max}`,
+      type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i + 1 <= value ? "on" : i + 0.5 <= value ? "on half-star" : "", "aria-label": `${i + 1} of ${max}`,
       // drawn again, so the keyboard's place goes back on the star just pressed
       onclick: () => { value = i + 1; set(value); draw(); wrap.children[i].focus(); },
     }, "★")));
@@ -888,53 +932,24 @@ function renderNotes() {
   );
 }
 
-// ---------- markdown preview ----------
-// Enough markdown for reading notes. Everything is escaped first, and links
-// only keep web and mail addresses, so notes can't inject markup.
-
-const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-function inline(text) {
-  const codes = [];
-  const keep = (html) => `\u0000${codes.push(html) - 1}\u0000`;
-  let t = esc(text).replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`));
-  t = t
-    // the tag is set aside, so a _ or * in the address isn't read as emphasis; (…) in one is part of it
-    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\)/g, (_, words, href) => `${keep(`<a href="${href}" target="_blank" rel="noreferrer">`)}${words}</a>`)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>")
-    .replace(/(^|[^\w])_(?!\s)(.+?)_(?!\w)/g, "$1<em>$2</em>");
-  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
-}
-
-function markdown(src) {
-  const out = [];
-  const blocks = String(src ?? "").replace(/\r\n?/g, "\n").trim().split(/\n{2,}/);
-  for (let i = 0; i < blocks.length; i++) {
-    let block = blocks[i];
-    if (!block.trim()) continue;
-    if (block.startsWith("```")) {
-      // a fence can span blank lines, so gather blocks until it closes
-      while (!/\n```\s*$/.test(block) && i + 1 < blocks.length) block += "\n\n" + blocks[++i];
-      out.push(`<pre><code>${esc(block.replace(/^```[^\n]*\n?/, "").replace(/\n?```\s*$/, ""))}</code></pre>`);
-      continue;
-    }
-    const lines = block.split("\n");
-    const heading = /^(#{1,6})\s+(.*)$/.exec(block);
-    if (heading && lines.length === 1) {
-      const level = Math.min(heading[1].length + 2, 4);
-      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
-    } else if (lines.every((l) => /^\s*[-*+]\s+/.test(l))) {
-      out.push(`<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*[-*+]\s+/, ""))}</li>`).join("")}</ul>`);
-    } else if (lines.every((l) => /^\s*\d+[.)]\s+/.test(l))) {
-      out.push(`<ol>${lines.map((l) => `<li>${inline(l.replace(/^\s*\d+[.)]\s+/, ""))}</li>`).join("")}</ol>`);
-    } else if (lines.every((l) => /^>\s?/.test(l))) {
-      out.push(`<blockquote>${markdown(lines.map((l) => l.replace(/^>\s?/, "")).join("\n"))}</blockquote>`);
-    } else {
-      out.push(`<p>${lines.map(inline).join("<br>")}</p>`);
-    }
+/**
+ * What an edit changed, and what those fields held when it was opened
+ * (`base`), so the server can tell if the file has changed since.
+ */
+function changes(c, e) {
+  const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
+  const { loaded } = e;
+  const values = {};
+  const base = { values: {} };
+  for (const f of c.fields) {
+    const swapped = f.name === c.imageField && e.image; // the server fills in the new cover's address
+    if (!swapped && same(e.values[f.name], loaded.values[f.name])) continue;
+    if (!swapped) values[f.name] = e.values[f.name] ?? "";
+    base.values[f.name] = loaded.values[f.name] ?? null;
   }
-  return out.join("\n");
+  const out = { values, image: e.image, expect: e.expect, base };
+  if (c.body && e.body !== loaded.body) Object.assign(out, { body: e.body, base: { ...base, body: loaded.body } });
+  return out;
 }
 
 async function save(ev) {
@@ -946,8 +961,7 @@ async function save(ev) {
   e.saving = true;
   $("save").disabled = true;
   status(e.image ? "saving (fetching image)…" : "saving…");
-  const payload = { values: e.values, image: e.image, expect: e.expect };
-  if (c.body) payload.body = e.body;
+  const payload = e.isNew ? { values: e.values, image: e.image, ...(c.body && { body: e.body }) } : changes(c, e);
   try {
     if (e.isNew) await api("POST", `${c.id}/items`, payload);
     else await api("PUT", `${c.id}/items/${encodeURIComponent(e.id)}`, payload);
@@ -956,6 +970,8 @@ async function save(ev) {
     if (state.collection === c) await loadItems();
   } catch (err) {
     if (state.edit === e) status(err.message, true);
+    // the file may have changed since this page read it: opening the item again shows it as it is now
+    if (!e.isNew && state.collection === c) loadItems();
   } finally {
     e.saving = false;
     if (state.edit === e) $("save").disabled = false;
@@ -1200,7 +1216,7 @@ let rowObserver;
 const coverWanted = new Set();
 const coverBrokenKeys = new Set(); // rows whose export cover didn't load: the server looks past it
 let coverObserver = null;
-let coverWorkers = 0;
+let coverCrew = { for: null, workers: 0 }; // who's fetching, for which collection
 
 function wantCover(el, key) {
   coverObserver ??= new IntersectionObserver((seen) => {
@@ -1232,13 +1248,15 @@ function resetCovers() {
 }
 
 // two small requests at a time, so covers appear as they're found
-async function loadCovers() {
-  while (coverWorkers < 2 && coverWanted.size) coverWorker();
+function loadCovers() {
+  // another tab's requests still running don't hold this one's up
+  if (coverCrew.for !== state.collection) coverCrew = { for: state.collection, workers: 0 };
+  while (coverCrew.workers < 2 && coverWanted.size) coverWorker(coverCrew);
 }
 
-async function coverWorker() {
-  coverWorkers++;
-  const c = state.collection;
+async function coverWorker(crew) {
+  crew.workers++;
+  const c = crew.for;
   try {
     while (coverWanted.size && c === state.collection) {
       const keys = [...coverWanted].slice(0, 4);
@@ -1257,7 +1275,7 @@ async function coverWorker() {
   } catch {
     // no covers is fine; the blank tiles stay
   } finally {
-    coverWorkers--;
+    crew.workers--;
   }
 }
 
@@ -1636,7 +1654,7 @@ async function keepSelected() {
 
 /** j/k move between rows, x toggles, enter keeps. True when the key was ours. */
 function inboxKey(ev) {
-  const boxes = [...$("inbox-list").querySelectorAll('.entry input[type="checkbox"]:not(:disabled)')];
+  const boxes = [...$("inbox-list").querySelectorAll('.entry-main input[type="checkbox"]:not(:disabled)')];
   const at = boxes.indexOf(document.activeElement);
   if (ev.key === "j" || ev.key === "k") {
     ev.preventDefault();
@@ -1762,7 +1780,12 @@ function kindleHelp(link) {
       class: "kindle-bookmarklet", href: link, draggable: "true",
       title: "drag this to your bookmarks bar",
       // here it would only say it runs on read.amazon.com
-      onclick: (e) => { e.preventDefault(); importStatus("drag the Kindle link to your bookmarks bar, then click it on read.amazon.com"); },
+      onclick: (e) => {
+        e.preventDefault();
+        const how = "drag the Kindle link to your bookmarks bar, then click it on read.amazon.com";
+        if ($("import-dialog").open) importStatus(how);
+        else inboxMessage(how);
+      },
     }, "ownshelf: Kindle"),
     h("p", {},
       "Kindle has no export. Drag this link to your bookmarks bar, then click it on ",
@@ -1921,6 +1944,9 @@ function renderThemeButton() {
   const label = dark ? "switch to light mode" : "switch to dark mode";
   $("theme").setAttribute("aria-label", label);
   $("theme").title = label;
+  // the browser's own bar follows the button too, not only the system
+  const bar = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = bar;
 }
 
 /**
@@ -1966,6 +1992,8 @@ $("pick-file").addEventListener("change", (ev) => {
   ev.target.value = "";
 });
 $("pick-file").addEventListener("cancel", () => { pickInto = undefined; });
+// closed without picking: the file that was waiting for an answer is let go
+$("import-dialog").addEventListener("close", () => { pendingImport = null; });
 $("import-into").addEventListener("change", () => { if (pendingImport && $("import-into").value) sendImport({ ...pendingImport, into: $("import-into").value }); });
 for (const b of $("views").children) b.addEventListener("click", () => setView(b.dataset.view));
 $("select-all").addEventListener("click", () => selectShown(true));
