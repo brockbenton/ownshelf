@@ -10,7 +10,7 @@
   {{ $milestones := .milestones | default slice }}
   {{ $done := where $milestones "done" true }}
   <article class="os-game">
-    {{ with .cover }}<img class="os-game-cover" src="{{ . | relURL }}" alt="">{{ else }}<span class="os-game-cover os-blank"><span>{{ .title }}</span></span>{{ end }}
+    {{ $title := .title }}{{ with .cover }}<img class="os-game-cover" src="{{ . | relURL }}" alt="{{ $title }}">{{ else }}<span class="os-game-cover os-blank"><span>{{ .title }}</span></span>{{ end }}
     <div class="os-game-body">
       <h3>{{ .title }}</h3>
       {{ with .description }}<p class="os-game-text">{{ . }}</p>{{ end }}
@@ -36,7 +36,7 @@
     {{ range . }}
     <li>
       <span class="os-poster" title="{{ .title }}">
-        {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+        {{ $title := .title }}{{ with .cover }}<img src="{{ . | relURL }}" alt="{{ $title }}" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
       {{ with .finished }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2006") }}</span>{{ end }}
     </li>

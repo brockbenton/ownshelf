@@ -167,7 +167,7 @@ export const audible = {
   score(r) {
     const s = r.signals ?? {};
     const rules = [];
-    if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating * 2) / 2}★`]);
+    if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating)}★`]);
     if (r.status === "read") rules.push([0.9, "finished"]);
     else if (s.progress > 0.5) rules.push([0.6, `${Math.round(s.progress * 100)}% listened`]);
     else if (s.progress > 0) rules.push([0.4, `${Math.round(s.progress * 100)}% listened`]);

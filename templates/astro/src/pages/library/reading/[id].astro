@@ -27,10 +27,10 @@ const long = { month: "short", day: "numeric", year: "numeric" } as const;
           {d.shelf === "to-read" && <><dt>status</dt><dd>want to read</dd></>}
           {d.started && <><dt>started</dt><dd>{fmt(d.started, long)}</dd></>}
           {d.finished && <><dt>finished</dt><dd>{fmt(d.finished, long)}</dd></>}
-          {d.rating > 0 && <>
+          {Math.round(d.rating) > 0 && <>
             <dt>rating</dt>
-            <dd class="os-stars" aria-label={`${d.rating} out of 5`}>
-              {[1, 2, 3, 4, 5].map((i) => (i <= d.rating ? "★" : <span>★</span>))}
+            <dd class="os-stars" aria-label={`${Math.round(d.rating)} out of 5`}>
+              {[1, 2, 3, 4, 5].map((i) => (i <= Math.round(d.rating) ? "★" : <span>★</span>))}
             </dd>
           </>}
           {d.pages && <><dt>pages</dt><dd>{d.pages}</dd></>}

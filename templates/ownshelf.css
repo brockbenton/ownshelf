@@ -2,8 +2,8 @@
    own stylesheet, or edit this file. Everything is scoped to .os-* classes. */
 :root {
   --os-text: inherit;
-  --os-muted: color-mix(in srgb, currentColor 60%, transparent);
-  --os-faint: color-mix(in srgb, currentColor 40%, transparent);
+  --os-muted: color-mix(in srgb, currentColor 72%, transparent);
+  --os-faint: color-mix(in srgb, currentColor 62%, transparent);
   --os-rule: color-mix(in srgb, currentColor 14%, transparent);
   --os-accent: #1f4d3a;
   --os-soft: color-mix(in srgb, var(--os-accent) 12%, transparent);
@@ -27,7 +27,7 @@
 .os-room { margin-top: 40px; }
 .os-room > section + section { margin-top: 48px; }
 .os-room h2 { font: 500 13px var(--os-mono); color: var(--os-faint); margin: 0 0 14px; text-transform: lowercase; }
-.os-count { margin-left: 4px; opacity: .7; }
+.os-count { margin-left: 4px; }
 .os-empty { color: var(--os-muted); font: 14px var(--os-mono); }
 
 /* the reading timeline */

@@ -14,7 +14,7 @@
     {{ range . }}
     <li>
       <span class="os-poster" title="{{ .title }}{{ with .host }} · {{ . }}{{ end }}">
-        {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+        {{ $title := .title }}{{ with .cover }}<img src="{{ . | relURL }}" alt="{{ $title }}" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
       {{ with .started }}<span class="os-date">since {{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2006") }}</span>{{ end }}
     </li>
@@ -33,7 +33,7 @@
     {{ range $items }}
     <li>
       <span class="os-poster" title="{{ .title }}{{ with .artist }} · {{ . }}{{ end }}{{ with .year }} ({{ . }}){{ end }}">
-        {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
+        {{ $title := .title }}{{ with .cover }}<img src="{{ . | relURL }}" alt="{{ $title }}" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
       {{ with .listened }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2") }}</span>{{ end }}
     </li>

@@ -16,7 +16,7 @@ const isPodcast = (t) => t.Podcast === true || /^podcasts?$/i.test(t.Genre ?? ""
 const day = (s) => (String(s ?? "").match(/^\d{4}-\d{2}-\d{2}/) ?? [""])[0];
 const key = (...parts) => parts.map((p) => String(p ?? "").toLowerCase().normalize("NFKC").replace(/\s+/g, " ").trim()).join("|");
 // Apple rates 0–100 in steps of 20; computed ratings are Apple's guesses, not yours
-const stars = (n) => Math.round((n / 20) * 2) / 2;
+const stars = (n) => Math.round(n / 20);
 
 /** Albums and shows, in the library's order, with their tracks. */
 function group(tracks) {

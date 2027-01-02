@@ -74,6 +74,9 @@ export function blockedFor(collection, rec) {
   };
 }
 
+/** Why `--direct` leaves out a film that's only on one of your lists. */
+export const ONLY_LISTED = "only on a list";
+
 /**
  * Map a record onto a collection's fields. `override` holds field values
  * chosen by hand (in triage), which win (null leaves a field blank). Returns { values, body } or { skip }.
@@ -331,7 +334,7 @@ async function importInto({ config, env, source, collection, records, direct, dr
     // no status and nothing to say you've seen it (a film only on one of your
     // lists): the inbox leaves these unticked, so straight in is wrong
     const onlyListed = !rec.status && !rec.shelf && scoreRecord(source, rec).score < 0.5;
-    const mapped = onlyListed ? { skip: "only on a list" }
+    const mapped = onlyListed ? { skip: ONLY_LISTED }
       : blockedFor(collection, rec) ? { skip: `status "${rec.status || rec.shelf}"` } : toValues(collection, rec);
     if (mapped.skip) {
       result.skipped.push({ title: rec.title, why: mapped.skip });

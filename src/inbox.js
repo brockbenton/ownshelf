@@ -7,7 +7,7 @@
 // stay, so importing again never brings them back as new.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Store, Invalid, writeAtomic, serially } from "./store.js";
+import { Store, Invalid, wholeStars, writeAtomic, serially } from "./store.js";
 import { SOURCES, scoreRecord } from "./sources/index.js";
 import { isBacklog } from "./sources/score.js";
 import { titleKey } from "./sources/util.js";
@@ -20,7 +20,10 @@ const SUGGEST = 0.5;
 export const inboxFile = (config, collection) => path.join(config.root, OWNSHELF_DIR, "inbox", `${collection.id}.json`);
 
 const dash = (s) => String(s ?? "").toLowerCase().trim().replace(/\s+/g, "-");
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 export const entryKey = (rec, sourceId) => `${rec.source ?? sourceId}:${rec.sourceId ?? titleKey(rec.title, rec.year)}`;
 
 async function read(file) {
@@ -296,6 +299,32 @@ function rekey(byKey, source, rec, key) {
 }
 
 /**
+ * The entry for the same show from another source: one you follow in two apps
+ * is one row. When either side has no host (OPML never does), the title is all
+ * there is to go on, so it has to be the only entry with it, and not a skipped
+ * one: a show you follow mustn't vanish behind another that shares its name.
+ */
+function sameShow(byKey, rec, sourceId) {
+  const title = norm(rec.title);
+  if (rec.kind !== "podcasts" || !title) return undefined;
+  const named = [...byKey.values()].filter((e) => e.record.kind === "podcasts" && norm(e.record.title) === title);
+  const others = named.filter(({ record: r }) => r.source !== (rec.source ?? sourceId)
+    && !(r.extra?.feed && rec.extra?.feed && r.extra.feed !== rec.extra.feed));
+  const host = norm(rec.creator);
+  const sure = others.filter(({ record: r }) => host && norm(r.creator) && sameCreator({ creator: norm(r.creator) }, rec));
+  if (sure.length) return sure.find((e) => e.state === "new") ?? sure[0];
+  const [only] = others;
+  return named.length === 1 && only?.state === "new" && !(host && norm(only.record.creator)) ? only : undefined;
+}
+
+/** Score an entry's record; a show from several apps (`apps`) takes the best of what each makes of it. */
+function scoreEntry(source, rec) {
+  return (rec.apps ?? []).filter((id) => id !== source?.id)
+    .map((id) => scoreRecord(SOURCES.find((x) => x.id === id), rec))
+    .reduce((best, x) => (x.score > best.score ? x : best), scoreRecord(source, rec));
+}
+
+/**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
  * waiting (already in the inbox, refreshed).
@@ -307,6 +336,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
     const counts = { added: 0, suggested: 0, already: 0, skippedBefore: 0, waiting: 0 };
     for (let rec of records) {
       if (!rec.title) continue;
+      if (rec.rating) rec = { ...rec, rating: wholeStars(rec.rating) || undefined };
       const key = entryKey(rec, source.id);
       const known = byKey.get(key) ?? rekey(byKey, source, rec, key);
       // highlights for a book you have go into its notes, unless they're there already
@@ -321,9 +351,20 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
         if (known?.state === "new") byKey.delete(key); // added by hand since
         continue;
       }
-      if (known && source.merge) rec = mergeRecords(known.record, rec);
+      const twin = known ? undefined : sameShow(byKey, rec, source.id);
+      if (twin) {
+        // the row stays its first app's, and gains what the other knows: plays, dates, groups, a host
+        const from = twin.record.source;
+        const apps = [...new Set([...(twin.record.apps ?? [from]), rec.source ?? source.id])];
+        twin.record = { ...mergeRecords(rec, twin.record), apps };
+        Object.assign(twin, scoreEntry(SOURCES.find((x) => x.id === from), twin.record));
+        if (twin.state === "skipped") counts.skippedBefore++;
+        else counts.waiting++;
+        continue;
+      }
+      if (known && (source.merge || known.record.apps)) rec = mergeRecords(known.record, rec);
       else if (known) rec = keepBoost(known.record, rec);
-      let { score, reasons } = scoreRecord(source, rec);
+      let { score, reasons } = scoreEntry(source, rec);
       const into = target ? { title: target.data[collection.titleField] } : undefined;
       if (into) reasons = [source.appendReason?.(rec) ?? "add to your notes"];
       if (known) {
@@ -371,7 +412,7 @@ export async function boostInbox({ config, collection, source, records, dryRun =
       matched++;
       e.record.signals = { ...e.record.signals, scrobbles: hit.signals.plays, scrobbleRank: hit.signals.rank, scrobbledOn: source.label.replace(/\s*\(.*\)$/, "") };
       if (!id && hit.extra?.musicbrainz_id) e.record.extra = { ...e.record.extra, musicbrainz_id: hit.extra.musicbrainz_id };
-      const { score, reasons } = scoreRecord(SOURCES.find((x) => x.id === e.record.source), e.record);
+      const { score, reasons } = scoreEntry(SOURCES.find((x) => x.id === e.record.source), e.record);
       if (score > e.score) raised++;
       Object.assign(e, { score, reasons });
     }
@@ -599,9 +640,10 @@ export async function warmCovers({ config, env = {}, collection, find = findCove
 export async function inboxCounts(config) {
   const out = {};
   for (const c of config.collections) {
+    const all = await read(inboxFile(config, c));
     // highlights shown on their book's row aren't rows of their own
-    const folded = foldedNotes(c, await read(inboxFile(config, c)));
-    const entries = (await read(inboxFile(config, c))).filter((e) => !folded.has(e.key));
+    const folded = foldedNotes(c, all);
+    const entries = all.filter((e) => !folded.has(e.key));
     out[c.id] = { new: entries.filter((e) => e.state === "new").length, skipped: entries.filter((e) => e.state === "skipped").length };
   }
   return out;

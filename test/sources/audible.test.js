@@ -64,7 +64,7 @@ test("audible: a Libation export gives books with narrators, ratings and finishe
   assert.deepEqual(score(show), { score: 0.2, reasons: ["podcast"] });
 
   // rated but not finished: the rating carries it
-  assert.deepEqual(score(by["Paper Harbors"]), { score: 0.8, reasons: ["rated 3.5★"] });
+  assert.deepEqual(score(by["Paper Harbors"]), { score: 0.8, reasons: ["rated 4★"] });
 });
 
 test("audible: a Libation export from a German computer (semicolons, day-first dates, decimal commas)", async () => {

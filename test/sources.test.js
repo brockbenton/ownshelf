@@ -65,7 +65,7 @@ test("sources: goodreads scores", async () => {
 
 test("sources: letterboxd scores", async () => {
   const { source, records } = await readFileSource(buf("Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\nx,Night Ferry,2011,u,3.5,,So good,,2026-01-01\nx,Low Tide,2015,u,,,,,2026-01-02\n"));
-  assert.deepEqual(scoreRecord(source, records[0]), { score: 0.95, reasons: ["reviewed", "rated 3.5★", "watched"] });
+  assert.deepEqual(scoreRecord(source, records[0]), { score: 0.95, reasons: ["reviewed", "rated 4★", "watched"] });
   assert.deepEqual(scoreRecord(source, records[1]), { score: 0.7, reasons: ["watched"] });
 });
 

@@ -18,9 +18,10 @@ layout: default
         {% if page.shelf == "currently-reading" %}<dt>status</dt><dd>reading now</dd>{% elsif page.shelf == "to-read" %}<dt>status</dt><dd>want to read</dd>{% endif %}
         {% if page.started %}<dt>started</dt><dd>{% include ownshelf/date.html date=page.started format="%b %-d, %Y" %}</dd>{% endif %}
         {% if page.finished %}<dt>finished</dt><dd>{% include ownshelf/date.html date=page.finished format="%b %-d, %Y" %}</dd>{% endif %}
-        {% if page.rating and page.rating > 0 %}
+        {% assign stars = page.rating | round %}
+        {% if stars > 0 %}
         <dt>rating</dt>
-        <dd class="os-stars" aria-label="{{ page.rating | escape }} out of 5">{% for i in (1..5) %}{% if i <= page.rating %}★{% else %}<span>★</span>{% endif %}{% endfor %}</dd>
+        <dd class="os-stars" aria-label="{{ stars }} out of 5">{% for i in (1..5) %}{% if i <= stars %}★{% else %}<span>★</span>{% endif %}{% endfor %}</dd>
         {% endif %}
         {% if page.pages %}<dt>pages</dt><dd>{{ page.pages | escape }}</dd>{% endif %}
       </dl>

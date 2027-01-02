@@ -118,6 +118,9 @@ export function editMarkdown(text, data, body) {
 
 // ---------- values ----------
 
+/** A rating as it's kept and shown: whole stars out of 5, halves rounded up (3.4 is 3, 3.5 is 4). */
+export const wholeStars = (n) => Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+
 /** Turn form values into what gets stored, by field type. Empty means "remove". */
 export function clean(field, value) {
   if (value === undefined || value === null) return undefined;
@@ -128,11 +131,13 @@ export function clean(field, value) {
       if (value === "") return undefined;
       const n = Number(value);
       if (!Number.isFinite(n)) return undefined;
-      return field.type === "rating" ? Math.max(0, Math.min(field.max ?? 5, Math.round(n))) || undefined : n;
+      return field.type === "rating" ? wholeStars(n) || undefined : n;
     }
     case "checklist":
       if (!Array.isArray(value)) return undefined;
       return value
+        // written by hand as plain text ("- Beat the boss"): a name, not done yet
+        .map((x) => (typeof x === "string" || typeof x === "number" ? { name: x } : x))
         .filter((x) => x && String(x.name ?? "").trim())
         // keys added by hand (a date, a note) stay with their item
         .map((x) => ({ ...x, name: String(x.name).trim(), done: Boolean(x.done) }));
@@ -164,6 +169,22 @@ export function merge(collection, existing, values) {
     else out[field.name] = v;
   }
   return out;
+}
+
+// a form can't tell an empty field from a missing one
+const blankless = (v) => (v === "" || v === null ? undefined : v);
+
+/**
+ * Refuse a save over something that changed in the file since the editor
+ * opened it. `base` is what the editor loaded, { values, body }, for just what
+ * it's changing; the rest is never sent, so the file's own edits stay.
+ */
+function unchangedSince(base, now, values, body) {
+  if (!base) return;
+  const moved = (was, is, next) => !isDeepStrictEqual(blankless(is), blankless(was)) && !isDeepStrictEqual(blankless(is), blankless(next));
+  const clash = Object.keys(base.values ?? {}).filter((k) => moved(base.values[k], now.data[k], values[k]));
+  if (body !== undefined && base.body !== undefined && moved(base.body, now.body, body)) clash.push("notes");
+  if (clash.length) throw new Conflict(`${clash.join(" and ")} changed in the file since you opened this. copy what you wrote, then close this and open it again`);
 }
 
 export async function writeAtomic(file, text) {
@@ -215,8 +236,9 @@ export class Store {
     return serially(this.#key, () => this.#create(values, body));
   }
 
-  update(id, values, body, expect) {
-    return serially(this.#key, () => this.#update(id, values, body, expect));
+  /** `base`: what the editor loaded for the fields it's changing, to catch edits made to the file since. */
+  update(id, values, body, expect, base) {
+    return serially(this.#key, () => this.#update(id, values, body, expect, base));
   }
 
   remove(id, expect) {
@@ -227,9 +249,9 @@ export class Store {
    * Throws what create (no `id`) or update would, without writing anything:
    * for checking a save before downloading the cover that goes with it.
    */
-  async check(values, id, expect) {
+  async check(values, id, expect, body, base) {
     if (id === undefined) this.#required(merge(this.c, {}, values));
-    else await this.#merged(id, values, expect);
+    else await this.#merged(id, values, expect, body, base);
   }
 
   #required(data) {
@@ -262,22 +284,24 @@ export class Store {
    * position, so if the file changed underneath us we refuse rather than
    * overwrite the wrong item.
    */
-  async #merged(id, values, expect) {
+  async #merged(id, values, expect, notes, base) {
     if (this.c.format === "markdown") {
       const file = this.#mdPath(id);
       const text = await this.#read(file, id);
       const name = path.basename(file);
       if (/^\uFEFF?(\+\+\+|\{)/.test(text)) throw new Invalid(`${path.basename(this.c.dir)}/${name} has TOML or JSON front matter, and ownshelf edits YAML (between --- lines)`);
       const current = this.#parse(name, text);
+      unchangedSince(base, current, values, notes);
       return { file, text, body: current.body, data: this.#required(merge(this.c, current.data, values)) };
     }
     const items = await this.#readJson();
     const i = this.#index(items, id, expect);
+    unchangedSince(base, this.#jsonItem(i, items[i]), values, notes);
     return { items, i, data: this.#required(merge(this.c, items[i], values)) };
   }
 
-  async #update(id, values, body, expect) {
-    const now = await this.#merged(id, values, expect);
+  async #update(id, values, body, expect, base) {
+    const now = await this.#merged(id, values, expect, body, base);
     if (this.c.format === "markdown") {
       const notes = body ?? now.body;
       await writeAtomic(now.file, editMarkdown(now.text, now.data, notes));

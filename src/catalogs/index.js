@@ -29,6 +29,7 @@ export function pick(name, env) {
 // again (or reopening the add dialog) answers at once, and MusicBrainz isn't
 // asked again. Empty answers aren't kept: a search typed past comes back
 // empty on purpose, and a catalog may just have been slow.
+let newest = 0; // counts searches, so one typed past isn't taken further
 const recent = new Map(); // key -> { at, value }
 export const searchCache = { ttl: 15 * 60_000, max: 300, clear: () => recent.clear() };
 
@@ -53,13 +54,14 @@ export async function search(name, query, env, options = {}) {
   // a pasted link keeps its case: YouTube ids are case-sensitive
   const typed = chosen.catalog.accepts ? q : q.toLowerCase().replace(/\s+/g, " ");
   const key = `${chosen.name}\n${options.language ?? ""}\n${typed}`;
+  const mine = ++newest;
   const hit = recent.get(key);
   if (hit && Date.now() - hit.at < searchCache.ttl) return remember(key, hit.value);
-  const found = await searchCatalog(chosen, q, env, options);
+  const found = await searchCatalog(chosen, q, env, options, () => mine !== newest);
   return found.results.length ? remember(key, found) : found;
 }
 
-async function searchCatalog(chosen, q, env, options) {
+async function searchCatalog(chosen, q, env, options, stale) {
   let results;
   try {
     results = await chosen.catalog.search(q, env, options);
@@ -68,10 +70,13 @@ async function searchCatalog(chosen, q, env, options) {
   }
   if (results.length || chosen.catalog.accepts) return { source: chosen.name, results };
 
+  // Someone still typing isn't misspelling, and a retry now would take the
+  // newer search's turn.
+  if (stale()) return { source: chosen.name, results: [] };
   // Nothing found: maybe it's misspelled. Try the likely spelling once.
   try {
     const corrected = await suggest(q);
-    if (corrected) {
+    if (corrected && !stale()) {
       const retry = await chosen.catalog.search(corrected, env, options);
       if (retry.length) return { source: chosen.name, results: retry, corrected };
     }

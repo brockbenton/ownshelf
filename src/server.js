@@ -133,10 +133,10 @@ export async function startServer({ config, env, port, host = "127.0.0.1", warm 
       return send(res, 201, made);
     }
     if (req.method === "PUT" && id) {
-      const { values, body, image, expect } = itemPayload(await readJson(req));
-      await store.check(values, id, expect);
-      await attachImage(collection, values, image);
-      const saved = await store.update(id, values, body, expect);
+      const { values, body, image, expect, base } = itemPayload(await readJson(req));
+      await store.check(values, id, expect, body, base);
+      await attachImage(collection, values, image, expect);
+      const saved = await store.update(id, values, body, expect, base);
       published(`Update ${saved.data[collection.titleField]} in ${collection.label.toLowerCase()}`);
       return send(res, 200, saved);
     }
@@ -202,7 +202,7 @@ const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x)
 /** Check the shape of an item save before anything touches the disk. */
 function itemPayload(json) {
   if (!isObject(json)) throw new HttpError(400, "expected a JSON object");
-  const { values = {}, body, image, expect } = json;
+  const { values = {}, body, image, expect, base } = json;
   if (!isObject(values)) throw new HttpError(400, "values must be an object");
   if (body !== undefined && body !== null && typeof body !== "string") throw new HttpError(400, "body must be text");
   if (image !== undefined && image !== null && !(isObject(image) && typeof image.source === "string")) {
@@ -210,7 +210,10 @@ function itemPayload(json) {
   }
   if (image?.suffix !== undefined && typeof image.suffix !== "string") throw new HttpError(400, "image.suffix must be text");
   if (expect !== undefined && expect !== null && typeof expect !== "string") throw new HttpError(400, "expect must be text");
-  return { values, body: body ?? undefined, image: image ?? null, expect: expect ?? undefined };
+  if (base !== undefined && base !== null && !(isObject(base) && isObject(base.values ?? {}) && ["undefined", "string"].includes(typeof base.body))) {
+    throw new HttpError(400, "base must be { values, body }");
+  }
+  return { values, body: body ?? undefined, image: image ?? null, expect: expect ?? undefined, base: base ?? undefined };
 }
 
 /** { keys: [...], overrides?: { [key]: { field: value } }, covers?: false } */
@@ -255,10 +258,10 @@ function readCookie(req, name) {
   return null;
 }
 
-/** If the form picked a new cover, download/save it and point the field at it. */
-async function attachImage(collection, values, image) {
+/** If the form picked a new cover, download/save it and point the field at it. `title`: the item's, when it isn't changing. */
+async function attachImage(collection, values, image, title) {
   if (!image?.source || !collection.imageField) return;
-  const name = [values[collection.titleField], image.suffix].filter(Boolean).join(" ");
+  const name = [values[collection.titleField] ?? title, image.suffix].filter(Boolean).join(" ");
   values[collection.imageField] = await saveImage(collection, image.source, name || "image");
 }
 
@@ -346,11 +349,37 @@ async function sendFile(res, base, parts) {
   res.end(data);
 }
 
+/**
+ * Where a site image's address could be on disk: a collection's `images.url`
+ * is its `images.dir`, and what a generator serves from a folder of its own
+ * (Hugo's static/, Astro's public/) is under that. Then the site folder itself.
+ */
+function siteImagePlaces(config, parts) {
+  const places = [];
+  for (const { images } of config.collections) {
+    if (!images || /^(https?:)?\/\//.test(images.url)) continue;
+    const at = images.url.split("/").filter(Boolean);
+    if (at.every((p, i) => p === parts[i])) places.push([images.dir, parts.slice(at.length)]);
+    const tail = path.sep + at.join(path.sep);
+    const base = images.dir.slice(0, -tail.length);
+    // never above the site, whose own folder can share a name with the address (~/assets, served at /assets/img)
+    if (at.length && images.dir.endsWith(tail) && base.startsWith(config.root + path.sep)) places.push([base, parts]);
+  }
+  return [...places, [config.root, parts]];
+}
+
 /** Serve the site's own images (covers, posters) so the UI can preview them. */
-function sendSiteImage(res, config, parts) {
+async function sendSiteImage(res, config, parts) {
   const ext = path.extname(parts.at(-1) ?? "").toLowerCase();
   if (!MIME[ext]?.startsWith("image/")) throw new HttpError(404, "not found");
   // an SVG opened on its own can't run scripts here
   res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'");
-  return sendFile(res, config.root, parts);
+  for (const [base, rest] of siteImagePlaces(config, parts)) {
+    try {
+      return await sendFile(res, base, rest);
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e; // not there: try the next
+    }
+  }
+  throw new HttpError(404, "not found");
 }

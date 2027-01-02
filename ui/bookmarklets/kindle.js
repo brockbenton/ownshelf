@@ -26,7 +26,7 @@
     return Promise.resolve(null);
   }
 
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
   const wait = (ms) => new Promise((done) => win.setTimeout(done, ms));
 
   const box = document.createElement("div");
