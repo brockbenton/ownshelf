@@ -32,8 +32,7 @@ export function git(cwd, args) {
       cwd,
       detached: true,
       timeout: GIT_TIMEOUT,
-      // literal pathspecs: a file named "[draft].md" is that file, not a pattern that matches others
-      env: { ...process.env, GIT_LITERAL_PATHSPECS: "1", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never" },
+      env: { ...process.env,GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never" },
       maxBuffer: 10 * 1024 * 1024,
     }, (err, stdout, stderr) => {
       if (err) {
@@ -46,6 +45,10 @@ export function git(cwd, args) {
     });
   });
 }
+
+// A file named "[draft].md" is that file, not a pattern that matches others. Said per path, not with
+// GIT_LITERAL_PATHSPECS: the site's own git hooks would get that too, and their "*.md" would match nothing.
+const literal = (paths) => paths.map((p) => `:(literal)${p}`);
 
 /**
  * Returns { note(message), flush(), resume(), status(), enabled }. `note` is
@@ -164,7 +167,7 @@ export function createPublisher(config, { delay = DELAY, run = git, log = consol
 
   /** Those of `paths` git sees as changed, relative to the site: git names them from the top of the repository, which can be a folder above. */
   async function changedOf(paths) {
-    const out = await run(root, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ...paths]);
+    const out = await run(root, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ...literal(paths)]);
     const prefix = (await run(root, ["rev-parse", "--show-prefix"])).trim();
     return parseStatus(out).map((p) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p));
   }
@@ -173,8 +176,8 @@ export function createPublisher(config, { delay = DELAY, run = git, log = consol
     // which of them git sees as changed (ignored files don't show)
     const changed = await changedOf(taken);
     if (changed.length) {
-      await run(root, ["add", "-A", "--", ...changed]);
-      await run(root, ["commit", "-q", "-m", commitMessage(takenNotes, changed), "--", ...changed]);
+      await run(root, ["add", "-A", "--", ...literal(changed)]);
+      await run(root, ["commit", "-q", "-m", commitMessage(takenNotes, changed), "--", ...literal(changed)]);
     }
     // committed (or nothing to commit): these are done
     for (const f of taken) if (!committing.has(f)) files.delete(f);

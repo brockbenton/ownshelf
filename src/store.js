@@ -76,14 +76,34 @@ function joined(head, body) {
   return `---\n${head}---\n${notes ? "\n" + notes + "\n" : ""}`;
 }
 
+/** Before the values of `keys` change: an alias elsewhere ("*a") to something in them ("&a") gets its own copy. */
+function freeAliases(doc, keys) {
+  const going = new Set();
+  for (const key of keys) {
+    const node = doc.get(key, true);
+    if (YAML.isNode(node)) YAML.visit(node, { Node(_, n) { going.add(n); } });
+  }
+  YAML.visit(doc, {
+    Alias(_, alias) {
+      const source = alias.resolve(doc);
+      if (!going.has(source)) return;
+      const copy = doc.createNode(source.toJS(doc));
+      copy.comment = alias.comment;
+      return copy;
+    },
+  });
+}
+
 /** A file's text with its front matter changed to `data`. Only the keys that differ are touched, so comments stay. */
 export function editMarkdown(text, data, body) {
   const doc = frontMatter(text.match(FRONT_MATTER)?.[1]);
   const before = doc.toJS();
   if (!isMap(before)) return stringifyMarkdown(data, body);
+  const stays = (key) => Object.hasOwn(before, key) && Object.hasOwn(data, key) && isDeepStrictEqual(before[key], data[key]);
+  freeAliases(doc, Object.keys(before).filter((key) => !stays(key)));
   for (const key of Object.keys(before)) if (!Object.hasOwn(data, key)) doc.delete(key);
   for (const [key, value] of Object.entries(data)) {
-    if (Object.hasOwn(before, key) && isDeepStrictEqual(before[key], value)) continue;
+    if (stays(key)) continue;
     const node = doc.createNode(value);
     node.comment = doc.get(key, true)?.comment;
     doc.set(key, node);

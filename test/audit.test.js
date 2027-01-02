@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { normalize, ConfigError } from "../src/config.js";
 import { Store, Invalid, slugify, freeName, clean, parseMarkdown } from "../src/store.js";
-import { libraryIndex } from "../src/import/index.js";
+import { libraryIndex, runImport } from "../src/import/index.js";
 import { parseCsv } from "../src/import/csv.js";
 import { htmlToMarkdown } from "../src/import/html.js";
 import { csv } from "../src/sources/csv.js";
 import { isoDate, norm } from "../src/sources/util.js";
 import { loadEnv, tidy } from "../src/env.js";
 import { saveImage } from "../src/images.js";
-import { fillInbox, keep, listInbox } from "../src/inbox.js";
+import { fillInbox, inboxFile, keep, listInbox, setState } from "../src/inbox.js";
 import { createPublisher, git } from "../src/publish.js";
 import { startServer } from "../src/server.js";
 
@@ -226,14 +226,89 @@ test("inbox: the same row kept twice at once is added once", async () => {
   assert.deepEqual(await readdir(path.join(root, "_books")), ["dune.md"]);
 });
 
-test("CSV: two authors' books with one title both come in, under ids that don't change", () => {
-  const ids = (text) => csv.read(Buffer.from(text)).map((r) => r.sourceId);
-  const text = "title,author\nCollected Poems,Larkin\nCollected Poems,Plath\nCollected Poems,Larkin";
-  const [a, b, again] = ids(text);
-  assert.notEqual(a, b);
-  assert.equal(a, again);
-  assert.equal(a, "collected poems"); // as it was before, so books skipped then stay skipped
-  assert.deepEqual(ids(text), [a, b, again]);
+test("front matter: a save that changes or clears an anchored value keeps what its aliases said", async () => {
+  const text = "---\ntitle: A\nauthor: &a Jane Doe\nrating: &r 3\ntranslator: *a # the same\nmine: [*r]\nx: &x 1\ny: *x\n---\n";
+  for (const values of [{ author: "Ann", rating: 5 }, { author: "", rating: "" }]) {
+    const { root, books } = await site();
+    const file = path.join(root, "_books/x.md");
+    await writeFile(file, text);
+    await books.update("x", values);
+    const { data } = await books.get("x");
+    assert.equal(data.author, values.author || undefined);
+    assert.deepEqual([data.translator, data.mine, data.y], ["Jane Doe", [3], 1]);
+    const after = await readFile(file, "utf8");
+    assert.match(after, /# the same\n/);
+    assert.match(after, /\ny: \*x\n/); // one whose anchor stays is left alone
+  }
+});
+
+const poems = (...authors) => Buffer.from("title,author\n" + authors.map((a) => `Collected Poems,${a}\n`).join(""));
+
+test("CSV: two authors' books with one title are both kept from the inbox", async () => {
+  const authors = ["Philip Larkin", "Philip Levine", "Sylvia Plath"];
+  const { config, c, books } = await site();
+  const fill = (...who) => fillInbox({ config, collection: c, source: csv, records: csv.read(poems(...who)) });
+  await fill(...authors);
+  const keys = (await listInbox(config, c)).map((e) => e.key);
+  assert.equal(keys.length, 3);
+  assert.deepEqual((await keep({ config, collection: c, keys, covers: false })).map((r) => r.ok), [true, true, true]);
+  assert.deepEqual((await books.list()).map((b) => b.data.author).sort(), authors);
+  assert.equal((await fill(...authors)).already, 3);
+  assert.equal((await fill("Anne Sexton")).added, 1); // with the others in the library
+});
+
+test("CSV: two authors' books with one title both go straight in with --direct, once", async () => {
+  const { config } = await site();
+  const text = "title,author,status\nCollected Poems,Larkin,read\nCollected Poems,Plath,read\n";
+  const run = () => runImport({ config, buf: Buffer.from(text), name: "x.csv", into: "books", direct: true, covers: false });
+  assert.equal((await run()).added.length, 2);
+  const again = await run();
+  assert.deepEqual([again.added.length, again.duplicates.length], [0, 2]);
+});
+
+test("library: one author spelled two ways is still the same book on import", async () => {
+  const { c, books } = await site();
+  await books.create({ title: "The Idiot", author: "Fyodor Dostoyevsky" });
+  const index = await libraryIndex(c);
+  assert.ok(index.has({ title: "The Idiot", creator: "Fyodor Dostoevsky" }));
+  assert.ok(!index.has({ title: "The Idiot", creator: "Elif Batuman" }));
+});
+
+test("CSV: rows in another order, or fewer of them, find the same inbox entries", async () => {
+  const { config, c } = await site();
+  const fill = (...who) => fillInbox({ config, collection: c, source: csv, records: csv.read(poems(...who)) });
+  await fill("Larkin", "Plath");
+  const larkin = (await listInbox(config, c)).find((e) => e.record.creator === "Larkin");
+  await setState(config, c, [larkin.key], "skipped");
+  for (const order of [["Plath", "Larkin"], ["Plath"]]) {
+    assert.equal((await fill(...order)).added, 0);
+    assert.deepEqual((await listInbox(config, c)).map((e) => [e.record.creator, e.state]), [["Plath", "new"], ["Larkin", "skipped"]]);
+  }
+});
+
+test("CSV: a book skipped in 0.4.0, when its key had no author, stays skipped", async () => {
+  const { config, c } = await site();
+  const records = csv.read(poems("Plath", "Larkin"));
+  const file = inboxFile(config, c);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify([{ key: "csv:collected poems", record: records[1], score: 0.5, reasons: [], state: "skipped", added: "2026-01-01" }]));
+  const counts = await fillInbox({ config, collection: c, source: csv, records });
+  assert.deepEqual([counts.added, counts.skippedBefore], [1, 1]);
+  assert.deepEqual((await listInbox(config, c)).map((e) => [e.record.creator, e.state]), [["Plath", "new"], ["Larkin", "skipped"]]);
+});
+
+test("publish: the site's own git hooks can still use patterns", { skip: process.platform === "win32" }, async () => {
+  const { root, config, books } = await site();
+  await git(root, ["init", "-q"]);
+  for (const [k, v] of [["user.name", "Test"], ["user.email", "test@example.com"], ["commit.gpgsign", "false"], ["core.hooksPath", "hooks"]]) await git(root, ["config", k, v]);
+  await mkdir(path.join(root, "hooks"));
+  await writeFile(path.join(root, "hooks/pre-commit"), "#!/bin/sh\ngit diff --cached --name-only -- '*.md' > seen.txt\n", { mode: 0o755 });
+  const p = createPublisher(config, { delay: 60_000, log: { warn() {} } });
+  await books.create({ title: "Dune" });
+  p.note("Add Dune to books");
+  const s = await p.flush();
+  assert.equal(s.state, "published", s.message);
+  assert.equal((await readFile(path.join(root, "seen.txt"), "utf8")).trim(), "_books/dune.md");
 });
 
 test("publish: a file name with brackets commits that file, not others it would match", async () => {

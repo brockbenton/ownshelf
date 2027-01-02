@@ -54,14 +54,8 @@ export const csv = {
     const ratings = col.rating ? rows.map((r) => Number(r[col.rating])).filter(Number.isFinite) : [];
     const scale = Math.max(0, ...ratings) > 5 ? (Math.max(...ratings) > 10 ? 20 : 2) : 1; // 10- or 100-point scales → 5
 
-    // two books can share a title: a second author's gets its own id, so it isn't taken for the first
-    const ids = new Map(); // title key -> the creator it stands for
-    const idFor = (title, year, creator) => {
-      const key = titleKey(title, year);
-      const who = creator.trim().toLowerCase();
-      if (!ids.has(key)) ids.set(key, who);
-      return ids.get(key) === who || !who ? key : `${key} | ${who}`;
-    };
+    // two books can share a title, so the author is part of the id, whatever order the rows are in
+    const idFor = (title, year, creator) => [titleKey(title, year), creator.trim().toLowerCase()].filter(Boolean).join(" | ");
 
     return rows.map((r) => {
       const raw = col.status ? r[col.status] : "";
@@ -93,6 +87,9 @@ export const csv = {
       };
     });
   },
+
+  // the id up to 0.4.0, without the author: rows waiting or skipped under it are still found
+  oldId: (r) => titleKey(r.title, r.year),
 
   score: (r) => scoreMedia(r, { backlog: "not started yet" }),
 };
