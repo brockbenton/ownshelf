@@ -21,7 +21,7 @@ export async function loadConfig(root) {
   try {
     raw = await readFile(file, "utf8");
   } catch {
-    throw new ConfigError(`No ${CONFIG_FILE} in ${root}. Run \`ownshelf init\` to create one.`);
+    throw new ConfigError(`No ${CONFIG_FILE} in ${root}. Run \`npx ownshelf init\` to create one.`);
   }
   let config;
   try {

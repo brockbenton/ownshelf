@@ -3,7 +3,9 @@
 import { readFile, writeFile, appendFile, readdir, mkdir, copyFile, access } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIG_FILE } from "./config.js";
+import { CONFIG_FILE, ConfigError, normalize } from "./config.js";
+import { writeAtomic } from "./store.js";
+import { compare, beside, tidyPath, addCollections, fillGap } from "./upgrade.js";
 
 const TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "templates");
 
@@ -259,14 +261,75 @@ async function eleventyInput(root) {
 }
 
 /**
- * generator: which folders to use ("jekyll", "hugo", "astro", "eleventy");
- * templates: copy that generator's library pages too.
- * Returns { config: {created, file}, input, templates: {added, skipped} | null,
- *           siteConfig: "patched" | "present" | "manual" | null }
+ * What's in the site folder: its generator and the file that gave it away, and
+ * how its config compares with the starter one (see compare in upgrade.js).
+ * `wanted` is the generator asked for, if one was. A config that's already
+ * there decides its own folders, so new collections land beside the old ones;
+ * `ownFolders` says they're no generator's.
  */
-export async function init(root, { generator = "jekyll", templates = false } = {}) {
+export async function inspect(root, wanted = null) {
+  const detected = await detectGenerator(root);
+  const marker = detected && (await findMarker(root, detected));
+  const text = await readConfig(root);
+  const raw = text === null ? null : parseConfig(text, root);
+  const theirs = raw && (await configGenerator(raw, root, detected));
+  const generator = theirs ?? wanted ?? detected ?? "jekyll";
+  let fresh = starter(generator, generator === "eleventy" ? await eleventyInput(root) : "");
+  if (raw) fresh = beside(fresh, raw);
+  return {
+    exists: raw !== null, ownFolders: raw !== null && !theirs, detected, marker, generator, starter: fresh,
+    ...(raw ? compare(raw, fresh) : { missing: [], similar: [], covered: [], gaps: [] }),
+  };
+}
+
+async function readConfig(root) {
+  return readFile(path.join(root, CONFIG_FILE), "utf8").catch((e) => {
+    if (e.code === "ENOENT") return null;
+    throw new ConfigError(`couldn't read ${CONFIG_FILE}: ${e.message}`);
+  });
+}
+
+function parseConfig(text, root) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new ConfigError(`${CONFIG_FILE} is not valid JSON: ${e.message}`);
+  }
+  normalize(raw, root); // says what's wrong, if anything is
+  return raw;
+}
+
+/** The generator whose folders a config uses, or null when they're all its own. */
+async function configGenerator(raw, root, detected) {
+  let best = null, most = 0;
+  for (const g of new Set([detected, ...GENERATORS].filter(Boolean))) {
+    const l = layout(g, g === "eleventy" ? await eleventyInput(root) : "");
+    const score = raw.collections.reduce((n, c) => n
+      + (c.file ? path.posix.dirname(tidyPath(c.file)) === l.data : tidyPath(c.dir) === l.books)
+      + (c.images?.dir ? tidyPath(c.images.dir).startsWith(`${l.images}/`) : false), 0);
+    if (score > most) [best, most] = [g, score];
+  }
+  return best;
+}
+
+/**
+ * generator: which folders to use ("jekyll", "hugo", "astro", "eleventy");
+ * templates: copy that generator's library pages too;
+ * collections: ids for a new config (default: all);
+ * add, fill: for a config that exists, ids of starter collections to add, and
+ * of its own collections to give the starter fields and options they lack.
+ * Returns { config: {created, file, collections, added, filled, backup}, input,
+ *           templates: {added, skipped} | null,
+ *           siteConfig: "patched" | "present" | "manual" | null,
+ *           siteFile: Jekyll's config file, when there is one }
+ */
+export async function init(root, { generator = "jekyll", templates = false, collections = null, add = [], fill = [] } = {}) {
   const input = generator === "eleventy" ? await eleventyInput(root) : "";
-  const result = { config: await writeConfig(root, generator, input), input, templates: null, siteConfig: null };
+  const config = (await readConfig(root)) === null
+    ? await writeConfig(root, generator, input, collections)
+    : await updateConfig(root, generator, add, fill);
+  const result = { config, input, templates: null, siteConfig: null, siteFile: null };
   await ignoreEnv(root);
   if (!templates) return result;
 
@@ -279,18 +342,42 @@ export async function init(root, { generator = "jekyll", templates = false } = {
     await copyFile(path.join(TEMPLATES, "ownshelf.css"), css);
     result.templates.added.push(l.css);
   }
-  if (generator === "jekyll") result.siteConfig = await patchJekyllConfig(root);
+  if (generator === "jekyll") {
+    result.siteFile = await findMarker(root, "jekyll");
+    result.siteConfig = await patchJekyllConfig(root);
+  }
   // Astro's content.config.ts is a template file; if one existed, it was skipped
   if (generator === "astro" && result.templates.skipped.includes(path.join("src", "content.config.ts"))) result.siteConfig = "manual";
   if (generator === "eleventy") result.siteConfig = await patchEleventyConfig(root, input);
   return result;
 }
 
-async function writeConfig(root, generator, input) {
+async function writeConfig(root, generator, input, ids) {
   const file = path.join(root, CONFIG_FILE);
-  if (await exists(file)) return { created: false, file };
-  await writeFile(file, JSON.stringify(starter(generator, input), null, 2) + "\n");
-  return { created: true, file };
+  const config = starter(generator, input);
+  if (ids) config.collections = config.collections.filter((c) => ids.includes(c.id));
+  await writeFile(file, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
+  return { created: true, file, collections: config.collections, added: [], filled: [], backup: null };
+}
+
+/** Add to a config that exists, keeping the old file as a .bak beside it. */
+async function updateConfig(root, generator, add, fill) {
+  const file = path.join(root, CONFIG_FILE);
+  const result = { created: false, file, added: [], filled: [], backup: null };
+  if (!add.length && !fill.length) return result;
+  const { missing, gaps, starter: fresh } = await inspect(root, generator);
+  result.added = missing.filter((c) => add.includes(c.id));
+  result.filled = gaps.filter((g) => fill.includes(g.id));
+  const before = await readConfig(root);
+  let text = before;
+  for (const gap of result.filled) text = fillGap(text, gap, fresh.collections.find((c) => c.id === gap.like).fields);
+  text = addCollections(text, result.added);
+  if (text === before) return result;
+  parseConfig(text, root); // never leave a config the admin can't open
+  result.backup = `${file}.bak`;
+  await copyFile(file, result.backup);
+  await writeAtomic(file, text);
+  return result;
 }
 
 /** Make sure API keys in .env, and the inbox's personal data in .ownshelf/, never get committed. */

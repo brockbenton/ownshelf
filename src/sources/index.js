@@ -65,7 +65,7 @@ const unwrap = (out) => (Array.isArray(out) ? { records: out, notes: [] } : { re
 export async function readFileSource(buf, { name = "", from } = {}) {
   if (buf.length === 0) throw new ImportError("the file is empty");
   const source = from ? getSource(from) : detectSource(buf, name);
-  if (!source.read) throw new ImportError(`${source.label} is an account, not a file: run \`ownshelf import ${source.id}\``);
+  if (!source.read) throw new ImportError(`${source.label} is an account, not a file: run \`npx ownshelf import ${source.id}\``);
   const { records, notes } = unwrap(await source.read(buf, name));
   return { source, kind: kindOf(source, records), records, notes };
 }
@@ -76,7 +76,7 @@ export async function readFileSource(buf, { name = "", from } = {}) {
  */
 export async function fetchAccountSource(id, env = {}, options = {}) {
   const source = getSource(id);
-  if (!source.fetch) throw new ImportError(`${source.label} reads a file: run \`ownshelf import <file>\``);
+  if (!source.fetch) throw new ImportError(`${source.label} reads a file: run \`npx ownshelf import <file>\``);
   // `--user <name>` stands in for the source's username key
   if (options.user && source.user) env = { ...env, [source.user]: String(options.user) };
   const missing = (source.needs ?? []).filter((k) => !env[k]);

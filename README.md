@@ -31,10 +31,12 @@ ownshelf is the missing editor for that. It runs on your machine, searches publi
 
 ```sh
 cd your-site
-npx ownshelf init   # config, .gitignore, and ready-made library pages for Jekyll, Hugo, Astro or Eleventy
+npx ownshelf init   # asks which collections and library pages you want, then writes them
 npx ownshelf import goodreads_library_export.csv   # optional: bring your history with you
 npx ownshelf        # opens the admin at http://localhost:4321
 ```
+
+`init` lists eight collections (books, films, TV, albums, podcasts, games, channels and featured links) and lets you leave some out. To choose without being asked, name them: `npx ownshelf init --collections books,films`.
 
 Add a few things, then commit and push like any other change. Your library is at `/library/`.
 
@@ -60,7 +62,7 @@ They're plain templates and one stylesheet, yours to restyle.
 | Astro 5+ | `astro.config.*` | `src/content/books/` | `src/data/*.json` | `public/img/library/` |
 | Eleventy 3 | `eleventy.config.*`, `.eleventy.js` | `library/reading/` | `_data/*.json` | `img/library/` |
 
-Hugo pages fill your theme's `main` block. Astro and Eleventy pages come with a small layout to swap for your own. On any other generator, `ownshelf init --templates none` writes just the config, and [your files](#your-files) are easy to render yourself.
+Hugo pages fill your theme's `main` block. Astro and Eleventy pages come with a small layout to swap for your own. In a folder with no site yet, `init` uses Jekyll's folders unless you name another generator, like `--templates hugo`. On any other generator, `npx ownshelf init --templates none` writes just the config, and [your files](#your-files) are easy to render yourself.
 
 <table>
   <tr>
@@ -157,27 +159,7 @@ To skip it, `--direct` writes everything that fits straight into the collection.
 
 - Pick **history** in Takeout too, and the channels you watch most rank first. Only the counts are kept.
 - Other sites have no export. In **Channels**, click **add** and paste a link from Rumble, Odysee, BitChute, Nebula, Twitch, Kick or a PeerTube site.
-- To add channels to an existing site, put this in `collections` in `ownshelf.config.json`. On Hugo, Astro or Eleventy, use the folders your other collections use.
-
-  ```json
-  {
-    "id": "channels",
-    "label": "Channels",
-    "catalog": "channels",
-    "format": "json",
-    "file": "_data/channels.json",
-    "subtitleField": "site",
-    "images": { "dir": "assets/img/library/channels" },
-    "fields": [
-      { "name": "title", "from": "title" },
-      { "name": "site", "from": "site" },
-      { "name": "url", "label": "link", "type": "url", "from": "url" },
-      { "name": "channel_id", "type": "hidden", "from": "channel_id" },
-      { "name": "followed", "type": "date", "default": "today" },
-      { "name": "avatar", "type": "image", "from": "image" }
-    ]
-  }
-  ```
+- A site set up before channels existed can add them with `npx ownshelf init --collections channels`.
 
 </details>
 
@@ -210,7 +192,7 @@ STEAM_API_KEY=your-steam-web-api-key
 STEAM_ID=your-steamid64-or-profile-url
 ```
 
-The starter config has a collection for each. Delete any you don't want from `ownshelf.config.json`. You can also add anything by hand, and replace any cover by upload or URL.
+The starter config has a collection for each. Leave out the ones you don't want when `init` asks, or delete them from `ownshelf.config.json` later. You can also add anything by hand, and replace any cover by upload or URL.
 
 **Featured links** are videos you want to point people to. They show on your watching page as thumbnails that link to the original, so your pages don't load anyone's player.
 
@@ -265,6 +247,14 @@ Editing only changes the fields you touch. Keys you've added by hand, their orde
 
 To drop a field you don't show on your site, like `started` or `finished`, delete it from `fields`. The form and imports stop asking for it, and values already in your files are left alone.
 
+Run `npx ownshelf init` again after updating ownshelf to see what the starter config has that yours doesn't. It offers each missing collection, and any fields or options your collections lack (like a `backlog` status for games). Your collections, folders and items stay as they are, and the old config is kept as `ownshelf.config.json.bak`. Without the questions:
+
+```sh
+npx ownshelf init --add-missing                     # every collection you don't have
+npx ownshelf init --collections channels,videos     # only these
+npx ownshelf init --add-fields --collections games  # the fields and options games lacks
+```
+
 <details>
 <summary><b>All options</b></summary>
 
@@ -295,6 +285,7 @@ Top level: `language` (default `en`) picks which edition's title and cover Open 
 ```text
 ownshelf [--dir <site>] [--port <n>] [--no-open]
 ownshelf init [--dir <site>] [--templates jekyll|hugo|astro|eleventy|none]
+              [--collections <a,b>] [--add-missing] [--add-fields]
 ownshelf import <file | source> [--into <collection>] [--from <source>] [--user <name>]
                 [--boost] [--direct] [--dry-run] [--no-covers]
 ```

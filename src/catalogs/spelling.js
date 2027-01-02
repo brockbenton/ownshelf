@@ -4,8 +4,8 @@
 // corrector serves every catalog. Only searches that found nothing get here.
 import { getJson } from "./http.js";
 
-/** Edit distance, for "is this top hit just the query spelled right?" */
-function distance(a, b) {
+/** Edit distance, for "is this top hit just the query spelled right?" and mistyped options. */
+export function distance(a, b) {
   const row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     let prev = row[0];
