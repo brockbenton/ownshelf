@@ -19,7 +19,7 @@ permalink: /library/
 {% assign read = site.books | where: "shelf", "read" %}
 {% assign dated = read | where_exp: "b", "b.finished" | sort: "finished" | reverse %}
 {% assign undated = read | where_exp: "b", "b.finished == nil" %}
-{% assign years = dated | group_by_exp: "b", "b.finished | date: '%Y'" %}
+{% assign years = dated | group_by_exp: "b", "b.finished | append: '' | slice: 0, 4" %}
 {% for year in years %}
 <section class="os-year">
   <h2>{{ year.name | escape }} <span class="os-count">{{ year.items.size }}</span></h2>

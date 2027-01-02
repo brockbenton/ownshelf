@@ -55,6 +55,9 @@ To skip that step, add `"publish": "push"` to `ownshelf.config.json`. The admin 
 
 They're plain templates and one stylesheet, yours to restyle.
 
+<a id="updating-your-library-pages"></a>
+ownshelf never changes pages it has already made. To get a newer version of one, delete it along with the `ownshelf` folder of parts beside your templates (`_includes/ownshelf`, `layouts/partials/ownshelf` or `src/components/ownshelf`), then run `npx ownshelf init --templates <your generator>`, which adds back what's missing. If you've restyled them, keep a copy first.
+
 | site | detected by | books | everything else | covers |
 |---|---|---|---|---|
 | Jekyll | `_config.yml` or `_config.yaml` | `_books/` | `_data/*.json` | `assets/img/library/` |
@@ -120,7 +123,7 @@ To skip it, `--direct` writes everything that fits straight into the collection.
   { "name": "status", "type": "select", "options": ["watched", "watchlist"], "default": "watched" }
   ```
 
-  Library pages made by ownshelf 0.5.0 or earlier show every film as watched. To update yours, delete the watching page (on Astro, `src/components/ownshelf/lib.ts`) and run `npx ownshelf init --templates <your generator>`, which only adds files that are missing.
+  Library pages made by ownshelf 0.4.0 or earlier show every film as watched: [update them](#updating-your-library-pages).
 
 </details>
 
@@ -215,7 +218,7 @@ Herbert builds a world where water is the currency of life…
 
 Films, TV, albums, podcasts and games are JSON arrays, newest first, in `_data/films.json`, `_data/tv.json` and so on, with your notes in each item's `notes` key. Covers are saved under `assets/img/library/`.
 
-Editing only changes the fields you touch. Keys you've added by hand, their order and your notes stay as they were.
+Editing only changes the fields you touch. Keys you've added by hand, their order, comments in front matter and your notes stay as they were.
 
 ## Configuration
 

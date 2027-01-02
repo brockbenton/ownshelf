@@ -116,7 +116,7 @@ export function chooseCollection(config, kind, into) {
 
 /**
  * What's already in a collection: by title (and year, when both sides have
- * one), or by a hidden id field like steam_appid or a link. has(rec) / add(rec).
+ * one, unless their creators have nothing in common), or by a hidden id field like steam_appid or a link. has(rec) / add(rec).
  */
 export async function libraryIndex(collection) {
   const yearField = collection.fields.find((f) => f.from === "year")?.name;
@@ -124,18 +124,19 @@ export async function libraryIndex(collection) {
   const idFields = collection.fields.filter((f) => f.type === "hidden" || f.type === "url").map((f) => f.name);
   // channels and links: the same name on another site is another item
   const linked = collection.fields.some((f) => f.type === "url");
-  const titles = new Map();
+  const titles = new Map(); // title -> its items
   const ids = new Set();
   const items = []; // { item, title, short, year, creator, ids }, for find() and same()
   // "Foo: A Novel" and "Foo" are the same book, when finding one to add notes to
   const short = (t) => norm(String(t ?? "").split(/:\s/)[0]);
   const add = (title, year, data, item = null, creator = "") => {
     const key = norm(title);
-    if (!titles.has(key)) titles.set(key, new Set());
-    titles.get(key).add(String(year ?? ""));
     const mine = idFields.filter((name) => present(data[name])).map((name) => `${name}=${data[name]}`);
     for (const id of mine) ids.add(id);
-    items.push({ item, title: key, short: short(title), year: String(year ?? ""), creator: norm(creator), ids: mine });
+    const entry = { item, title: key, short: short(title), year: String(year ?? ""), creator: norm(creator), ids: mine };
+    items.push(entry);
+    if (!titles.has(key)) titles.set(key, []);
+    titles.get(key).push(entry);
   };
   for (const item of await new Store(collection).list()) {
     add(item.data[collection.titleField], yearField && item.data[yearField], item.data, item, creatorField && item.data[creatorField]);
@@ -146,8 +147,7 @@ export async function libraryIndex(collection) {
       const given = recIds(rec);
       if (given.some((id) => ids.has(id))) return true;
       if (linked && given.length) return false;
-      const years = titles.get(norm(rec.title));
-      return Boolean(years) && (!rec.year || years.has("") || years.has(String(rec.year)));
+      return (titles.get(norm(rec.title)) ?? []).some((x) => (!rec.year || !x.year || x.year === String(rec.year)) && !otherCreator(x, rec));
     },
     /**
      * The item a record is, for adding to it: by id, then by title, then by
@@ -164,7 +164,8 @@ export async function libraryIndex(collection) {
     },
     /**
      * Stricter than has(): the same id, or the same title by the same creator
-     * (when both name one). For dropping inbox rows without asking.
+     * (when both name one). For dropping inbox rows without asking, and for
+     * keeping one: a row that was picked is refused only when it's surely there.
      */
     same(rec) {
       const theirs = recIds(rec);
@@ -181,11 +182,18 @@ export async function libraryIndex(collection) {
 }
 
 // the same creator, or one side doesn't say; "Newport, Cal" and "Cal Newport" both count
-function sameCreator(x, rec) {
+export function sameCreator(x, rec) {
   const theirs = norm(rec.creator);
   if (!x.creator || !theirs) return true;
   const words = (s) => s.split(/\s+/).filter(Boolean).sort().join(" ");
   return x.creator === theirs || words(x.creator) === words(theirs) || x.creator.includes(theirs) || theirs.includes(x.creator);
+}
+
+// surely someone else: both are named, with no word in common ("Fyodor Dostoyevsky" could be "Fyodor Dostoevsky")
+function otherCreator(x, rec) {
+  if (sameCreator(x, rec)) return false;
+  const words = new Set(x.creator.split(" "));
+  return !norm(rec.creator).split(" ").some((w) => words.has(w));
 }
 
 /** Try the record's own image, then catalog candidates, until one downloads. Returns the site URL or null. */

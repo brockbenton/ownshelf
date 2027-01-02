@@ -11,7 +11,7 @@ import { Store, Invalid, writeAtomic, serially } from "./store.js";
 import { SOURCES, scoreRecord } from "./sources/index.js";
 import { isBacklog } from "./sources/score.js";
 import { titleKey } from "./sources/util.js";
-import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor, norm } from "./import/index.js";
+import { toValues, rawValue, fitOption, libraryIndex, fetchCover, pool, when, statusField, blockedFor, norm, sameCreator } from "./import/index.js";
 import { findCover, coverAtKeep } from "./catalogs/covers.js";
 
 export const OWNSHELF_DIR = ".ownshelf";
@@ -211,6 +211,8 @@ const filled = (v) => v !== undefined && v !== null && v !== "";
 const EXCLUSIVE = [
   ["saved albums", "played, not saved", "played"],
   ["followed shows", "played, not followed", "played"],
+  // how far along; the last two are what CSV imports said up to 0.4.0
+  ["finished", "in progress", "not started", "abandoned", "playing", "backlog"],
 ];
 
 /**
@@ -282,6 +284,17 @@ export const sameNotes = (a, b) => lf(a) === lf(b);
  */
 export const appends = (collection, rec) => rec.mode === "append-notes" && Boolean(collection.body) && Boolean(rec.notes);
 
+/** The entry a record had under its source's older id (`oldId`), moved to its key now. Another creator's is left alone. */
+function rekey(byKey, source, rec, key) {
+  const old = source.oldId && entryKey({ ...rec, sourceId: source.oldId(rec) }, source.id);
+  const entry = old && byKey.get(old);
+  if (!entry || !sameCreator({ creator: norm(entry.record.creator) }, rec)) return undefined;
+  byKey.delete(old);
+  entry.key = key;
+  byKey.set(key, entry);
+  return entry;
+}
+
 /**
  * Put records in the inbox. Returns counts: added (new entries), suggested
  * (of those, scored to keep), already (in the collection), skippedBefore,
@@ -295,7 +308,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
     for (let rec of records) {
       if (!rec.title) continue;
       const key = entryKey(rec, source.id);
-      const known = byKey.get(key);
+      const known = byKey.get(key) ?? rekey(byKey, source, rec, key);
       // highlights for a book you have go into its notes, unless they're there already
       const target = appends(collection, rec) ? library.find(rec)?.item : undefined;
       if (target && sameNotes(withSection(target.body, rec.notes), target.body)) {
@@ -390,7 +403,12 @@ export function setState(config, collection, keys, state) {
  * of the inbox. One failure doesn't stop the others.
  * Returns [{ key, ok, title, id } | { key, ok: false, title, error }], in `keys` order.
  */
-export async function keep({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
+export function keep(options) {
+  // one at a time: the same row kept twice at once (two tabs, say) is added once
+  return serially(`keep ${inboxFile(options.config, options.collection)}`, () => keepNow(options));
+}
+
+async function keepNow({ config, env = {}, collection, keys, overrides = {}, covers = true, onProgress = () => {} }) {
   const file = inboxFile(config, collection);
   const entries = await read(file);
   const byKey = new Map(entries.map((e) => [e.key, e]));
@@ -418,7 +436,7 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
     }
     // highlights that came with their book's row wait for the book: never a book of their own
     if (!asked.has(key)) continue;
-    if (library.has(entry.record)) {
+    if (library.same(entry.record)) {
       results.set(key, { key, ok: false, title, error: "already in your library" });
       gone.add(key);
       continue;
@@ -451,10 +469,10 @@ export async function keep({ config, env = {}, collection, keys, overrides = {},
   const images = wantCovers
     ? await pool(todo, 4, async (t) => {
       // the cover the inbox already showed, when there is one; never the export's when it didn't load
-    const own = t.entry.imageBroken ? "" : t.entry.record.image;
-    const rec = { ...t.entry.record, image: own || t.entry.cover?.image || "" };
-    // the inbox looked and found none: don't search again
-    const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
+      const own = t.entry.imageBroken ? "" : t.entry.record.image;
+      const rec = { ...t.entry.record, image: own || t.entry.cover?.image || "" };
+      // the inbox looked and found none: don't search again
+      const url = t.entry.cover === null && !rec.image ? null : await fetchCover(collection, rec, env);
       onProgress(++done, todo.length, t.entry.record.title);
       return url;
     })

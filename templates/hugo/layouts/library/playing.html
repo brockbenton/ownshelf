@@ -38,7 +38,7 @@
       <span class="os-poster" title="{{ .title }}">
         {{ with .cover }}<img src="{{ . | relURL }}" alt="" loading="lazy">{{ else }}<span class="os-blank"><span>{{ .title }}</span></span>{{ end }}
       </span>
-      {{ with .finished }}<span class="os-date">{{ time.Format "Jan 2006" . }}</span>{{ end }}
+      {{ with .finished }}<span class="os-date">{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2006") }}</span>{{ end }}
     </li>
     {{ end }}
   </ul>

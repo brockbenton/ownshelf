@@ -8,7 +8,8 @@ import YAML from "yaml";
 import { NOTES_KEY } from "./config.js";
 import { wrote } from "./written.js";
 
-const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
+// between two "---" lines at the top; editors can leave a byte order mark before it, or spaces after the dashes
+const FRONT_MATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
 
 export class NotFound extends Error {}
 export class Conflict extends Error {}
@@ -40,21 +41,79 @@ export function freeName(names, base, ext) {
 
 // ---------- markdown ----------
 
+/** Front matter as a YAML document. Throws when it isn't valid. */
+function frontMatter(text) {
+  const doc = YAML.parseDocument(text ?? "");
+  if (doc.errors.length) throw doc.errors[0];
+  // digits that a number can't hold ("0140449132", a 20-digit id) are text, not 140449132
+  YAML.visit(doc, {
+    Scalar(_, node) {
+      if (typeof node.value === "number" && /^\d+$/.test(node.source ?? "") && String(node.value) !== node.source) node.value = node.source;
+    },
+  });
+  return doc;
+}
+
+const isMap = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
 export function parseMarkdown(text) {
   const m = text.match(FRONT_MATTER);
   if (!m) return { data: {}, body: text };
-  const data = YAML.parse(m[1]) ?? {};
-  return { data: typeof data === "object" ? data : {}, body: m[2].replace(/^\r?\n/, "") };
+  const data = frontMatter(m[1]).toJS();
+  return { data: isMap(data) ? data : {}, body: m[2].replace(/^\r?\n/, "") };
 }
 
+// Quote every string so YAML 1.1 readers (Jekyll) don't turn some dates
+// into Date objects and leave others as strings.
+const YAML_STYLE = { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN", lineWidth: 0 };
+
 export function stringifyMarkdown(data, body) {
-  // Quote every string so YAML 1.1 readers (Jekyll) don't turn some dates
-  // into Date objects and leave others as strings.
-  const head = Object.keys(data).length
-    ? YAML.stringify(data, { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN", lineWidth: 0 })
-    : "";
+  return joined(Object.keys(data).length ? YAML.stringify(data, YAML_STYLE) : "", body);
+}
+
+function joined(head, body) {
   const notes = (body ?? "").trim();
   return `---\n${head}---\n${notes ? "\n" + notes + "\n" : ""}`;
+}
+
+/** Before the values of `keys` change: an alias elsewhere ("*a") to something in them ("&a") gets its own copy. */
+function freeAliases(doc, keys) {
+  const going = new Set();
+  for (const key of keys) {
+    const node = doc.get(key, true);
+    if (YAML.isNode(node)) YAML.visit(node, { Node(_, n) { going.add(n); } });
+  }
+  YAML.visit(doc, {
+    Alias(_, alias) {
+      const source = alias.resolve(doc);
+      if (!going.has(source)) return;
+      const copy = doc.createNode(source.toJS(doc));
+      copy.comment = alias.comment;
+      return copy;
+    },
+  });
+}
+
+/** A file's text with its front matter changed to `data`. Only the keys that differ are touched, so comments stay. */
+export function editMarkdown(text, data, body) {
+  const doc = frontMatter(text.match(FRONT_MATTER)?.[1]);
+  const before = doc.toJS();
+  if (!isMap(before)) return stringifyMarkdown(data, body);
+  const stays = (key) => Object.hasOwn(before, key) && Object.hasOwn(data, key) && isDeepStrictEqual(before[key], data[key]);
+  freeAliases(doc, Object.keys(before).filter((key) => !stays(key)));
+  for (const key of Object.keys(before)) if (!Object.hasOwn(data, key)) doc.delete(key);
+  for (const [key, value] of Object.entries(data)) {
+    if (stays(key)) continue;
+    const node = doc.createNode(value);
+    node.comment = doc.get(key, true)?.comment;
+    doc.set(key, node);
+  }
+  YAML.visit(doc, {
+    Scalar(at, node) {
+      if (at !== "key" && typeof node.value === "string" && node.type === "PLAIN") node.type = "QUOTE_DOUBLE";
+    },
+  });
+  return joined(doc.toString(YAML_STYLE), body);
 }
 
 // ---------- values ----------
@@ -164,13 +223,26 @@ export class Store {
     return serially(this.#key, () => this.#remove(id, expect));
   }
 
+  /**
+   * Throws what create (no `id`) or update would, without writing anything:
+   * for checking a save before downloading the cover that goes with it.
+   */
+  async check(values, id, expect) {
+    if (id === undefined) this.#required(merge(this.c, {}, values));
+    else await this.#merged(id, values, expect);
+  }
+
+  #required(data) {
+    if (!data[this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
+    return data;
+  }
+
   get #key() {
     return this.c.format === "markdown" ? this.c.dir : this.c.file;
   }
 
   async #create(values, body = "") {
-    const data = merge(this.c, {}, values);
-    if (!data[this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
+    const data = this.#required(merge(this.c, {}, values));
     if (this.c.format === "markdown") {
       const id = await this.#freeSlug(slugify(data[this.c.titleField]));
       await writeAtomic(this.#mdPath(id), stringifyMarkdown(data, body));
@@ -185,23 +257,34 @@ export class Store {
   }
 
   /**
+   * An item with form values merged in, and the file it's in as it stands.
    * `expect` is the title the editor loaded. JSON items are addressed by
    * position, so if the file changed underneath us we refuse rather than
    * overwrite the wrong item.
    */
-  async #update(id, values, body, expect) {
+  async #merged(id, values, expect) {
     if (this.c.format === "markdown") {
       const file = this.#mdPath(id);
-      const current = this.#parse(path.basename(file), await this.#read(file, id));
-      const data = merge(this.c, current.data, values);
-      if (!data[this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
-      await writeAtomic(file, stringifyMarkdown(data, body ?? current.body));
-      return { id, data, body: body ?? current.body };
+      const text = await this.#read(file, id);
+      const name = path.basename(file);
+      if (/^\uFEFF?(\+\+\+|\{)/.test(text)) throw new Invalid(`${path.basename(this.c.dir)}/${name} has TOML or JSON front matter, and ownshelf edits YAML (between --- lines)`);
+      const current = this.#parse(name, text);
+      return { file, text, body: current.body, data: this.#required(merge(this.c, current.data, values)) };
     }
     const items = await this.#readJson();
     const i = this.#index(items, id, expect);
-    items[i] = merge(this.c, items[i], values);
-    if (!items[i][this.c.titleField]) throw new Conflict(`${this.c.titleField} is required`);
+    return { items, i, data: this.#required(merge(this.c, items[i], values)) };
+  }
+
+  async #update(id, values, body, expect) {
+    const now = await this.#merged(id, values, expect);
+    if (this.c.format === "markdown") {
+      const notes = body ?? now.body;
+      await writeAtomic(now.file, editMarkdown(now.text, now.data, notes));
+      return { id, data: now.data, body: notes };
+    }
+    const { items, i } = now;
+    items[i] = now.data;
     this.#setNotes(items[i], body);
     await this.#writeJson(items);
     return this.#jsonItem(i, items[i]);
@@ -290,6 +373,8 @@ export class Store {
       throw new Invalid(`${path.basename(this.c.file)} isn't valid JSON (${e.message})`);
     }
     if (!Array.isArray(items)) throw new Conflict(`${path.basename(this.c.file)} must contain a JSON array`);
+    const odd = items.findIndex((x) => !isMap(x));
+    if (odd >= 0) throw new Invalid(`${path.basename(this.c.file)} has something that isn't an item (an object in { }) at position ${odd + 1}`);
     return items;
   }
 

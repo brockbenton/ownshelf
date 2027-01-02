@@ -4,7 +4,7 @@ import { wrote } from "./written.js";
 import path from "node:path";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { slugify, freeName } from "./store.js";
+import { slugify, freeName, serially } from "./store.js";
 
 const TYPES = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -26,10 +26,13 @@ export async function saveImage(collection, source, name) {
   if (bytes.length < 200) throw new ImageError("image is empty");
 
   await mkdir(collection.images.dir, { recursive: true });
-  const file = `${freeName(await readdir(collection.images.dir), slugify(name), ext)}.${ext}`;
-  await writeFile(path.join(collection.images.dir, file), bytes);
-  wrote(path.join(collection.images.dir, file));
-  return `${collection.images.url}/${file}`;
+  // one at a time: an import saves several at once, and two films called "Dune" need two names
+  return serially(collection.images.dir, async () => {
+    const file = `${freeName(await readdir(collection.images.dir), slugify(name), ext)}.${ext}`;
+    await writeFile(path.join(collection.images.dir, file), bytes);
+    wrote(path.join(collection.images.dir, file));
+    return `${collection.images.url}/${file}`;
+  });
 }
 
 function fromDataUrl(url) {
