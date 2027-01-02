@@ -162,8 +162,9 @@ const MONTH = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeri
 const UNDERWAY = /reading|playing|watching|listening|progress|current/i;
 const statusOf = (c) => c.fields.find((f) => f.type === "select" && /status|shelf/i.test(f.name));
 
-/** "★★★★½" for 4.5 */
-const starText = (n) => "★".repeat(Math.floor(n)) + (n % 1 >= 0.5 ? "½" : "");
+/** A rating as whole stars out of 5, halves rounded up: one written by hand (4.5) shows as it would be saved. */
+const STARS = 5;
+const wholeStars = (n) => Math.max(0, Math.min(STARS, Math.round(Number(n) || 0)));
 
 /**
  * The card's stamp: its latest date, and its rating. One that's only been
@@ -187,11 +188,11 @@ function stamp(data, c) {
     whole = started ? `started ${day}` : "";
   }
   const ratingField = c.fields.find((f) => f.type === "rating");
-  const rating = ratingField ? Math.max(0, Math.min(ratingField.max ?? 5, Number(data[ratingField.name]) || 0)) : 0;
+  const rating = ratingField ? wholeStars(data[ratingField.name]) : 0;
   if (!when && !rating) return null;
   return h("span", { class: "stamp" },
     h("span", { class: "when", title: whole || null }, when),
-    rating ? h("span", { class: "rated", "aria-label": `${rating} of ${ratingField.max ?? 5}` }, starText(rating)) : null);
+    rating ? h("span", { class: "rated", "aria-label": `${rating} of ${STARS}` }, "★".repeat(rating)) : null);
 }
 
 // ---------- collections + grid ----------
@@ -316,7 +317,7 @@ function sortItems(items, c) {
     case "title": return [...items].sort(title);
     case "rating": {
       const r = ratingField(c);
-      return [...items].sort((a, b) => (Number(b.data[r]) || 0) - (Number(a.data[r]) || 0) || byDate(-1)(a, b));
+      return [...items].sort((a, b) => wholeStars(b.data[r]) - wholeStars(a.data[r]) || byDate(-1)(a, b));
     }
     default: return [...items].sort(byDate(-1));
   }
@@ -693,7 +694,7 @@ function input(f, value, set, label, onshow) {
       el.addEventListener("change", () => set(el.value));
       return el;
     }
-    case "rating": return stars(f.max ?? 5, Number(value) || 0, set, label);
+    case "rating": return stars(wholeStars(value), set, label);
     case "checklist": return checklist(Array.isArray(value) ? value.map((x) => (x && typeof x === "object" ? { ...x, name: String(x.name ?? "") } : { name: String(x ?? ""), done: false })) : [], set);
     case "url": {
       // a link the item came from, with a way to open it
@@ -728,12 +729,12 @@ function input(f, value, set, label, onshow) {
   }
 }
 
-function stars(max, value, set, label) {
+function stars(value, set, label) {
   const wrap = h("div", { class: "stars", role: "radiogroup" });
   const show = clearLink(label, () => { value = 0; set(""); draw(); });
   const draw = () => {
-    fill(wrap, ...Array.from({ length: max }, (_, i) => h("button", {
-      type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i + 1 <= value ? "on" : i + 0.5 <= value ? "on half-star" : "", "aria-label": `${i + 1} of ${max}`,
+    fill(wrap, ...Array.from({ length: STARS }, (_, i) => h("button", {
+      type: "button", role: "radio", "aria-checked": String(i + 1 === value), class: i + 1 <= value ? "on" : "", "aria-label": `${i + 1} of ${STARS}`,
       // drawn again, so the keyboard's place goes back on the star just pressed
       onclick: () => { value = i + 1; set(value); draw(); wrap.children[i].focus(); },
     }, "★")));

@@ -64,6 +64,9 @@ export function normalize(config, root) {
       const type = f.type ?? "text";
       if (!FIELD_TYPES.has(type)) throw new ConfigError(`${where}.fields[${j}]: unknown type "${type}"`);
       if (type === "select" && !Array.isArray(f.options)) throw new ConfigError(`${where}.fields[${j}]: select needs \`options\``);
+      if (type === "rating" && (f.max ?? 5) !== 5) {
+        throw new ConfigError(`${where}.fields[${j}]: ratings are out of 5, so \`max\` can't be ${JSON.stringify(f.max)}; change the ratings already saved to out of 5, then remove \`max\``);
+      }
       return { label: f.name.replace(/_/g, " "), ...f, type };
     });
     // json collections keep notes in a `notes` key, so a field can't also be called that

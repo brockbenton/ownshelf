@@ -17,9 +17,11 @@
         {{ with .Params.started }}<dt>started</dt><dd>{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2, 2006") }}</dd>{{ end }}
         {{ with .Params.finished }}<dt>finished</dt><dd>{{ partial "ownshelf/date.html" (dict "date" . "format" "Jan 2, 2006") }}</dd>{{ end }}
         {{ with .Params.rating }}
-        {{ $rating := . }}
+        {{ $stars := math.Round . }}
+        {{ if gt $stars 0 }}
         <dt>rating</dt>
-        <dd class="os-stars" aria-label="{{ $rating }} out of 5">{{ range seq 5 }}{{ if le . $rating }}★{{ else }}<span>★</span>{{ end }}{{ end }}</dd>
+        <dd class="os-stars" aria-label="{{ $stars }} out of 5">{{ range seq 5 }}{{ if le . $stars }}★{{ else }}<span>★</span>{{ end }}{{ end }}</dd>
+        {{ end }}
         {{ end }}
         {{ with .Params.pages }}<dt>pages</dt><dd>{{ . }}</dd>{{ end }}
       </dl>

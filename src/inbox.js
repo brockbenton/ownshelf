@@ -7,7 +7,7 @@
 // stay, so importing again never brings them back as new.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Store, Invalid, writeAtomic, serially } from "./store.js";
+import { Store, Invalid, wholeStars, writeAtomic, serially } from "./store.js";
 import { SOURCES, scoreRecord } from "./sources/index.js";
 import { isBacklog } from "./sources/score.js";
 import { titleKey } from "./sources/util.js";
@@ -336,6 +336,7 @@ export async function fillInbox({ config, collection, source, records, dryRun = 
     const counts = { added: 0, suggested: 0, already: 0, skippedBefore: 0, waiting: 0 };
     for (let rec of records) {
       if (!rec.title) continue;
+      if (rec.rating) rec = { ...rec, rating: wholeStars(rec.rating) || undefined };
       const key = entryKey(rec, source.id);
       const known = byKey.get(key) ?? rekey(byKey, source, rec, key);
       // highlights for a book you have go into its notes, unless they're there already

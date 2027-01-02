@@ -9,7 +9,6 @@ import path from "node:path";
 import { normalize } from "../src/config.js";
 import { starter } from "../src/init.js";
 import { Store, Conflict, clean } from "../src/store.js";
-import { toValues } from "../src/import/index.js";
 import { search, searchCache } from "../src/catalogs/index.js";
 import { timing } from "../src/catalogs/musicbrainz.js";
 import { fillInbox, listInbox, setState } from "../src/inbox.js";
@@ -86,12 +85,24 @@ test("covers saved under Hugo's static/ and Astro's public/ show in the admin, a
   }
 });
 
-test("ratings out of 5 fit a field with another scale, and one picked by hand is left alone", () => {
-  const of = (max) => normalize({ collections: [{ id: "g", format: "json", file: "g.json", fields: [{ name: "title" }, { name: "rating", type: "rating", max }] }] }, "/tmp/x").collections[0];
-  assert.equal(toValues(of(10), { title: "X", rating: 4 }).values.rating, 8);
-  assert.equal(toValues(of(5), { title: "X", rating: 4 }).values.rating, 4);
-  assert.equal(toValues(of(10), { title: "X", rating: 4 }, { rating: 3 }).values.rating, 3);
-  assert.equal(toValues(of(10), { title: "X" }).values.rating, undefined);
+test("ratings are whole stars out of 5: under a half rounds down, a half or more rounds up", async () => {
+  const rating = { name: "rating", type: "rating" };
+  assert.deepEqual([3.4, 3.49, 3.5, 4.5, 0.4, 9].map((n) => clean(rating, n)), [3, 3, 4, 5, undefined, 5]);
+  const config = (max) => normalize({ collections: [{ id: "g", format: "json", file: "g.json", fields: [{ name: "title" }, { ...rating, max }] }] }, "/tmp/x");
+  assert.ok(config(5) && config(undefined));
+  assert.throws(() => config(10), /ratings are out of 5/);
+  const stars = (text) => csv.read(Buffer.from(text)).map((r) => clean(rating, r.rating));
+  assert.deepEqual(stars("title,rating\nA,3\nB,4.5\n"), [3, 5]);
+  assert.deepEqual(stars("title,rating\nA,7\nB,9\nC,6\n"), [4, 5, 3]);
+  assert.deepEqual(stars("title,rating\nA,69\nB,70\n"), [3, 4]);
+  // the inbox holds and says the same
+  const root = await tmp();
+  const site = normalize(starter("jekyll"), root);
+  const films = site.collections.find((c) => c.id === "films");
+  await fillInbox({ config: site, collection: films, source: SOURCES.find((s) => s.id === "letterboxd"), records: [{ kind: "films", source: "letterboxd", sourceId: "a", title: "A", creator: "", year: "", rating: 3.5, signals: {}, extra: {}, groups: [] }] });
+  const [entry] = await listInbox(site, films);
+  assert.equal(entry.record.rating, 4);
+  assert.ok(entry.reasons.includes("rated 4★"));
 });
 
 test("checklist items written as plain text are kept", () => {
@@ -181,13 +192,6 @@ test("inbox: a show with no host isn't hidden by a skipped or doubtful one that 
   const feed = (source, f) => fillInbox({ config: config2, collection: c2, source: { id: source }, records: [{ kind: "podcasts", source, sourceId: f, title: "Same", creator: "", year: "", signals: {}, extra: { feed: f }, groups: [] }] });
   await feed("opml", "a");
   assert.equal((await feed("other", "b")).added, 1);
-});
-
-test("CSV ratings that could be on either scale are stored as written", () => {
-  const c = normalize({ collections: [{ id: "g", format: "json", file: "g.json", fields: [{ name: "title" }, { name: "rating", type: "rating", max: 10 }] }] }, "/tmp/x").collections[0];
-  const stored = (text) => csv.read(Buffer.from(text)).map((r) => toValues(c, r).values.rating);
-  assert.deepEqual(stored("title,rating\nA,3\nB,4\nC,5\n"), [3, 4, 5]);
-  assert.deepEqual(stored("title,rating\nA,3\nB,9\n"), [3, 9]);
 });
 
 test("site images are never served from above the site folder", async (t) => {

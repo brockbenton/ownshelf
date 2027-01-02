@@ -21,7 +21,7 @@ export function scoreMedia(r, words = {}) {
   const rules = [];
   if (r.notes) rules.push([0.95, "reviewed"]);
   if (s.liked) rules.push([0.9, "liked"]);
-  if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating * 2) / 2}★`]);
+  if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating)}★`]);
   if (r.finished || r.watched || r.listened || s.watched || DONE.test(status)) rules.push([0.7, words.done ?? "finished"]);
   if (NOW.test(status)) rules.push([0.6, words.now ?? "in progress"]);
   if (!rules.length && BACKLOG.test(status)) rules.push([0.3, words.backlog ?? "on your backlog"]);
@@ -84,7 +84,7 @@ export function scoreGame(r) {
     else if (h > 0) rules.push([0.3, "under an hour played"]);
     else rules.push([0.1, "never played"]);
   }
-  if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating * 2) / 2}★`]);
+  if (r.rating) rules.push([0.8, `rated ${Math.round(r.rating)}★`]);
   if (!rules.length) return { ...NEUTRAL };
   return { score: Math.max(...rules.map(([n]) => n)), reasons: rules.map(([, why]) => why) };
 }

@@ -118,6 +118,9 @@ export function editMarkdown(text, data, body) {
 
 // ---------- values ----------
 
+/** A rating as it's kept and shown: whole stars out of 5, halves rounded up (3.4 is 3, 3.5 is 4). */
+export const wholeStars = (n) => Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+
 /** Turn form values into what gets stored, by field type. Empty means "remove". */
 export function clean(field, value) {
   if (value === undefined || value === null) return undefined;
@@ -128,7 +131,7 @@ export function clean(field, value) {
       if (value === "") return undefined;
       const n = Number(value);
       if (!Number.isFinite(n)) return undefined;
-      return field.type === "rating" ? Math.max(0, Math.min(field.max ?? 5, Math.round(n))) || undefined : n;
+      return field.type === "rating" ? wholeStars(n) || undefined : n;
     }
     case "checklist":
       if (!Array.isArray(value)) return undefined;

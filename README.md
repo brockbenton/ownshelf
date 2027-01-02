@@ -169,7 +169,7 @@ To skip it, `--direct` writes everything that fits straight into the collection.
 <details>
 <summary><b>Any other CSV</b></summary>
 
-Columns are read by name: `title` or `name`, `author`, `director` or `developer`, `rating`, `status`, `started`, `finished`, `review` and so on. 10- and 100-point ratings become 5, and "Completed" fits a `finished` status.
+Columns are read by name: `title` or `name`, `author`, `director` or `developer`, `rating`, `status`, `started`, `finished`, `review` and so on. 10- and 100-point ratings become whole stars out of 5 (7 of 10 is 4), and "Completed" fits a `finished` status.
 
 </details>
 
@@ -240,7 +240,7 @@ Editing only changes the fields you touch. Keys you've added by hand, their orde
         { "name": "author", "from": "creator" },
         { "name": "shelf", "type": "select", "options": ["currently-reading", "read", "to-read"] },
         { "name": "started", "type": "date", "default": "today" },
-        { "name": "rating", "type": "rating", "max": 5 },
+        { "name": "rating", "type": "rating" },
         { "name": "cover", "type": "image", "from": "image" }
       ]
     }
@@ -275,7 +275,7 @@ npx ownshelf init --add-fields --collections games  # the fields and options gam
 | field | |
 |---|---|
 | `name`, `label` | the key written to the file, and its label in the form |
-| `type` | `text`, `textarea`, `number`, `date`, `select` (with `options`), `rating` (with `max`), `image`, `checklist`, `url`, `hidden` |
+| `type` | `text`, `textarea`, `number`, `date`, `select` (with `options`), `rating` (whole stars out of 5), `image`, `checklist`, `url`, `hidden` |
 | `from` | prefill from the catalog: `title`, `creator`, `year`, `image`, `isbn`, `pages`, `description`, `id`, `url`; channels also give `site` and `channel_id`, and featured links `provider` |
 | `default` | a value for new items, or `"today"` for dates |
 

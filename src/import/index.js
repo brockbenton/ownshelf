@@ -87,8 +87,6 @@ export function toValues(collection, rec, override = {}) {
     if (f.type === "image" || f.type === "checklist") continue;
     if (Object.hasOwn(override, f.name) && override[f.name] === null) continue; // left blank by hand: no default either
     let x = Object.hasOwn(override, f.name) ? override[f.name] : rawValue(f, rec);
-    // sources' ratings are out of 5 (but for a CSV that can't say); the field may not be
-    if (f.type === "rating" && f.max && f.max !== 5 && !rec.ratingAsWritten &&!Object.hasOwn(override, f.name) && Number(x)) x = Number(x) * f.max / 5;
     // a game whose status the source couldn't tell (askStatus) stays blank rather than taking the default, "playing"
     const unknown = rec.askStatus && f === statusField(collection);
     if (!present(x) && !unknown && f.default !== undefined && f.default !== "today") x = f.default;

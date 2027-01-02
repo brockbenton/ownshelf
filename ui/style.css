@@ -438,8 +438,6 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .stars { display: flex; align-items: center; gap: 2px; height: 36px; }
 .stars button { padding: 2px; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--star-off); transition: color 120ms var(--ease); }
 .stars button.on { color: var(--accent); }
-/* 4.5, written by hand: the last star is half lit, until you point at the stars */
-.stars:not(:hover) button.half-star { background: linear-gradient(90deg, var(--accent) 50%, var(--star-off) 50%); background-clip: text; -webkit-background-clip: text; color: transparent; }
 /* a date the picker can't hold ("2026-11"): shown plainly, not as a box to type in */
 .date-field { display: block; }
 .date-as-written { display: flex; align-items: center; height: 36px; color: var(--text); }
